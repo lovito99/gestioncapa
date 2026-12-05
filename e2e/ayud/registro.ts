@@ -54,5 +54,5 @@ export async function flujoRegistro(page: Page,curso?:{id:string;titulo:string})
   await expect(page.getByRole('textbox', { name: 'Nombres', exact: true })).toHaveValue('Docente')
   await page.getByRole('link', { name: 'Recuperar mi contraseña', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Recuperar mi contraseña', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Solicitar ayuda al CPPP' })).toHaveAttribute('href', /^https:\/\/wa.me\//)
+  await expect(page.getByRole('link', { name: 'contacta al CPPP', exact: true })).toHaveAttribute('href', /^https:\/\/wa.me\//)
 }

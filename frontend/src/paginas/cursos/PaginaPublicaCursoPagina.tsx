@@ -3,6 +3,7 @@ import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
+import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
@@ -98,6 +99,7 @@ function TarjetaPrecio({ curso }: { curso: CursoPublicoDetalle }) {
         : <Boton onClick={inscribirme} disabled={sinCupos} className="h-12 w-full text-base sm:h-10 sm:text-sm">{sinCupos ? 'Sin cupos' : 'Inscribirme'}</Boton>}
       {!usuario && curso.vigente !== false && !sinCupos && <p className="text-center text-xs leading-4 text-muted">Te pediremos iniciar sesión o crear tu cuenta y volverás a este curso.</p>}
       {cobro !== 'GRATUITO' && <p className="text-xs leading-4 text-muted">Formas de pago: tarjeta o Yape (en línea), transferencia BCP o efectivo en la sede.</p>}
+      <EnlaceTerminos className="text-sm font-semibold text-brand underline" />
     </section>
   )
 }

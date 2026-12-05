@@ -44,6 +44,7 @@ import { PagarCursoPagina } from '@/paginas/pagos/PagarCursoPagina'
 import { PuertaPagina } from '@/paginas/asistenciaPuerta/PuertaPagina'
 import { AccesoGooglePagina } from '@/paginas/AccesoGooglePagina'
 import { SinPermisoPagina } from '@/paginas/SinPermisoPagina'
+import { ConsentimientoPagina, TerminosPagina } from '@/paginas/TerminosPagina'
 
 export const router = createBrowserRouter([
   { path: '/', element: <PortadaPagina /> },
@@ -54,6 +55,8 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPagina /> },
   { path: '/login/google', element: <AccesoGooglePagina /> },
   { path: '/registro', element: <RegistroPagina /> },
+  { path: '/terminos/:version?', element: <TerminosPagina /> },
+  { path: '/consentimiento', element: <ConsentimientoPagina /> },
   { path: '/recuperar', element: <RecuperarPagina /> },
   { path: '/confirmar-correo', element: <ConfirmarCorreoPagina /> },
   // Públicas: el QR del certificado lleva aquí sin pedir sesión

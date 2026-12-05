@@ -14,8 +14,8 @@ export type CredencialesUsuario = PublicUser & {
 };
 
 /** Datos con los que se crea la cuenta de un docente agremiado. */
-export type NuevoDocente = { dni: string; nombres: string; apellidos: string; email: string; celular: string };
+export type NuevoDocente = { dni: string; nombres: string; apellidos: string; email: string; celular: string; versionTerminos?: string | undefined };
 
 /** Datos que se firman en el token de sesión; `jti` permite revocar ese token. */
-export type UsuarioParaSesion = PublicUser & { versionSesion?: number | undefined };
+export type UsuarioParaSesion = PublicUser & { versionSesion?: number | undefined; consentimientoPendiente?: string | null };
 export type ReclamosSesion = { sub: string; email: string; jti: string; metodo?: "google"; versionSesion?: number };

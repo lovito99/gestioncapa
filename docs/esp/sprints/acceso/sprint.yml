@@ -4,6 +4,13 @@ numero: null
 estado: verificacion-local
 instrucciones: AGENTS.md
 historias:
+  - id: HU-57
+    jira: SCRUM-236
+    titulo: Términos y condiciones y consentimiento de datos personales
+    estado: implementada-pendiente-aprobacion-cppp
+    especificacion: hu-57/SPEC.md
+    plan: hu-57/plan.md
+    seguimiento: hu-57/todo.md
   - id: HU-41
     jira: SCRUM-152
     titulo: Iniciar sesión con Google

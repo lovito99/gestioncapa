@@ -87,7 +87,11 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
     let usuario: UsuarioParaSesion | null;
     try {
       usuario = await operacion(limite);
-    } catch {
+    } catch (error) {
+      if (error instanceof ErrorAplicacion && error.code === 'CONSENTIMIENTO_DESACTUALIZADO') {
+        await cambiar(ref, valor, datos);
+        throw error;
+      }
       await intentos.cambiar(ref, valor, null);
       throw servicioNoDisponible();
     }

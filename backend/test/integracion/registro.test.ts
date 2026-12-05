@@ -12,6 +12,12 @@ import { redis } from '../../src/shared/redis.js';
 let app: FastifyInstance;
 const marca = `registro-${Date.now()}`;
 const datos = (cambios: object = {}) => ({ dni: '00000071', nombres: 'Docente', apellidos: 'De prueba', email: `${marca}@prueba.local`, celular: '987654321', password: 'abcdefgh', aceptaPrivacidad: true, ...cambios });
+
+test('HU-57: permite leer el documento público sin sesión', async () => {
+  const respuesta = await app.inject({ url: '/api/publico/terminos' });
+  assert.equal(respuesta.statusCode, 200, respuesta.body);
+  assert.equal(respuesta.headers['cache-control'], 'no-store');
+});
 const direccion = '198.51.100.50';
 const claveLimite = `gestioncapa:${env.DB_NAME}:acceso:registro:${createHash('sha256').update(direccion).digest('hex')}`;
 const registrar = (cambios: object = {}) => app.inject({ method: 'POST', url: '/api/auth/registro', remoteAddress: direccion, payload: datos(cambios) });

@@ -157,6 +157,22 @@ Consultar [la matriz CPPP](enfoqueCppp.md) para distinguir API real y simulacion
 de sesión que el login. DNI/correo duplicados devuelven `409 CUENTA_YA_REGISTRADA`;
 los errores por campo usan `422 VALIDACION`. Consulta [el contrato completo](esp/registro.md).
 
+## HU-57 · Términos y consentimiento versionado
+
+`GET /api/publico/terminos` devuelve `{ documento }` sin sesión y con `no-store`.
+El documento incluye `version`, `terminos` y `privacidad`. Si aún no se publicó
+una versión, `documento` es `null`. `?version=…` permite consultar un texto anterior.
+
+Con un documento vigente, las altas de HU-50 y de Google requieren
+`aceptaPrivacidad: true` y `versionTerminos` igual a la versión mostrada. El
+servidor responde `409 CONSENTIMIENTO_DESACTUALIZADO` si cambia antes del alta.
+Para una cuenta de agremiado que deba renovar, `GET /api/auth/me` incluye
+`usuario.consentimientoPendiente` y las demás operaciones protegidas responden
+`403 CONSENTIMIENTO_PENDIENTE`. Se puede cerrar sesión y registrar la renovación
+con `POST /api/auth/consentimiento` y ambos campos de aceptación. La renovación
+devuelve `204` y repetirla para la misma versión conserva el registro original.
+Consulta el [procedimiento de publicación](esp/sprints/acceso/hu-57/publicacion.md).
+
 
 ## HU-41 · Iniciar sesión con Google
 
@@ -173,7 +189,7 @@ Los POST de Google exigen el `Origin` de GestionCapa. Las respuestas usan
 | `POST /vincular` | `{ intento, password }` | Vínculo tras confirmar la contraseña local y sesión HU-02. |
 | `POST /enviar-codigo` | `{ intento }` | 204 cuando se confirma el envío del código. |
 | `POST /verificar-correo` | `{ intento, codigo }` | Siguiente paso después de confirmar el buzón externo. |
-| `POST /registrar` | `{ intento, dni, nombres, apellidos, celular, aceptaPrivacidad }` | Alta y sesión de agremiado. El correo lo fija el servidor. |
+| `POST /registrar` | `{ intento, dni, nombres, apellidos, celular, aceptaPrivacidad, versionTerminos? }` | Alta y sesión de agremiado. El correo lo fija el servidor. La versión se exige cuando hay un texto vigente. |
 | `POST /cancelar` | `{ intento }` | 204 si se cancela o ya no está disponible. 409 si la confirmación de cuenta ya está en curso. |
 
 - Las respuestas de continuación indican `paso` y `curso`. Los pasos son

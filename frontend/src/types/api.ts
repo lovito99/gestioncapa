@@ -12,6 +12,7 @@ export interface Usuario {
   rol: Rol
   /** Etiqueta visible en el encabezado, p. ej. "Coordinadora" */
   cargo: string
+  consentimientoPendiente?: string
 }
 
 export interface LoginRespuesta {
@@ -28,6 +29,7 @@ export interface RegistroEntrada {
   celular: string
   password: string
   aceptaPrivacidad: true
+  versionTerminos?: string
 }
 
 export type EstadoClase = 'PROGRAMADA' | 'CANCELADA'
