@@ -1,4 +1,5 @@
 import { registrarUsuarios } from './routes/usuarios.routes.js';
+import { registrarInicio } from './routes/inicio.routes.js';
 import { registrarReportes } from './routes/reportes.routes.js';
 import { registrarCertificados } from './routes/certificados.routes.js';
 import { registrarEvaluaciones } from './routes/evaluaciones.routes.js';
@@ -90,6 +91,7 @@ export async function buildApp(opciones: {
   await app.register(registrarCorreo);
   await app.register(registrarHistorial);
   await app.register(registrarUsuarios);
+  await app.register(registrarInicio);
   await app.register(registrarReportes);
   await app.register(registrarCertificados);
   await app.register(registrarEvaluaciones);

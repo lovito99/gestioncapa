@@ -28,6 +28,7 @@ import { DetalleClasePagina } from '@/paginas/coordinador/DetalleClasePagina'
 import { MisClasesPagina } from '@/paginas/instructor/MisClasesPagina'
 import { QrAsistenciaPagina } from '@/paginas/instructor/QrAsistenciaPagina'
 import { LoginPagina } from '@/paginas/LoginPagina'
+import { InicioPagina } from '@/paginas/InicioPagina'
 import { PortadaPagina } from '@/paginas/PortadaPagina'
 import { NoEncontradaPagina } from '@/paginas/NoEncontradaPagina'
 import { RegistroPagina } from '@/paginas/RegistroPagina'
@@ -177,6 +178,7 @@ export const router = createBrowserRouter([
   },
   { element: <RutaProtegida />, children: [
     { element: <PaginaConEncabezado />, children: [
+      { path: '/inicio', element: <InicioPagina /> },
       { path: '/reuniones', element: <ReunionesPagina /> },
       { path: '/catalogo', element: <CursosPagina catalogo /> },
       { path: '/historial', element: <HistorialPagina /> },

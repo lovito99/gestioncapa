@@ -17,3 +17,9 @@ historias:
     especificacion: hu-28/SPEC.md
     plan: hu-28/plan.md
     seguimiento: hu-28/todo.md
+  - id: HU-12
+    jira: SCRUM-31
+    titulo: Panel de inicio por rol
+    especificacion: hu-12/SPEC.md
+    plan: hu-12/plan.md
+    seguimiento: hu-12/todo.md
