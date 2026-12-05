@@ -784,3 +784,21 @@ nombre y acepta un `dni` válido en altas y ediciones. En una edición, omitir
 Para habilitar el correo en el entorno de destino se usa la [configuración de
 SMTP de GestionCapa](esp/sprints/acceso/hu-28/SPEC.md) y se aplica previamente
 la migración `0049-recuperacionYPerfil.sql`.
+
+## HU-12 — Panel de inicio por rol
+
+`GET /api/inicio` requiere una sesión válida. El rol y el identificador se
+obtienen de la cuenta autenticada. La petición carece de filtros. Si la sesión
+es válida, devuelve `200` con `Cache-Control: private, no-store`.
+
+| `rol` | Bloques de la respuesta |
+| --- | --- |
+| `AGREMIADO` | `cursos`, `sesiones`, `pagos`, `certificados` |
+| `INSTRUCTOR` | `sesiones`, con `inscritos` y `participantes` por sesión |
+| `ADMIN` | `cursos`, `inscripcionesHoy`, `pagos`, `sesiones` |
+
+Cada bloque contiene `total` e `items`. El resumen devuelve hasta ocho filas
+por bloque y hasta diez nombres por sesión. `inscripcionesHoy.total` cuenta
+inscripciones y sus filas las agrupan por curso. Las fechas y horas de sesión
+usan el calendario de Lima y los pagos se expresan en céntimos. Véase la
+[especificación del panel](esp/sprints/acceso/hu-12/SPEC.md).

@@ -21,6 +21,7 @@ const padronColegiados = new Set(Object.values(dniPorUsuario))
 const modalidadCobroDe = (c: Pick<DetalleCurso, 'modalidadCobro' | 'costo'>): ModalidadCobro => c.modalidadCobro ?? (c.costo === 0 ? 'GRATUITO' : 'PREVIO')
 // «Didáctica y evaluación» reproduce el ejemplo del Figma (2.4): 6 inscritos y 4 sesiones ya dictadas
 export const inscripcionesCursosDemo = new Map<string, Set<string>>(cursosSimulados.map(c => [c.id, new Set(c.titulo.includes('Seguridad y primeros') ? ['p-1','p-7'] : c.titulo.includes('Didáctica') ? ['p-1','p-2','p-3','p-4','p-5','p-6'] : c.titulo.includes('cupos agotados') ? ['p-7'] : [])]))
+export const fechasInscripcionDemo = new Map<string, Map<string, Date>>()
 
 const diaRelativo = (dias: number) => new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10)
 const didactica = cursosSimulados.find(c => c.titulo.includes('Didáctica'))!
@@ -60,15 +61,24 @@ function filaCierre(curso: DetalleCurso, agremiadoId: string): FilaCierre {
   return { agremiado: { id: agremiadoId, nombre }, presentes, sesiones, porcentaje, cumple: sesiones > 0 && porcentaje >= curso.requisitoAsistencia }
 }
 
+export function estadoInscripcionDemo(curso: DetalleCurso, usuarioId: string) {
+  if (!inscripcionesCursosDemo.get(curso.id)?.has(usuarioId)) return null
+  const guardado = estadosInscripcionDemo.get(`${curso.id}:${usuarioId}`)
+  if (guardado === 'PENDIENTE_PAGO' && pagoDeInscripcion(curso.id, usuarioId)?.estado === 'PAGADO') return 'EN_CURSO'
+  return guardado ?? (usuarioId === 'p-1' && curso.titulo === 'Demo · Seguridad y primeros auxilios' ? 'TERMINADO' : 'EN_CURSO')
+}
+
+function registrarFechaInscripcion(cursoId: string, usuarioId: string) {
+  const fechas = fechasInscripcionDemo.get(cursoId) ?? new Map<string, Date>()
+  fechas.set(usuarioId, new Date())
+  fechasInscripcionDemo.set(cursoId, fechas)
+}
+
 function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
   const inscritos = inscripcionesCursosDemo.get(curso.id) ?? new Set<string>()
-  const inscrito = !!usuarioId && inscritos.has(usuarioId)
-  const pago = inscrito ? pagoDeInscripcion(curso.id, usuarioId!) : undefined
-  const guardado = inscrito ? estadosInscripcionDemo.get(`${curso.id}:${usuarioId}`) : undefined
-  // Al confirmarse el pago previo, la inscripción pasa a «en curso»
-  const estadoInscripcion = inscrito
-    ? (guardado === 'PENDIENTE_PAGO' && pago?.estado === 'PAGADO' ? 'EN_CURSO' : guardado) ?? (usuarioId === 'p-1' && curso.titulo === 'Demo · Seguridad y primeros auxilios' ? 'TERMINADO' : 'EN_CURSO')
-    : null
+  const estadoInscripcion = usuarioId ? estadoInscripcionDemo(curso, usuarioId) : null
+  const inscrito = estadoInscripcion !== null
+  const pago = inscrito && usuarioId ? pagoDeInscripcion(curso.id, usuarioId) : undefined
   const sesiones = sesionesDe(curso.id)
   // HU-36: `curso.modalidad` guarda la planificada; la respuesta la clasifica por sesiones.
   const modalidad = modalidadDerivada(sesiones.filter(s => s.estado === 'PROGRAMADA').map(s => s.modalidad), curso.modalidad)
@@ -227,6 +237,7 @@ export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PA
   for (const [curso, usuarioId, estado] of [[semilla[0]!, 'p-2', 'PENDIENTE_PAGO'], [semilla[1]!, 'p-3', 'EN_CURSO'], [semilla[0]!, 'p-5', 'PENDIENTE_PAGO']] as const) {
     inscripcionesCursosDemo.get(curso.id)?.add(usuarioId)
     estadosInscripcionDemo.set(`${curso.id}:${usuarioId}`, estado)
+    registrarFechaInscripcion(curso.id, usuarioId)
   }
 }
 
@@ -358,6 +369,7 @@ export const handlersCursos = [
     inscritos.add(auth.usuario!.id); inscripcionesCursosDemo.set(curso.id, inscritos)
     if (curso.id === idCursoAulaDemo && avanceAulaDemo(auth.usuario!.id) === undefined) guardarAvanceAulaDemo(auth.usuario!.id, 0)
     if (!yaInscrito) {
+      registrarFechaInscripcion(curso.id, auth.usuario!.id)
       const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
       estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
       if (pagoPrevio) crearPago({ cursoId: curso.id, cursoTitulo: curso.titulo, usuarioId: auth.usuario!.id, importeCentimos: Math.round((precio?.importe ?? curso.costo) * 100), plazoMinutos: curso.plazoPagoMinutos ?? 4320 })

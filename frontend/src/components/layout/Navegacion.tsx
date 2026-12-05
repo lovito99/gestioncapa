@@ -6,9 +6,10 @@ import type { Rol } from '@/types/api'
 type Opcion = { to: string; texto: string; end?: boolean }
 
 const REUNIONES: Opcion = { to: '/reuniones', texto: 'Reuniones virtuales' }
+const INICIO: Opcion = { to: '/inicio', texto: 'Inicio', end: true }
 
 /**
- * Menú de cada rol según el encabezado del Figma (HU-49): primero las opciones del diseño, en su
+ * Menú de cada rol según el encabezado del Figma (HU-49): después de Inicio van las opciones del diseño, en su
  * orden. Al final quedan las que existen en la aplicación pero el diseño aún no incluye.
  * «+ Nueva clase» vive en la lista de clases y «Escanear QR» en el detalle de cada clase.
  */
@@ -44,7 +45,7 @@ export function Navegacion() {
   return (
     <nav aria-label="Navegación principal" className="border-t border-line px-4 sm:px-10">
       <div className="mx-auto flex h-11 max-w-300 gap-8 overflow-x-auto sm:px-6">
-        {OPCIONES[usuario.rol]?.map(({ to, texto, end }) => (
+        {[INICIO, ...(OPCIONES[usuario.rol] ?? [])].map(({ to, texto, end }) => (
           <NavLink
             key={to}
             to={to}

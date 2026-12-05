@@ -1,5 +1,6 @@
 import { handlersUsuarios } from './usuarios'
 import { handlersCuenta } from './cuenta'
+import { panelInicioDemo } from './inicio'
 import { esquemaRegistro } from '@/lib/registro'
 import { handlersHistorial } from './historial'
 import { handlersCertificados } from './certificados'
@@ -243,6 +244,12 @@ export const handlers = [
     if (!usuario) return noAutenticado()
     const { password: _omitida, ...publico } = usuario
     return HttpResponse.json({ usuario: publico })
+  }),
+
+  http.get(`${API}/inicio`, ({ request }) => {
+    const usuario = usuarioDe(request)
+    if (!usuario) return noAutenticado()
+    return HttpResponse.json(panelInicioDemo(usuario), { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 
   // ---------- Catálogos ----------

@@ -68,6 +68,12 @@ export function crearPago(datos: { cursoId: string; cursoTitulo: string; usuario
 export const pagoDeInscripcion = (cursoId: string, usuarioId: string) =>
   [...pagosSimulados.values()].find((p) => p.cursoId === cursoId && p.usuarioId === usuarioId)
 
+export function pagosPendientesDemo(usuarioId?: string) {
+  return [...pagosSimulados.values()].filter(pago => pago.estado === 'PENDIENTE' && (usuarioId === undefined
+    ? pago.transferencias.some(transferencia => transferencia.estado === 'DECLARADO')
+    : pago.usuarioId === usuarioId && pago.exigible && (!pago.venceEn || Date.parse(pago.venceEn) > Date.now())))
+}
+
 function confirmar(pago: PagoSimulado) {
   pago.estado = 'PAGADO'
   pago.opcionesEnLinea = []

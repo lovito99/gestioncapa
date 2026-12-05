@@ -30,6 +30,7 @@ test('MCU-02: una inscripción en un curso con costo queda pendiente de pago', a
 test('MCU-03: las pantallas de QR no muestran el pie de página', async ({ page }) => {
   await entrar(page, cuentas.part)
   await expect(page.getByRole('contentinfo')).toBeVisible()
+  await page.getByRole('link', { name: 'Ver todas las sesiones', exact: true }).click()
   await page.getByRole('link', { name: 'Primeros auxilios básicos', exact: true }).click()
   await page.getByRole('link', { name: 'Marcar asistencia' }).click()
   await expect(page.getByRole('heading', { name: 'Escanear QR' })).toBeVisible()

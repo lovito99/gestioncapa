@@ -21,5 +21,5 @@ export async function cambiarAParticipante(page: Page, cuenta: { email: string; 
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(page).toHaveURL(rutas.login)
   await completarAcceso(page, cuenta)
-  await expect(page).toHaveURL(rutas.participante)
+  await expect(page).toHaveURL(rutas.panel)
 }

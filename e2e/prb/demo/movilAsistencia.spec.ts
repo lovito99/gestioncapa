@@ -16,6 +16,7 @@ test('HU-10: registra a 360 px con un toque y lectura real de QR mediante cámar
   await obtenerQr(page, 'c-3')
   const imagen = await page.getByRole('region', { name: 'Código QR de asistencia' }).locator('svg').first().screenshot()
   await cambiarAParticipante(page)
+  await page.getByRole('link', { name: 'Ver todas las sesiones', exact: true }).click()
   await page.evaluate(async imagenBase64 => {
     const imagenQr = new Image()
     imagenQr.src = `data:image/png;base64,${imagenBase64}`
@@ -44,6 +45,7 @@ test('HU-10: cámara denegada explica cómo permitir acceso y ofrece reintento',
     navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('Permiso denegado', 'NotAllowedError') }
   })
   await entrar(page, cuentas.part)
+  await page.getByRole('link', { name: 'Ver todas las sesiones', exact: true }).click()
   await page.getByRole('link', { name: 'Primeros auxilios básicos', exact: true }).click()
   await page.getByRole('link', { name: 'Marcar asistencia' }).click()
   await expect(page.getByRole('heading', { name: 'No tenemos acceso a la cámara' })).toBeVisible()
