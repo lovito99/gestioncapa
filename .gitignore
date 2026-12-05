@@ -9,10 +9,9 @@ build/
 
 # Variables de entorno
 .env
-.env.local
-.env.*.local
-backend/.env
-frontend/.env
+.env.*
+!.env.example
+!frontend/.env.demo
 
 # Logs
 logs/

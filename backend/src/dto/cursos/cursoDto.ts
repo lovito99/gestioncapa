@@ -1,9 +1,15 @@
 import { modalidadesCurso } from '../../entities/cursos/modalidad.js';
+import { variantesPortada, type VariantePortada } from '../../entities/cursos/portada.js';
 import { z } from 'zod';
 import { camposCobro, validarCoherenciaCobro, validarPrecioGeneral } from './cobroDto.js';
 
 const titulo = z.string({ error: 'Ingresa un título.' }).trim().min(1, 'Ingresa un título.').max(160, 'Usa como máximo 160 caracteres.');
 export const idCurso = z.string({ error: 'Selecciona un identificador válido.' }).regex(/^[1-9]\d{0,14}$/, 'Identificador no válido.');
+export const parametrosPortada = z.object({
+  id: idCurso,
+  version: z.string().regex(/^[0-9a-f]{64}$/),
+  variante: z.enum(Object.keys(variantesPortada) as VariantePortada[])
+});
 const fechaCurso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa una fecha válida.').refine(valor => {
   const fecha = new Date(`${valor}T00:00:00Z`);
   return valor.slice(0, 4) !== '0000' && Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === valor;

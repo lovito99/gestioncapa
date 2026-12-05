@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { rutaPuerta } from "../dto/asistencia/asistenciaPuertaDto.js";
+import { idInstructorClase, leerIdClase } from "../dto/clases/claseDto.js";
 import { cursoDeSesion } from "../repositories/cursos/accesoCursoRepository.js";
 
 /** Protege las sesiones de un curso también cuando se accede a ellas por las rutas de clases. */
@@ -10,7 +11,7 @@ export function registrarAccesoSesiones(app: FastifyInstance) {
     if ([rutaPuerta, `${rutaPuerta}/buscar-dni`, `${rutaPuerta}/:marcaId`].includes(opciones.url)) return;
     opciones.preHandler = [...[opciones.preHandler ?? []].flat(), async (request, reply) => {
       const { id } = request.params as { id: string };
-      if (!/^\d{1,15}$/.test(id) || Number(id) <= 0) return;
+      if (leerIdClase(id) === null) return;
       const curso = await cursoDeSesion(id, request.usuario!.id);
       if (!curso) return; // Las clases anteriores conservan su contrato.
       if (request.usuario!.role === "instructor" && curso.instructorId !== String(request.usuario!.id)) {
@@ -21,7 +22,8 @@ export function registrarAccesoSesiones(app: FastifyInstance) {
       }
       if (request.method === "PUT") {
         const cuerpo = request.body as { instructorId?: unknown } | null;
-        if (String(cuerpo?.instructorId) !== curso.instructorId) {
+        const instructor = idInstructorClase.safeParse(cuerpo?.instructorId);
+        if (!instructor.success || String(instructor.data) !== curso.instructorId) {
           return reply.code(422).send({ code: "VALIDACION", message: "La sesión debe conservar el instructor del curso.", fields: { instructorId: "Selecciona el instructor asignado al curso." } });
         }
       }

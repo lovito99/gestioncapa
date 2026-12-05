@@ -22,7 +22,8 @@ import { healthRoutes } from "./routes/health.routes.js";
 import { rutasPendientes } from "./routes/pendientes.routes.js";
 import { registrarAutorizacion } from "./plugins/autorizacion.js";
 import { registrarErrores } from "./plugins/errores.js";
-import { registerHttpPlugins } from "./plugins/http.js";
+import { proxyDeConfianza, registerHttpPlugins } from "./plugins/http.js";
+import { registrarAuditoria } from "./plugins/auditoria.js";
 import { RegistroCompacto, rutaParaLog } from "./plugins/registroCompacto.js";
 import { pool } from "./shared/database.js";
 import { verificarMigraciones } from "./shared/migraciones.js";
@@ -30,7 +31,10 @@ import { ensureRedis } from "./shared/redis.js";
 
 export async function buildApp(opciones: { consultarYoutube?: ConsultarYoutube; googleOidc?: GoogleOidc; enviarCodigoGoogle?: EnviarCodigoGoogle } = {}) {
   const desarrollo = env.NODE_ENV === "development";
+  const esProxy = proxyDeConfianza(env.proxyHttpsConfiable);
   const app = Fastify({
+    // Solo el extremo que escribe X-Forwarded-For puede declarar la IP del cliente.
+    trustProxy: env.NODE_ENV === "production" && ((direccion, salto) => salto === 0 && esProxy(direccion)),
     // En desarrollo, una línea por petición; en producción se mantiene el JSON estructurado.
     ...(desarrollo ? { logController: new RegistroCompacto() } : {}),
     logger: {
@@ -40,7 +44,7 @@ export async function buildApp(opciones: { consultarYoutube?: ConsultarYoutube; 
           const version = request.headers["accept-version"];
           const remotePort = request.socket?.remotePort;
           return {
-            method: request.method, url: rutaParaLog(request.url),
+            method: request.method, url: rutaParaLog(request),
             host: request.host, remoteAddress: request.ip,
             ...(typeof version === "string" ? { version } : {}),
             ...(remotePort === undefined ? {} : { remotePort })
@@ -62,8 +66,9 @@ export async function buildApp(opciones: { consultarYoutube?: ConsultarYoutube; 
     }
   });
 
-  await registerHttpPlugins(app);
+  await registerHttpPlugins(app, env);
   registrarErrores(app);
+  registrarAuditoria(app);
   // Antes de registrar rutas: cada una recibe el guard de la matriz de permisos.
   registrarAutorizacion(app, findUserById, { tokenRevocado, limitar: limitarPeticiones });
   registrarAccesoSesiones(app);

@@ -15,12 +15,21 @@ async function escuchar(servidor, contexto) {
   return `http://127.0.0.1:${servidor.address().port}`
 }
 
-async function prepararFrontend(contexto, backendUrl) {
+async function prepararFrontend(contexto, backendUrl, proxyApi = true) {
   const carpetaDist = await mkdtemp(path.join(tmpdir(), 'gestioncapa-servidor-'))
   contexto.after(() => rm(carpetaDist, { recursive: true, force: true }))
   await writeFile(path.join(carpetaDist, 'index.html'), '<html>GestionCapa</html>')
-  return escuchar(createServer(crearServidorFrontend({ carpetaDist, backendUrl })), contexto)
+  return escuchar(createServer(crearServidorFrontend({ carpetaDist, backendUrl, proxyApi })), contexto)
 }
+
+test('en producción el frontend rechaza las variantes de /api que no enruta el proxy de borde', async (contexto) => {
+  const frontendUrl = await prepararFrontend(contexto, 'https://aula.example.org', false)
+  for (const ruta of ['/api/health', '/API/health']) {
+    const respuesta = await fetch(frontendUrl + ruta)
+    assert.equal(respuesta.status, 404)
+    assert.equal((await respuesta.json()).code, 'RUTA_NO_EXISTE')
+  }
+})
 
 test('reenvía POST, cuerpo, autorización y query al backend sin perder la ruta /api', async (contexto) => {
   const backendUrl = await escuchar(createServer(async (request, response) => {

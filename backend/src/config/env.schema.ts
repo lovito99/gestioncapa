@@ -46,6 +46,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8080),
   HOST: z.string().default("0.0.0.0"),
   FRONTEND_URL: z.string().url().default("http://localhost:5173"),
+  proxyHttpsConfiable: z.preprocess(valor => valor === "" ? undefined : valor, z.union([z.ipv4(), z.ipv6()]).optional()),
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
@@ -132,6 +133,14 @@ export class EnvError extends Error {
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = envSchema.superRefine((configuracion, contexto) => {
+    if (configuracion.NODE_ENV === "production") {
+      if (!origenCorreoValido(configuracion.FRONTEND_URL, false)) {
+        contexto.addIssue({ code: "custom", path: ["FRONTEND_URL"], message: "producción requiere el origen HTTPS del frontend sin ruta ni credenciales" });
+      }
+      if (!configuracion.proxyHttpsConfiable) {
+        contexto.addIssue({ code: "custom", path: ["proxyHttpsConfiable"], message: "indica la IP del proxy que termina HTTPS" });
+      }
+    }
     if (configuracion.googleHabilitado) {
       for (const nombre of ["googleClienteId", "googleClienteSecreto"] as const) {
         const valor = configuracion[nombre];
@@ -208,6 +217,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   }).safeParse(source);
 
   if (result.success) {
+    if (result.data.NODE_ENV === "production") result.data.FRONTEND_URL = new URL(result.data.FRONTEND_URL).origin;
     return result.data;
   }
 

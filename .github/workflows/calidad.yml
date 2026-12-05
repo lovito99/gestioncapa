@@ -48,7 +48,9 @@ jobs:
           # No se versionan lockfiles; desactivar también la caché automática.
           package-manager-cache: false
       - name: Instalar dependencias
-        run: npm install --include=dev --include=optional --package-lock=false
+        run: npm install --include=dev --include=optional --no-audit
+      - name: Auditar dependencias altas y críticas
+        run: npm audit --audit-level=high
       - name: Revisar tipos
         run: npm run typecheck
       - name: Compilar
@@ -70,14 +72,14 @@ jobs:
           package-manager-cache: false
       - name: Instalar dependencias
         run: npm install --include=dev --include=optional --package-lock=false
+      - name: Generar backend/.env
+        run: npm run env:init
       - name: Levantar PostgreSQL 17 y Redis 8
-        run: docker compose up -d --wait
+        run: docker compose --env-file backend/.env up -d --wait
       - name: Comprobar versiones
         run: |
           docker exec gestioncapa-postgres psql -U gestiondecapacitacion -tAc "show server_version" | grep '^17\.'
           docker exec gestioncapa-redis redis-server --version | grep 'v=8\.'
-      - name: Generar backend/.env
-        run: npm run env:init
       - name: Migrar y sembrar usuarios (dos veces, idempotente)
         run: |
           npm run migrate
@@ -91,4 +93,4 @@ jobs:
         run: npm run test:cobertura
       - name: Registros de servicios
         if: failure()
-        run: docker compose logs
+        run: docker compose --env-file backend/.env logs
