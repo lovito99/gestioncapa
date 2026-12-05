@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders } from 'node:http';
-import { envolturaIzipay, idTransaccion, metadatosCargoCulqi, ordenIzipay, referenciaCargoCulqi } from '../../dto/pagos/pagoDto.js';
+import { envolturaIzipay, idTransaccion, metadatosCargoCulqi, ordenIzipay, referenciaCargoCulqi, referenciaEventoCulqi } from '../../dto/pagos/pagoDto.js';
 import { cotizarImporte, type InstrumentoPago, type OperacionPago, type Pago } from '../../entities/pagos/pago.js';
 import type * as Culqi from '../../providers/pagos/culqi.js';
 import type * as Izipay from '../../providers/pagos/izipay.js';
@@ -103,8 +103,9 @@ export function crearPasarelasService(deps: PasarelasServiceDeps) {
   }
   async function recibirCulqi(entrada:unknown) {
     let fuente=objeto(entrada);
-    if (typeof fuente.id==='string' && /^evt_(test|live)_[A-Za-z0-9]+$/.test(fuente.id)) {
-      fuente=objeto(await solicitarProveedor(`https://api.culqi.com/v2/events/${fuente.id}`,{headers:{Authorization:`Bearer ${env.culqiClaveSecreta}`}}));
+    const evento=referenciaEventoCulqi.safeParse(fuente.id);
+    if (evento.success) {
+      fuente=objeto(await solicitarProveedor(`https://api.culqi.com/v2/events/${evento.data}`,{headers:{Authorization:`Bearer ${env.culqiClaveSecreta}`}}));
     }
     const data=typeof fuente.data==='string' ? objeto(leerJson(fuente.data)) : objeto(fuente.data);
     const referencia=referenciaCargoCulqi.safeParse(data.id??fuente.id);

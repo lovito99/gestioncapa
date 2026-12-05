@@ -6,12 +6,17 @@ const entornoValido = {
   DB_HOST: "localhost",
   DB_NAME: "gestiondecapacitacion",
   DB_USER: "gestiondecapacitacion",
-  DB_PASSWORD: "gestiondecapacitacion",
-  REDIS_URL: "redis://:gestiondecapacitacion@localhost:6379",
+  DB_PASSWORD: "prueba-ficticia-postgres",
+  REDIS_URL: "redis://:prueba-ficticia-redis@localhost:6379",
   JWT_SECRET: "secreto-propio-de-prueba-con-mas-de-32-caracteres",
   ADMIN_EMAIL: "admin@gestioncapa.local",
   ADMIN_PASSWORD: "ClavePropia123!",
   QR_SECRET: "secreto-propio-del-qr-con-mas-de-32-caracteres"
+};
+const entornoProduccion = {
+  NODE_ENV: "production",
+  FRONTEND_URL: "https://aula.example.org",
+  proxyHttpsConfiable: "127.0.0.1"
 };
 
 function errorDe(source: Record<string, string | undefined>) {
@@ -109,10 +114,18 @@ test('HU-26: Jitsi habilitado exige un secreto de eventos propio y distinto', ()
 test('Jitsi admite HTTP local en desarrollo y exige HTTPS en producción', () => {
   const configuracion = { ...entornoValido, jitsiHabilitado: 'true', jitsiDominio: 'localhost', jitsiDireccion: 'http://localhost:8000', jitsiAplicacion: 'gestioncapa', jitsiSecreto: 'secretoExclusivoJitsiMasDe32Caracteres123', jitsiEventosSecreto: 'secretoEventosJitsiDistintoMasDe32Caracteres' };
   assert.equal(parseEnv(configuracion).jitsiDireccion, 'http://localhost:8000');
-  assert.match(errorDe({ ...configuracion, NODE_ENV: 'production' }).message, /producción requiere HTTPS/);
+  assert.match(errorDe({ ...configuracion, ...entornoProduccion }).message, /jitsiDireccion: producción requiere HTTPS/);
   assert.match(errorDe({ ...configuracion, jitsiDominio: 'meet.empresa.pe', jitsiDireccion: 'http://meet.empresa.pe' }).message, /debe usar HTTPS/);
-  assert.equal(parseEnv({ ...configuracion, NODE_ENV: 'production', jitsiDominio: 'meet.empresa.pe', jitsiDireccion: 'https://meet.empresa.pe' }).jitsiHabilitado, true);
+  assert.equal(parseEnv({ ...configuracion, ...entornoProduccion, jitsiDominio: 'meet.empresa.pe', jitsiDireccion: 'https://meet.empresa.pe' }).jitsiHabilitado, true);
   assert.match(errorDe({ ...configuracion, jitsiSecreto: entornoValido.JWT_SECRET }).message, /debe ser distinto/);
+});
+
+test("producción exige el origen HTTPS y un proxy de confianza incluso sin Google", () => {
+  for (const FRONTEND_URL of ["http://aula.example.org", "https://aula.example.org/ruta", "https://usuario@aula.example.org"]) {
+    assert.match(errorDe({ ...entornoValido, ...entornoProduccion, FRONTEND_URL }).message, /FRONTEND_URL/);
+  }
+  assert.match(errorDe({ ...entornoValido, ...entornoProduccion, proxyHttpsConfiable: undefined }).message, /proxyHttpsConfiable/);
+  assert.equal(parseEnv({ ...entornoValido, ...entornoProduccion }).FRONTEND_URL, entornoProduccion.FRONTEND_URL);
 });
 
 test('HU-51: el origen público del catálogo exige HTTPS sin ruta y admite loopback fuera de producción', () => {

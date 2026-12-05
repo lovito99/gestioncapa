@@ -7,6 +7,7 @@ import type { AuthGoogleService } from "../../services/auth/authGoogleService.js
 import { validarEntrada } from "../../shared/validacion.js";
 import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import { crearRespuestaSesion, type AuthService } from "../../services/auth/authService.js";
+import { auditarAccesoFallido } from "../../shared/auditoriaAcceso.js";
 
 export function authGoogleController(servicio: AuthGoogleService | null, auth: AuthService,
   configuracion: { origen: string; caducidad: string; duracion: number; proxyConfiable?: string | undefined }): FastifyPluginAsync {
@@ -73,13 +74,17 @@ export function authGoogleController(servicio: AuthGoogleService | null, auth: A
       const entrada = esquemaCallbackGoogle.safeParse(request.query);
       const navegador = leerNavegador(request);
       let recibido = false;
+      let fallo = true;
       if (servicio && entrada.success && navegador) {
         try {
-          recibido = await servicio.recibir({ intento: entrada.data.state, navegador }, entrada.data.code ?? null, entrada.data.error === "access_denied");
+          ({ recibido, fallo } = await servicio.recibir(
+            { intento: entrada.data.state, navegador }, entrada.data.code ?? null, entrada.data.error === "access_denied"
+          ));
         } catch {
           request.log.error({ codigo: "GOOGLE_CALLBACK_NO_DISPONIBLE" }, "No se pudo completar el retorno de Google.");
         }
       }
+      if (!recibido || fallo) auditarAccesoFallido(request, 303);
       return reply.redirect(recibido ? retorno : `${retorno}?resultado=vencido`, 303);
     });
 

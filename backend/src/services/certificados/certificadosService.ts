@@ -7,6 +7,7 @@ import {
 import type * as Certificados from '../../repositories/certificados/certificadosRepository.js';
 import type * as Evaluaciones from '../../repositories/evaluaciones/evaluacionesRepository.js';
 import { ocultarDni } from '../historial/historialCalculos.js';
+import { formatoCodigoCertificado } from '../../dto/certificados/certificadoDto.js';
 
 type Actor = Pick<UsuarioAutenticado, 'id' | 'name' | 'email' | 'role'>;
 type Cliente = Certificados.ClienteTransaccion;
@@ -225,7 +226,7 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
     /** Verificación pública: datos mínimos de vigencia. */
     async verificar(codigo: string) {
       const noExiste = () => error(404, 'CERTIFICADO_NO_EXISTE', 'No encontramos un certificado con ese código.');
-      if (!/^[A-Z0-9-]{4,100}$/.test(codigo)) throw noExiste();
+      if (!formatoCodigoCertificado.safeParse(codigo).success) throw noExiste();
       const certificado = await repositorio.buscarCertificado(codigo);
       if (!certificado) throw noExiste();
       const { nombre, curso, horasLectivas, tipo, demo } = certificado.datos;

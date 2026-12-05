@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { esquemaEventoOcupante } from "../../dto/jitsi/eventoOcupanteDto.js";
+import { esquemaEventoOcupante, esquemaEventoSala } from "../../dto/jitsi/eventoOcupanteDto.js";
 import type { EventosJitsiService } from "../../services/jitsi/eventosJitsiService.js";
+import { auditarAccesoFallido } from "../../shared/auditoriaAcceso.js";
 
 /** Webhook de Prosody: las rutas son su contrato externo. */
 const rutaBase = "/api/jitsi/events";
@@ -9,12 +10,18 @@ export function jitsiEventosController(servicio: EventosJitsiService): FastifyPl
   return async (app) => {
     const verificar = async (solicitud: FastifyRequest) => {
       if (!servicio.configurado()) throw app.httpErrors.serviceUnavailable();
-      if (!servicio.autorizado(solicitud.headers.authorization)) throw app.httpErrors.unauthorized();
+      if (!servicio.autorizado(solicitud.headers.authorization)) {
+        auditarAccesoFallido(solicitud, 401);
+        throw app.httpErrors.unauthorized();
+      }
     };
     const opciones = { bodyLimit: 16 * 1024, preHandler: verificar };
 
     // Se aceptan para que Prosody no reintente; la asistencia solo usa entradas y salidas.
-    for (const evento of ["room/created", "room/destroyed"]) app.post(`${rutaBase}/${evento}`, opciones, async () => ({}));
+    for (const evento of ["room/created", "room/destroyed"]) app.post(`${rutaBase}/${evento}`, opciones, async (solicitud) => {
+      esquemaEventoSala.parse(solicitud.body);
+      return {};
+    });
 
     app.post(`${rutaBase}/occupant/joined`, opciones, async (solicitud) => {
       await servicio.ocupanteEntro(esquemaEventoOcupante.parse(solicitud.body));

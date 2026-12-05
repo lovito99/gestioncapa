@@ -13,7 +13,7 @@ Especificación: [docs/esp/calidad.md](esp/calidad.md) (criterios CAL, CFG y AMB
 | `npm run e2e` / `npm run e2e:real` | Recorridos en navegador ([guía](e2e.md)) | Real: sí |
 
 Las pruebas del backend están en `backend/test/`. Las de `backend/test/integracion/`
-necesitan PostgreSQL y Redis de pruebas (por ejemplo, con `docker compose up -d --wait`)
+necesitan PostgreSQL y Redis de pruebas (por ejemplo, con `docker compose --env-file backend/.env up -d --wait`)
 y un `backend/.env` que apunte a esos servicios. `NODE_ENV=test` habilita las
 pruebas de HU-43 con un padrón sintético. La variable solo selecciona el modo
 de ejecución. La suite escribe en la base indicada por la configuración.
@@ -26,9 +26,10 @@ por lo que no debe usarse cuando se desea dejar ese paso manual.
 
 `.github/workflows/calidad.yml` ejecuta dos jobs:
 
-- **Tipos, build y pruebas** (CAL-01): `npm run typecheck`, `npm run build` y `npm test`.
+- **Tipos, build y pruebas** (CAL-01): auditoría npm, `npm run typecheck`,
+  `npm run build` y `npm test`.
 - **Entorno con Docker Compose** (AMB-01…03): repite los pasos del README de un
-  integrante nuevo: `docker compose up -d --wait`, `npm run env:init`, `migrate`,
+  integrante nuevo: `npm run env:init`, `docker compose --env-file backend/.env up -d --wait`, `migrate`,
   `seed` dos veces, `npm run test:integracion` con `NODE_ENV=test` y
   `npm run test:cobertura`.
 
@@ -41,9 +42,9 @@ T-20 debe confirmarse en Jira; `T-20` es el identificador de esta tarea y no
 se presupone que sea la clave del proyecto. No reutilizar `SCRUM-103`: esta
 tarea reemplaza esa subtarea.
 
-Los tres jobs de pruebas instalan dependencias con
-`npm install --include=dev --include=optional --package-lock=false`, ya que el
-proyecto no versiona `package-lock.json`. En `actions/setup-node` se establece
+El job de calidad genera un lockfile local para ejecutar `npm audit --audit-level=high`
+sobre su instalación. Los otros jobs usan `--package-lock=false`. El repositorio
+excluye el lockfile de Git. En `actions/setup-node` se establece
 `package-manager-cache: false` y no se configura `cache: npm`: la caché necesita
 un lockfile para calcular su clave. `npm ci` también necesita un lockfile y no
 debe usarse con esta convención. Sin un lockfile versionado, las versiones

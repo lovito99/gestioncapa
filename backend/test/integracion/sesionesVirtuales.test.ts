@@ -137,6 +137,7 @@ test('HU26-12: el webhook exige el secreto propio y valida el cuerpo', async () 
   assert.equal((await evento('occupant/joined', cuerpo, env.jitsiSecreto!)).statusCode, 401);
   assert.equal((await evento('occupant/joined', { ...cuerpo, occupant: { ...cuerpo.occupant, joined_at: 'ayer' } })).statusCode, 422);
   assert.equal((await evento('room/created', { event_name: 'muc-room-created', room_name: reunion.nombreSala })).statusCode, 200);
+  assert.equal((await evento('room/destroyed', { event_name: 'muc-room-destroyed', room_name: null })).statusCode, 422);
   // Una reunión que no está iniciada no registra conexiones.
   assert.equal((await evento('occupant/joined', cuerpo)).statusCode, 200);
   assert.equal((await pool.query('select 1 from "conexionesReunion" where "reunionIdentificador"=$1', [reunion.identificador])).rowCount, 0);

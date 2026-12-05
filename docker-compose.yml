@@ -1,5 +1,5 @@
 # Servicios locales de desarrollo/test. Credenciales solo para uso local.
-# Uso: docker compose up -d --wait
+# Uso: npm run env:init && docker compose --env-file backend/.env up -d --wait
 name: gestioncapa
 
 services:
@@ -11,9 +11,9 @@ services:
       TZ: America/Lima
       POSTGRES_DB: gestiondecapacitacion
       POSTGRES_USER: gestiondecapacitacion
-      POSTGRES_PASSWORD: gestiondecapacitacion
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Genera backend/.env y pasa --env-file backend/.env}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,15 +26,16 @@ services:
     image: redis:8
     container_name: gestioncapa-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "gestiondecapacitacion"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?Configura la clave Redis y pasa --env-file backend/.env}"]
     environment:
       TZ: America/Lima
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Configura la clave Redis y pasa --env-file backend/.env}
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "gestiondecapacitacion", "--no-auth-warning", "ping"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 5s
       retries: 10
