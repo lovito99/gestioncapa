@@ -745,3 +745,21 @@ una nueva lección de YouTube requiere un curso gratuito para el video y sin
 inscripciones vigentes que hayan contratado acceso previo.
 
 [Especificación HU-37](esp/sprints/aprendizaje/hu-37/SPEC.md).
+
+## HU-23 — Reportes de capacitación
+
+Rutas exclusivas de **ADMIN**, con respuesta privada y sin caché. Las fechas
+`desde` y `hasta` son inclusivas, en formato `YYYY-MM-DD` y con hora de Lima.
+Cada extremo puede omitirse.
+
+| Método y ruta | Consulta | Resultado |
+| --- | --- | --- |
+| `GET /api/admin/reportes/indicadores` | Fechas y `cursoId` opcional | Horas dictadas, certificados válidos, asistencias registradas, oportunidades y porcentaje. |
+| `GET /api/admin/reportes/cursos/:id` | Fechas, `pagina` y `limite` | Curso, totales filtrados y detalle por participante ordenado por nombre e ID. |
+| `GET /api/admin/reportes/exportar/:formato` | Fechas y `cursoId` opcional | PDF o Excel `xlsx` con el filtro aplicado. Sin curso, exporta los indicadores generales. |
+
+La página empieza en 1 y tiene 25 filas por defecto, con un máximo de 100.
+Las descargas incluyen hasta 10 000 filas y omiten la paginación de pantalla.
+El cliente recibe el DNI enmascarado en todos los formatos y los importes en
+céntimos en JSON. Los filtros inválidos devuelven 422 y un curso inexistente
+devuelve 404. Véanse las [reglas de cálculo y fechas](esp/sprints/reportes/hu-23/SPEC.md).

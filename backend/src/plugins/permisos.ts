@@ -18,6 +18,9 @@ const rolesGestionClases: Rol[] = ["ADMIN"];
  * de lo contrario el servidor no arranca.
  */
 export const permisos: Permiso[] = [
+  { metodo: "GET", ruta: "/api/admin/reportes/cursos/:id", acceso: ["ADMIN"] },
+  { metodo: "GET", ruta: "/api/admin/reportes/indicadores", acceso: ["ADMIN"] },
+  { metodo: "GET", ruta: "/api/admin/reportes/exportar/:formato", acceso: ["ADMIN"] },
   { metodo: 'GET', ruta: '/api/cursos/:id/lecciones', acceso: ['INSTRUCTOR', 'AGREMIADO'] },
   { metodo: 'POST', ruta: '/api/cursos/:id/lecciones', acceso: ['INSTRUCTOR'], critica: true },
   { metodo: 'PUT', ruta: '/api/cursos/:id/lecciones/orden', acceso: ['INSTRUCTOR'], critica: true },

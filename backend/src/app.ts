@@ -1,4 +1,5 @@
 import { registrarUsuarios } from './routes/usuarios.routes.js';
+import { registrarReportes } from './routes/reportes.routes.js';
 import { registrarCertificados } from './routes/certificados.routes.js';
 import { registrarEvaluaciones } from './routes/evaluaciones.routes.js';
 import { registrarAvance } from './routes/avance.routes.js';
@@ -85,6 +86,7 @@ export async function buildApp(opciones: { consultarYoutube?: ConsultarYoutube; 
   await app.register(registrarCorreo);
   await app.register(registrarHistorial);
   await app.register(registrarUsuarios);
+  await app.register(registrarReportes);
   await app.register(registrarCertificados);
   await app.register(registrarEvaluaciones);
   await app.register(registrarAvance);

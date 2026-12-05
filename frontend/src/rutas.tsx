@@ -134,6 +134,10 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <AdminPagina /> },
           { path: 'historial', element: <HistorialesAdminPagina /> },
+          { path: 'reportes',
+            hydrateFallbackElement: <Cargando texto="Cargando reportes…" />,
+            lazy: async () => ({ Component: (await import('@/paginas/admin/ReportesPagina')).ReportesPagina }),
+          },
           { path: 'usuarios', element: <UsuariosPagina /> },
           { path: 'cursos/nuevo', element: <CursoFormPagina /> },
           { path: 'cursos/:id/editar', element: <CursoFormPagina /> },
