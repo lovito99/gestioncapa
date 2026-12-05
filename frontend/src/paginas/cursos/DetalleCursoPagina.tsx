@@ -23,6 +23,7 @@ import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
 import { SesionesDetalle } from './SesionesDetalle'
 import { AvanceRequisitos } from './AvanceRequisitos'
+import { MiConvocatoria } from './MiConvocatoria'
 
 import { GestionLeccionesYoutube } from './lecciones/GestionLeccionesYoutube'
 
@@ -48,6 +49,7 @@ export function DetalleCursoPagina() {
   const curso = consulta.data
   const gestion = usuario?.rol === 'ADMIN' || usuario?.rol === 'INSTRUCTOR'
   const agremiado = usuario?.rol === 'AGREMIADO'
+  const suspendido = curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA'
   const aulaDemo = cursoTieneAulaDemo(id) && curso.modalidad === 'GRABADO'
   const grabado = curso.modalidad === 'GRABADO'
   const inscripcionVigente = curso.estadoInscripcion === 'EN_CURSO' || curso.estadoInscripcion === 'TERMINADO'
@@ -86,11 +88,13 @@ export function DetalleCursoPagina() {
           </FilaDato>
         </dl>
         {!grabado && <SesionesDetalle sesiones={sesiones} />}
-        {!modoDemoActivo && agremiado && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
+        {!modoDemoActivo && agremiado && !suspendido && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
+        {agremiado && suspendido && (curso.tuvoInscripcion ? <MiConvocatoria cursoId={id} usuarioId={usuario.id} /> :
+          <Aviso tipo="advertencia" titulo={curso.estadoConvocatoria === 'CANCELADA' ? 'Curso cancelado' : 'Curso postergado'} />)}
       </div>
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-32">
-        {agremiado && curso.estado === 'PUBLICADO' && <TarjetaInscripcion curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
+        {agremiado && curso.estado === 'PUBLICADO' && !suspendido && <TarjetaInscripcion curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
         {agremiado && curso.estado === 'CERRADO' && inscripcionVigente && curso.accesoContenido !== false && !modoDemoActivo &&
           <EnlaceEvaluaciones curso={curso} />}
         {puedeAgregar && curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/contenido`}
@@ -102,6 +106,8 @@ export function DetalleCursoPagina() {
         {usuario?.rol === 'ADMIN' && <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-6">
           <p className="text-xs leading-4 font-semibold text-brand">Gestión del curso</p>
           <PreciosCurso curso={curso} />
+          {curso.modalidad !== 'GRABADO' && !modoDemoActivo && <Link to={`/admin/cursos/${id}/convocatoria`}
+            className="inline-flex min-h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Gestionar convocatoria</Link>}
           {curso.estado === 'BORRADOR' && <Boton cargando={publicar.isPending} onClick={() => publicar.mutate()} className="h-12 w-full text-base">Publicar en catálogo</Boton>}
           {aulaDemo ? <p className="text-sm text-muted">El programa y la gratuidad son fijos en este curso de demostración.</p> : <Link to={`/admin/cursos/${curso.id}/editar`} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Editar curso</Link>}
           {!modoDemoActivo && <Link to={`/admin/cursos/${id}/contenido`}

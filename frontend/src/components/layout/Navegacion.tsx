@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
+import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
 import { cn } from '@/lib/cn'
 import type { Rol } from '@/types/api'
 
@@ -23,6 +24,7 @@ const OPCIONES: Record<Rol, Opcion[]> = {
     { to: '/admin/usuarios', texto: 'Usuarios', end: true },
     { to: '/admin/historial', texto: 'Historiales', end: true },
     { to: '/admin/reportes', texto: 'Reportes', end: true },
+    ...(!modoDemoActivo ? [{ to: '/admin/convocatorias', texto: 'Convocatorias' }] : []),
     REUNIONES,
     { to: '/admin', texto: 'Estado del sistema', end: true },
   ],

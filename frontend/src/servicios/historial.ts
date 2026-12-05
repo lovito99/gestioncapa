@@ -17,6 +17,7 @@ export type Historial = {
   cursos: { id: string; titulo: string; estado: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'CANCELADA'; horasLectivas: number; modalidad: string; inscritoEn: string; terminadoEn: string | null;
     pagoId?:string|null;estadoEntrega?:'RETENIDA'|'EMITIDA'|null;estadoFinanciero?:string;importeCentimos?:number|null;modalidadCobro?:string|null;venceEn?:string|null;
     intentosAnteriores?:IntentoAnterior[];
+    estadoConvocatoria?: 'PENDIENTE' | 'CONFIRMADA' | 'POSTERGADA' | 'CANCELADA';
     /** Porcentaje mínimo de asistencia para la constancia (SCRUM-171); explica por qué no se emitió */
     requisitoAsistencia: number;
     /** Curso con costo cuyo pago aún no se confirma (HU-16): la inscripción queda «pendiente de pago» */

@@ -16,7 +16,7 @@ export type ClienteTransaccion = PoolClient;
 /** Curso bloqueado si el actor es un administrador activo; undefined en otro caso. */
 export async function bloquearCursoAdministrable(cliente: PoolClient, id: string, actorId: number | string) {
   const curso = (await cliente.query<CursoEmision>(`select c.id::text,c.estado,c.titulo,c.modalidad,c.costo::float8,c.tipo_certificado as "tipoCertificado",
-    c."modalidadCobro",c.horas_lectivas as "horasLectivas",i.name as "instructorNombre" from cursos c join users i on i.id=c.instructor_id
+    c."modalidadCobro",c."estadoConvocatoria",c.horas_lectivas as "horasLectivas",i.name as "instructorNombre" from cursos c join users i on i.id=c.instructor_id
     join users a on a.id=$2 and a.role='admin' and a.active
     where c.id=$1 for update of c`, [id, actorId])).rows[0];
   if (!curso) return undefined;

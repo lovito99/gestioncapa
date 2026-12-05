@@ -115,7 +115,13 @@ function InicioDeUsuario({ usuario }: { usuario: Usuario }) {
       <h1 className="text-2xl font-semibold tracking-[-0.36px] text-ink sm:text-3xl">{titulos[usuario.rol]}</h1>
       {consulta.isPending ? <Cargando texto="Cargando tu panel…" /> : consulta.isError ?
         <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar el panel.')} onReintentar={() => void consulta.refetch()} /> :
-        <Panel datos={consulta.data} />}
+        <>
+          {consulta.data.rol === 'ADMIN' && Boolean(consulta.data.avisosCupo) &&
+            <Link to="/admin/convocatorias" className="rounded-xl border border-line bg-white p-4 font-semibold text-brand underline">
+              {consulta.data.avisosCupo === 1 ? '1 aviso de cupo mínimo' : `${consulta.data.avisosCupo} avisos de cupo mínimo`}
+            </Link>}
+          <Panel datos={consulta.data} />
+        </>}
     </div>
   </div>
 }

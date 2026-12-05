@@ -18,7 +18,8 @@ export function contenidoCorreo(tipo: TipoCorreo, origen: string, datos: DatosCo
     throw new Error('Destino de correo inválido');
   }
   const [titulo, accion] = plantillasCorreo[tipo];
-  const ruta = tipo === 'CONSTANCIA_EMITIDA' ? '/historial' : '/cursos/' + datos.cursoId;
+  const ruta = tipo === 'CONSTANCIA_EMITIDA' ? '/historial' : tipo === 'CUPO_MINIMO'
+    ? `/admin/cursos/${datos.cursoId}/convocatoria` : `/cursos/${datos.cursoId}`;
   const enlace = new URL(ruta, origen).href;
   const saludo = 'Hola, ' + datos.nombre + '.';
   const lineas = [saludo, 'Curso: ' + datos.curso, ...datos.detalles];

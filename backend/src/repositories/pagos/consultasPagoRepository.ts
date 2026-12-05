@@ -12,7 +12,7 @@ export type FilaComprobante = {
 /** Contexto de la obligación: curso, participante y si todavía se puede cobrar. */
 export async function contextoPago(pagoId: string) {
   return (await pool.query(`select c.titulo as "cursoTitulo",u.name as "participanteNombre",t."venceEn",
-      case when p.concepto='CURSO' then t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
+      case when p.concepto='CURSO' then c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
         else exists(select 1 from "entregasConstancia" e where e."pagoId"=p.id and e.estado='RETENIDA') end as exigible
       from "obligacionesPago" p join cursos c on c.id=p."cursoId" join users u on u.id=p."usuarioId"
       left join "intentosInscripcion" t on t.id=p."intentoId" left join inscripciones_curso i on i.curso_id=c.id and i.usuario_id=u.id where p.id=$1`,[pagoId])).rows[0];

@@ -28,10 +28,12 @@ export async function programarSesion(cursoId: string, datos: DatosClase, actorI
     return { encargadoNoValido: true } as const;
   }
   return conInstructorBloqueado(datos.instructorId, async cliente => {
-    const curso = await cliente.query(`select c.id from cursos c join users u on u.id=c.instructor_id
-      where c.id=$1 and c.estado<>'CERRADO' and c.instructor_id=$2
-      and u.active and u.role='instructor' for share of c`, [cursoId, datos.instructorId]);
+    const curso = await cliente.query<{ corteValido: boolean }>(`select c."fechaCorte" is null or c."fechaCorte" < $3::date as "corteValido"
+      from cursos c join users u on u.id=c.instructor_id
+      where c.id=$1 and c.estado<>'CERRADO' and c."estadoConvocatoria"<>'CANCELADA' and c.instructor_id=$2
+      and u.active and u.role='instructor' for share of c`, [cursoId, datos.instructorId, datos.fecha]);
     if (!curso.rowCount) return { noDisponible: true } as const;
+    if (!curso.rows[0]!.corteValido) return { corteInvalido: true } as const;
     const conflicto = await buscarConflicto(datos, cliente);
     if (conflicto) return { conflicto } as const;
     const id = await insertarClase(datos, cliente, cursoId);

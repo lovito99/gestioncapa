@@ -29,10 +29,18 @@ export const esquemaCurso = z.object({
   modalidad: z.enum(modalidadesCurso, { error: 'Selecciona una modalidad válida.' }),
   costo: z.number({ error: 'Indica un costo válido.' }).min(0, 'El costo no puede ser negativo.').max(9999999999.99, 'El costo supera el máximo permitido.').multipleOf(0.01, 'El costo admite hasta dos decimales.'),
   cupos: z.number({ error: 'Indica los cupos.' }).int('Los cupos deben ser enteros.').min(1, 'Indica al menos un cupo.').max(1000000, 'El máximo es 1000000 de cupos.'),
+  cupoMinimo: z.int().min(1).max(1000000).nullable().default(null),
+  fechaCorte: fechaCurso,
   tipoCertificado: z.enum(['PARTICIPACION', 'APROBACION'], { error: 'Selecciona el tipo de certificado.' }),
   notaMinima: z.number({ error: 'Indica una nota entre 0 y 20.' }).min(0, 'La nota mínima debe estar entre 0 y 20.').max(20, 'La nota mínima debe estar entre 0 y 20.').default(14),
   modulos: z.array(z.object({ titulo }).strict()).min(1, 'Agrega al menos un módulo.').max(100, 'El máximo es 100 módulos.'),
 }).strict().superRefine((datos, contexto) => {
+  if (datos.cupoMinimo !== null && (datos.cupoMinimo > datos.cupos || datos.modalidad === 'GRABADO')) {
+    contexto.addIssue({ code: 'custom', path: ['cupoMinimo'], message: 'En cursos con sesiones, el mínimo no puede superar los cupos.' });
+  }
+  if (datos.fechaCorte && (datos.cupoMinimo === null || (datos.fechaInicio && datos.fechaCorte >= datos.fechaInicio))) {
+    contexto.addIssue({ code: 'custom', path: ['fechaCorte'], message: 'Indica el cupo mínimo y fija un corte anterior al inicio.' });
+  }
   if (datos.modalidadCobro !== null) validarCoherenciaCobro({ ...datos, modalidadCobro: datos.modalidadCobro }, contexto);
   else {
     validarPrecioGeneral(datos, contexto);

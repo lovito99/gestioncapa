@@ -67,6 +67,9 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
         if (inscripcion && inscripcion.estado !== "CANCELADA") {
           return inscripcion.estado === "TERMINADO" ? "YA_TERMINADO" : inscripcion.estado === "PENDIENTE_PAGO" ? "YA_PENDIENTE" : "YA_INSCRITO";
         }
+        if (curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA') {
+          return { codigo: 'CONVOCATORIA_SUSPENDIDA', estado: 409, mensaje: 'La convocatoria está suspendida y no admite inscripciones.' };
+        }
         if (curso.previoPendiente) return { codigo: 'CURSO_PREVIO_PENDIENTE', estado: 409,
           mensaje: `Completa «${curso.previoPendiente}» antes de inscribirte.` };
         const modalidadCobro = curso.modalidadCobro ?? (curso.costo === 0 ? "GRATUITO" : null);

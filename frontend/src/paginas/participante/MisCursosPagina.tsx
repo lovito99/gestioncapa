@@ -76,7 +76,7 @@ function TarjetaCurso({ curso }: { curso: CursoInscrito }) {
   const certificado = curso.certificados.find((c) => c.estado === 'VALIDO')
   const grabado = curso.modalidad === 'GRABADO'
   const tieneAcceso = curso.estado === 'EN_CURSO' || terminado
-  const puedeAbrir = tieneAcceso && (!modoDemoActivo || cursoTieneAulaDemo(curso.id))
+  const puedeAbrir = tieneAcceso && curso.estadoConvocatoria !== 'POSTERGADA' && (!modoDemoActivo || cursoTieneAulaDemo(curso.id))
 
   return (
     <article className="flex min-w-0 gap-5 rounded-xl border border-line bg-white p-4 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
@@ -91,7 +91,9 @@ function TarjetaCurso({ curso }: { curso: CursoInscrito }) {
             {curso.titulo}
           </Link>
         </h2>
-        {curso.estado==='CANCELADA'?<Etiqueta tono="advertencia">Reserva cancelada</Etiqueta>:curso.estado === 'PENDIENTE_PAGO' ? <Etiqueta tono="advertencia">Pendiente de pago</Etiqueta> : <>
+        {curso.estadoConvocatoria === 'CANCELADA' || curso.estadoConvocatoria === 'POSTERGADA' ?
+          <Etiqueta tono="advertencia">{curso.estadoConvocatoria === 'CANCELADA' ? 'Curso cancelado' : 'Curso postergado'}</Etiqueta> :
+        curso.estado==='CANCELADA'?<Etiqueta tono="advertencia">Reserva cancelada</Etiqueta>:curso.estado === 'PENDIENTE_PAGO' ? <Etiqueta tono="advertencia">Pendiente de pago</Etiqueta> : <>
           {curso.pagoPendiente && <Etiqueta tono="advertencia">Pendiente de pago</Etiqueta>}
           <Etiqueta tono={terminado ? 'exito' : 'marca'}>{terminado ? 'Terminado' : grabado ? 'Aula grabada' : 'En curso'}</Etiqueta>
         </>}

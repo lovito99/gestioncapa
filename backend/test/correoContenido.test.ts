@@ -3,14 +3,15 @@ import { test } from 'node:test';
 import { tiposCorreo } from '../src/entities/notificaciones/correo.js';
 import { contenidoCorreo, origenCorreoValido } from '../src/services/notificaciones/correoContenido.js';
 
-test('HU29: las cinco plantillas escapan el contenido y enlazan al recurso protegido', () => {
+test('HU-29 y HU-42: las plantillas escapan el contenido y enlazan al recurso protegido', () => {
   for (const tipo of tiposCorreo) {
     const correo = contenidoCorreo(tipo, 'https://aula.example.org', {
       nombre: '<Elena>', curso: 'Didáctica & evaluación', cursoId: '9', detalles: ['<img src=x>'],
     });
-    const destino = tipo === 'CONSTANCIA_EMITIDA' ? '/historial' : '/cursos/9';
+    const destinos = { CONSTANCIA_EMITIDA: '/historial', CUPO_MINIMO: '/admin/cursos/9/convocatoria' };
+    const destino = tipo in destinos ? destinos[tipo as keyof typeof destinos] : '/cursos/9';
     assert.match(correo.texto, /<Elena>/);
-    assert.ok(correo.texto.includes('https://aula.example.org' + destino));
+    assert.ok(correo.texto.split('\n').some(linea => linea.endsWith('https://aula.example.org' + destino)), tipo);
     assert.ok(correo.html.includes('href="https://aula.example.org' + destino + '"'));
     assert.ok(correo.html.includes('&lt;img src=x&gt;'));
     assert.doesNotMatch(correo.html, /<img src=x>/);

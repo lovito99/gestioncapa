@@ -51,9 +51,9 @@ export async function iniciarOperacion(pagoId: string, usuarioId: number, entrad
       return { ...anterior,nueva:false };
     }
     if (pago.estado === 'PAGADO' && entrada.medio!=='TRANSFERENCIA') throw new ErrorPago(409,'PAGO_CONFIRMADO','El pago ya está confirmado.');
-    const condiciones=(await cliente.query<{valido:boolean}>(`select case when $2='CURSO' then t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
+    const condiciones=(await cliente.query<{valido:boolean}>(`select case when $2='CURSO' then c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
       else exists(select 1 from "entregasConstancia" e where e."intentoId"=t.id and e."pagoId"=$3 and e.estado='RETENIDA') end as valido
-      from "intentosInscripcion" t left join inscripciones_curso i on i.curso_id=t."cursoId" and i.usuario_id=t."usuarioId" where t.id=$1`,[pago.intentoId,pago.concepto,pago.id])).rows[0];
+      from "intentosInscripcion" t join cursos c on c.id=t."cursoId" left join inscripciones_curso i on i.curso_id=t."cursoId" and i.usuario_id=t."usuarioId" where t.id=$1`,[pago.intentoId,pago.concepto,pago.id])).rows[0];
     if (condiciones && !condiciones.valido && entrada.medio!=='TRANSFERENCIA') throw new ErrorPago(409,'RESERVA_NO_VIGENTE','La reserva venció o la obligación todavía no es exigible.');
     if (entrada.medio==='TRANSFERENCIA') {
       if (!(await cliente.query(`select 1 from "destinosTransferencia" where id=$1 and "pagoId"=$2`,[entrada.transferencia?.destinoId,pagoId])).rowCount) throw new ErrorPago(422,'DESTINO_INVALIDO','El destino no pertenece a esta obligación.');

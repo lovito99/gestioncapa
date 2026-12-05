@@ -25,6 +25,9 @@ const nuevoCodigo = () => `CPPP-${randomBytes(16).toString('hex').toUpperCase()}
 
 /** HU-36: la asistencia en aula (QR) y en la sala virtual (HU-26) cuentan igual para el 80 %. */
 export function validarAlcance(curso: CursoEmision, evaluacionOficial = false) {
+  if (curso.estadoConvocatoria === 'CANCELADA' || curso.estadoConvocatoria === 'POSTERGADA') {
+    throw error(409, 'CONVOCATORIA_SUSPENDIDA', 'El curso está suspendido y no se puede certificar.');
+  }
   if (curso.requisitos) {
     if (curso.costo > 0 && !curso.modalidadCobro) throw error(409, 'CERTIFICACION_FUERA_ALCANCE', 'Configura las condiciones de cobro antes de certificar.');
     return;

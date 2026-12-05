@@ -4,7 +4,11 @@ export const plantillasCorreo = {
   COMPROBANTE: ["Comprobante de pago", "Consultar mi pago"],
   RECHAZO: ["Pago rechazado", "Revisar mi pago"],
   CAMBIO_SESION: ["Cambio de sesión", "Consultar mis sesiones"],
-  CONSTANCIA_EMITIDA: ["Constancia disponible", "Abrir mi historial"]
+  CONSTANCIA_EMITIDA: ["Constancia disponible", "Abrir mi historial"],
+  CUPO_MINIMO: ["Cupo mínimo sin alcanzar", "Revisar convocatoria"],
+  CURSO_POSTERGADO: ["Curso postergado", "Consultar mi curso"],
+  CURSO_CANCELADO: ["Curso cancelado", "Consultar opciones de mi inscripción"],
+  CURSO_CONFIRMADO: ["Curso confirmado", "Consultar mis sesiones"]
 } as const;
 
 export type TipoCorreo = keyof typeof plantillasCorreo;
