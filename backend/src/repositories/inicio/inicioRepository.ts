@@ -3,7 +3,8 @@ import { pool } from "../../shared/database.js";
 
 const ahoraLima = "(now() at time zone 'America/Lima')";
 const hoyLima = `${ahoraLima}::date`;
-const activas = "s.estado='PROGRAMADA' and (c.id is null or c.estado='PUBLICADO')";
+const convocatoriaVigente = `c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA')`;
+const activas = `s.estado='PROGRAMADA' and (c.id is null or (c.estado='PUBLICADO' and ${convocatoriaVigente}))`;
 const proximas = `${activas} and s.fecha + s.hora_fin > ${ahoraLima}`;
 const columnasSesion = `s.id::text,s.nombre,c.id::text as "cursoId",c.titulo as "cursoTitulo",
   to_char(s.fecha,'YYYY-MM-DD') as fecha,to_char(s.hora_inicio,'HH24:MI') as "horaInicio",
@@ -22,7 +23,7 @@ function bloque(consulta: string, orden: string, total = "count(*)") {
 
 const consultaAgremiado = `select 'AGREMIADO' as rol,
   ${bloque(`select c.id::text,c.titulo from inscripciones_curso i join cursos c on c.id=i.curso_id
-    where i.usuario_id=$1 and i.estado='EN_CURSO' and c.estado='PUBLICADO'
+    where i.usuario_id=$1 and i.estado='EN_CURSO' and c.estado='PUBLICADO' and ${convocatoriaVigente}
       and "tieneAccesoCurso"(c.id,$1)`, "titulo,id")} as cursos,
   ${bloque(`select ${columnasSesion} from enrollments e join classes s on s.id=e.class_id
     left join cursos c on c.id=s.curso_id
@@ -32,7 +33,7 @@ const consultaAgremiado = `select 'AGREMIADO' as rol,
     left join "intentosInscripcion" t on t.id=p."intentoId"
     left join inscripciones_curso i on i.curso_id=c.id and i.usuario_id=$1
     where p."usuarioId"=$1 and p.estado='PENDIENTE' and (
-      (p.concepto='CURSO' and c.estado='PUBLICADO' and i."intentoId"=t.id and t.estado='PENDIENTE_PAGO' and t."venceEn">now())
+      (p.concepto='CURSO' and c.estado='PUBLICADO' and ${convocatoriaVigente} and i."intentoId"=t.id and t.estado='PENDIENTE_PAGO' and t."venceEn">now())
       or (p.concepto='CONSTANCIA' and exists (
         select 1 from "entregasConstancia" e where e."pagoId"=p.id and e.estado='RETENIDA'
       ))
@@ -51,8 +52,10 @@ const consultaInstructor = `select 'INSTRUCTOR' as rol,
     where s.instructor_id=$1 and s.fecha=${hoyLima} and ${activas}`, '"horaInicio",id')} as sesiones`;
 
 const consultaAdmin = `select 'ADMIN' as rol,
+  (select count(*)::int from cursos c where c.estado='PUBLICADO' and c."estadoConvocatoria"='PENDIENTE'
+    and c."alertadaEn" is not null) as "avisosCupo",
   ${bloque(`select c.id::text,c.titulo from cursos c
-    where c.estado='PUBLICADO' and (c.fecha_fin is null or c.fecha_fin>=${hoyLima})`, 'titulo,id')} as cursos,
+    where c.estado='PUBLICADO' and ${convocatoriaVigente} and (c.fecha_fin is null or c.fecha_fin>=${hoyLima})`, 'titulo,id')} as cursos,
   ${bloque(`select c.id::text as "cursoId",c.titulo as "cursoTitulo",count(*)::int as total
     from inscripciones_curso i join cursos c on c.id=i.curso_id
     where i.inscrito_en >= (${hoyLima}::timestamp at time zone 'America/Lima')

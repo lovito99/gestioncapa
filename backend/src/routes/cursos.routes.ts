@@ -21,7 +21,7 @@ const inscripciones = crearInscripcionService({ repositorio: inscripcionesReposi
 
 export const registrarCursos = cursosController(crearCursosService({
   cursos, portadas, sesiones, acceso, inscripciones, procesarPortada: procesarPortadaSegura, origenCatalogo, configuracion: env
-}), { limiteCuerpoPortada });
+}), { limiteCuerpoPortada, ...(env.webCpppOrigen && { origenWebCppp: new URL(env.webCpppOrigen).origin }) });
 
 /** Inscripción compuesta para los scripts de demostración y las pruebas. */
 export const inscribirseEnCurso = inscripciones.inscribir;

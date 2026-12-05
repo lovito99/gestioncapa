@@ -69,7 +69,7 @@ function transaccion(cliente: PoolClient): InscripcionTransaccion {
   return {
     async bloquearCurso(cursoId, usuarioId) {
       // Lee la política después de adquirir el bloqueo, incluso si otra transacción acaba de configurarla.
-      const curso = (await cliente.query<OfertaCurso>('select estado,cupos,costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro" from cursos where id=$1 for update', [cursoId])).rows[0];
+      const curso = (await cliente.query<OfertaCurso>('select estado,cupos,costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro","estadoConvocatoria" from cursos where id=$1 for update', [cursoId])).rows[0];
       if (!curso) return undefined;
       const previo = (await cliente.query<{ titulo: string }>(`select p.titulo from "requisitosCurso" r join cursos p on p.id=r."previoId"
         where r."cursoId"=$1 and not ${cursoCompletado('p.id', '$2')}`, [cursoId, usuarioId])).rows[0];

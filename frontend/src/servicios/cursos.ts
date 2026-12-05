@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import type { EstadoCertificado } from './certificados'
 import type { RequisitoPendiente } from './requisitosCurso'
+import type { EstadoConvocatoria } from './convocatorias'
 import type { ModalidadCurso, ModalidadSesion } from './modalidadCurso'
 
 export type MaterialCurso = { id: string; titulo: string; tipo: 'PDF' | 'ENLACE' | 'VIDEO'; url: string | null }
@@ -32,6 +33,7 @@ export type Curso = {
     inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
   requisitoAsistencia: number;
   requisitosConfigurados?: boolean;
+  estadoConvocatoria?: EstadoConvocatoria; tuvoInscripcion?: boolean;
 }
 export const categoriasCatalogo = ['Educación', 'General', 'Seguridad y salud', 'Tecnología'] as const
 export type ModuloEntrada = { id?: string; titulo: string }
@@ -62,6 +64,7 @@ export type CursoEntrada = Pick<Curso, 'titulo' | 'descripcion' | 'instructorId'
   modalidadCobro?: ModalidadCobro; plazoPagoMinutos?: number | null; precioGeneral?: number;
   categoria?: string; fechaInicio?: string | null; fechaFin?: string | null;
   notaMinima?: number; modulos: ModuloEntrada[]
+  cupoMinimo?: number | null; fechaCorte?: string | null;
 }
 /** Categorías que ofrece el formulario de curso; pendientes de confirmar con el CPPP */
 export const CATEGORIAS_CURSO = ['Educación', 'Evaluación', 'Didáctica', 'Gestión escolar', 'Tecnología educativa', 'Seguridad y salud', 'General']

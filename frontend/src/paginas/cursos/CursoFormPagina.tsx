@@ -90,6 +90,7 @@ const FRASES: Record<string, string> = {
   horasLectivas: 'revisa las horas lectivas', cupos: 'revisa los cupos', tipoCertificado: 'falta el tipo de certificado',
   notaMinima: 'revisa la nota mínima', modalidadCobro: 'falta la modalidad de cobro', costo: 'falta el precio para colegiados',
   precioGeneral: 'falta el precio general', plazoPagoMinutos: 'falta el plazo para pagar', modulos: 'revisa los módulos',
+  minimo: 'revisa el cupo mínimo', corte: 'revisa la fecha de corte',
 }
 function resumenErrores(campos: string[], portadaPesada: boolean) {
   const frases = campos.map((c) => (c === 'portada' ? (portadaPesada ? 'la imagen de portada supera 1 MB' : 'revisa la imagen de portada') : FRASES[c] ?? `revisa «${c}»`))
@@ -172,6 +173,9 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
   const instructores = useQuery({ queryKey: ['cursos', 'instructores'], queryFn: cursos.instructores })
   const [modulos, cambiarModulos] = useState<ModuloBorrador[]>(() => modulosDe(curso))
   const [modalidadNueva, cambiarModalidadNueva] = useState<'PRESENCIAL' | 'GRABADO'>('PRESENCIAL')
+  const [minimo, cambiarMinimo] = useState('1')
+  const [corte, cambiarCorte] = useState('')
+  const [erroresConvocatoria, cambiarErroresConvocatoria] = useState<{ minimo?: string; corte?: string }>({})
   const [errorModulos, cambiarErrorModulos] = useState('')
   const [cobro, cambiarCobro] = useState<PoliticaCobro>(() => cobroDe(curso))
   const [erroresCobro, cambiarErroresCobro] = useState<ErroresCobro>({})
@@ -187,7 +191,10 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     formState: { errors, isDirty },
   } = useForm<Formulario>({ resolver: zodResolver(esquema), defaultValues: valoresDe(curso) })
   // La vista previa de la portada por defecto cambia con el nombre y la categoría
-  const [titulo, categoria] = useWatch({ control, name: ['titulo', 'categoria'] })
+  const [titulo, categoria, inicio] = useWatch({ control, name: ['titulo', 'categoria', 'fechaInicio'] })
+  const sugerencia = z.iso.date().safeParse(inicio).success ? new Date(`${inicio}T00:00:00Z`) : null
+  sugerencia?.setUTCDate(sugerencia.getUTCDate() - 3)
+  const configurarCupo = !curso && modalidadNueva !== 'GRABADO' && !modoDemoActivo
 
   const guardar = useMutation({
     mutationFn: async ({ datos, publicar }: { datos: Formulario; publicar: boolean }) => {
@@ -201,6 +208,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
         costo: condiciones.modalidadCobro === 'GRATUITO' ? 0 : condiciones.costo,
         ...(curso && curso.precioGeneral == null ? {} : precioGeneralParaEnviar(condiciones)),
         plazoPagoMinutos: condiciones.plazoPagoMinutos,
+        ...(configurarCupo && { cupoMinimo: Number(minimo), fechaCorte: corte || null }),
         modulos: modulos.map(({ id, titulo: nombre }) => ({ id, titulo: nombre.trim() })),
       }
       if (!curso) return cursos.crear({ ...entrada, ...(portada.tipo === 'nueva' && { portada: portada.entrada }) })
@@ -271,7 +279,16 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
   const enviar = (publicar: boolean) =>
     handleSubmit(
       (datos) => {
-        if (!preparandoPortada && !portadaPorGuardar && validarExtra()) guardar.mutate({ datos, publicar })
+        const errores: typeof erroresConvocatoria = {}
+        if (configurarCupo) {
+          const cupoMinimo = Number(minimo)
+          if (!Number.isInteger(cupoMinimo) || cupoMinimo < 1 || cupoMinimo > datos.cupos) {
+            errores.minimo = 'Ingresa un mínimo entero entre 1 y el total de cupos.'
+          }
+          if (corte && corte >= datos.fechaInicio) errores.corte = 'El corte debe ser anterior al inicio.'
+        }
+        cambiarErroresConvocatoria(errores)
+        if (!preparandoPortada && !portadaPorGuardar && validarExtra() && !Object.keys(errores).length) guardar.mutate({ datos, publicar })
       },
       () => validarExtra(),
     )
@@ -281,6 +298,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     ...(errorPortada ? ['portada'] : []),
     ...Object.keys(erroresCobro),
     ...(errorModulos ? ['modulos'] : []),
+    ...(configurarCupo ? Object.keys(erroresConvocatoria) : []),
   ]
   const hayErrores = camposConError.length > 0
   const errorServidor = guardar.isError && !hayErrores ? mensajeDeError(guardar.error, 'No pudimos guardar el curso.') : null
@@ -404,6 +422,14 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
               <Entrada type="number" inputMode="decimal" min="0" max="20" step="any" estado={estado('notaMinima')} {...register('notaMinima', { valueAsNumber: true })} />
             </Campo>
           </div>
+          {configurarCupo && <div className="grid gap-4 sm:grid-cols-2">
+            <Campo etiqueta="Cupo mínimo" obligatorio error={erroresConvocatoria.minimo} ayuda="Cuenta las inscripciones confirmadas.">
+              <Entrada type="number" required min={1} step={1} value={minimo} onChange={evento => cambiarMinimo(evento.target.value)} />
+            </Campo>
+            <Campo etiqueta="Fecha de corte" error={erroresConvocatoria.corte} ayuda={sugerencia ? `Sugerida: ${sugerencia.toISOString().slice(0, 10)}. Déjala vacía para usarla.` : 'Se sugieren tres días antes de la primera sesión.'}>
+              <Entrada type="date" value={corte} onChange={evento => cambiarCorte(evento.target.value)} />
+            </Campo>
+          </div>}
           <Campo etiqueta="Tipo de certificado" obligatorio error={errors.tipoCertificado?.message}>
             <Selector estado={estado('tipoCertificado')} {...register('tipoCertificado')}>
               {Object.entries(CERTIFICADOS_CURSO).map(([valor, texto]) => (
@@ -460,7 +486,9 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
           <Link to={`/admin/cursos/${curso.id}/evaluaciones/configuracion`} className={enlaceSecundario}>Configurar evaluaciones</Link>
         </>}
         {/* 2.3 → 2.4: el curso publicado se cierra para emitir los certificados */}
-        {publicado && (
+        {curso && curso.modalidad !== 'GRABADO' && !modoDemoActivo &&
+          <Link to={`/admin/cursos/${curso.id}/convocatoria`} className={enlaceSecundario}>Gestionar convocatoria</Link>}
+        {publicado && curso.estadoConvocatoria !== 'POSTERGADA' && curso.estadoConvocatoria !== 'CANCELADA' && (
           <Link to={`/admin/cursos/${curso.id}/${evaluacionIndividual ? 'certificados' : 'cerrar'}`} className={enlaceSecundario}>
             {evaluacionIndividual ? 'Evaluar inscritos' : 'Cerrar curso'}
           </Link>

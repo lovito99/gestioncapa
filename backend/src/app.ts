@@ -5,6 +5,7 @@ import { registrarCertificados } from './routes/certificados.routes.js';
 import { registrarEvaluaciones } from './routes/evaluaciones.routes.js';
 import { registrarAvance } from './routes/avance.routes.js';
 import { registrarRequisitosCurso } from './routes/requisitosCurso.routes.js';
+import { registrarConvocatorias } from './routes/convocatorias.routes.js';
 import { registrarLecciones } from './routes/lecciones.routes.js';
 import type { ConsultarYoutube } from './providers/lecciones/youtubeProvider.js';
 import { registrarAccesoSesiones } from './plugins/accesoSesiones.js';
@@ -98,6 +99,7 @@ export async function buildApp(opciones: {
   await app.register(registrarEvaluaciones);
   await app.register(registrarAvance);
   await app.register(registrarRequisitosCurso);
+  await app.register(registrarConvocatorias);
   await app.register(registrarLecciones(opciones.consultarYoutube));
   await app.register(asistenciaRoutes);
   await app.register(credencialAsistenciaRoutes);

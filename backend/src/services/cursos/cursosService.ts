@@ -5,7 +5,7 @@ import { validarClase } from "../../dto/clases/claseDto.js";
 import { entradaInscripcion, esquemaCambioCobro } from "../../dto/cursos/cobroDto.js";
 import { esquemaConsultaCatalogo, esquemaCurso, esquemaMaterial, idCurso, parametrosPortada } from "../../dto/cursos/cursoDto.js";
 import type { Curso } from "../../entities/cursos/curso.js";
-import { urlPortadaPrivada, variantesPortada } from "../../entities/cursos/portada.js";
+import { urlPortadaPrivada, urlPortadaPublica, variantesPortada } from "../../entities/cursos/portada.js";
 import type { ResultadoPortada } from "../../providers/cursos/portadaImagen.js";
 import type * as Acceso from "../../repositories/cursos/accesoCursoRepository.js";
 import type * as Cursos from "../../repositories/cursos/cursosRepository.js";
@@ -34,6 +34,7 @@ const cursoNoExiste = () => error(404, "CURSO_NO_EXISTE", "El curso no existe.")
 const portadaNoExiste = () => error(404, "PORTADA_NO_EXISTE", "La portada no está disponible.");
 const accesoCursoDenegado = () => error(403, "SIN_PERMISO", "No tienes permiso para acceder a este curso.");
 const estadosInscripcion = { INSCRITO: "EN_CURSO", YA_INSCRITO: "EN_CURSO", YA_TERMINADO: "TERMINADO", INSCRITO_PENDIENTE: "PENDIENTE_PAGO", YA_PENDIENTE: "PENDIENTE_PAGO" } as const;
+const consultaCursosVigentes = esquemaConsultaCatalogo.pick({ pagina: true, tamanoPagina: true });
 
 /** Lista explícita de campos públicos: nunca inscritos ni materiales. */
 function resumenPublico({ id, titulo, descripcion, instructorNombre, horasLectivas, modalidad, costo, precioGeneral, cupos,
@@ -116,6 +117,18 @@ export function crearCursosService(deps: CursosServiceDeps) {
       return { ...pagina, items: pagina.items.map((curso) => resumenPublico(curso, padronDisponible)) };
     },
 
+    async cursosVigentesParaWeb(consultaSolicitada: unknown) {
+      const consulta = consultaCursosVigentes.parse(consultaSolicitada);
+      const origen = deps.origenCatalogo;
+      if (!origen) throw error(503, "ORIGEN_NO_CONFIGURADO", "Configura el origen público del catálogo.");
+      const { items, ...pagina } = await cursos.cursosVigentesParaWeb(consulta);
+      return { ...pagina, items: items.map(({ id, titulo, fechaInicio, fechaFin, modalidad, costo, modalidadCobro, versionPortada }) => ({
+        id, titulo, fechaInicio, fechaFin, modalidad, costo, modalidadCobro,
+        portadaUrl: new URL(versionPortada ? urlPortadaPublica(id, versionPortada, 'tarjeta') : '/portadas/vino.jpg', origen).href,
+        url: new URL(`/capacitaciones/${id}`, origen).href,
+      })) };
+    },
+
     async cursoPublico(id: string) {
       const curso = await cursoPublicado(id);
       const [lista, padronDisponible] = await Promise.all([sesiones.listarSesiones(curso.id), inscripciones.admiteInscripcionExterna()]);
@@ -195,6 +208,7 @@ export function crearCursosService(deps: CursosServiceDeps) {
       const validacion = validarClase({ ...cuerpo, instructorId: curso.instructorId });
       if (!validacion.ok) throw new ErrorAplicacion(422, "VALIDACION", "Completa los datos de la sesión.", { fields: validacion.fields });
       const resultado = await sesiones.programarSesion(curso.id, validacion.datos, usuario.id);
+      if ('corteInvalido' in resultado) throw error(422, 'FECHA_CORTE_INVALIDA', 'La sesión debe ser posterior al corte de la convocatoria.');
       if ("encargadoNoValido" in resultado) throw new ErrorAplicacion(422, "VALIDACION", "Selecciona un instructor activo para la asistencia.",
         { fields: { encargadoId: "Selecciona un instructor activo para la asistencia." } });
       if (resultado.noDisponible) throw error(409, "CURSO_NO_DISPONIBLE", "El curso o su instructor ya no están disponibles para programar sesiones.");

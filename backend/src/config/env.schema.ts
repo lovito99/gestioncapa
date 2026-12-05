@@ -92,6 +92,7 @@ const envSchema = z.object({
   correoOrigenPublico: z.string().optional(),
   /** Origen HTTPS del catálogo para enlaces e imágenes compartidas (HU-40/HU-51); si se omite, FRONTEND_URL. */
   catalogoOrigenPublico: z.string().optional(),
+  webCpppOrigen: z.string().optional(),
   correoSinTlsParaPruebas: booleanFromEnv.default(false),
   izipayHabilitado: booleanFromEnv.default(false),
   izipayConciliacionHabilitada: booleanFromEnv.default(false),
@@ -166,6 +167,10 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     if (configuracion.catalogoOrigenPublico !== undefined
       && !origenCorreoValido(configuracion.catalogoOrigenPublico, configuracion.NODE_ENV !== 'production')) {
       contexto.addIssue({ code: 'custom', path: ['catalogoOrigenPublico'], message: 'usa el origen HTTPS del catálogo, sin ruta ni credenciales' });
+    }
+    if (configuracion.webCpppOrigen !== undefined
+      && !origenCorreoValido(configuracion.webCpppOrigen, configuracion.NODE_ENV !== 'production')) {
+      contexto.addIssue({ code: 'custom', path: ['webCpppOrigen'], message: 'usa el origen HTTPS de la web del CPPP, sin ruta ni credenciales' });
     }
     if (configuracion.transferenciaHabilitada) {
       for (const nombre of ['transferenciaBanco','transferenciaTitular','transferenciaCuenta','transferenciaCci'] as const) {

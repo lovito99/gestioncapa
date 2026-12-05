@@ -1,0 +1,13 @@
+id: programacion
+nombre: Programación
+numero: null
+estado: propuesto
+instrucciones: AGENTS.md
+historias:
+  - id: HU-42
+    jira: SCRUM-153
+    titulo: Cupo mínimo y postergación de un curso
+    estado: implementada-pendiente-build
+    especificacion: hu-42/SPEC.md
+    plan: hu-42/plan.md
+    seguimiento: hu-42/todo.md

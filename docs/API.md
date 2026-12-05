@@ -133,6 +133,11 @@ modalidad, costo, cupos, cupos disponibles, categoría y fechas. Solo publica
 cursos publicados del CPPP con fecha final vigente o por confirmar.
 No incluye módulos, materiales, inscritos ni identificadores internos de personas.
 
+HU-56 ofrece `GET /api/publico/cursos/vigentes`, con datos limitados a las tarjetas
+para la web del CPPP, paginación y enlaces absolutos. La consulta entre orígenes
+usa `webCpppOrigen` y se realiza sin credenciales. Consulta la
+[guía de integración y ejemplo HTML](esp/cursosWebCppp.md).
+
 `POST /api/auth/logout` invalida el token utilizado hasta su expiración. Los
 siguientes accesos protegidos con ese token devuelven 401. Otros tokens del mismo
 usuario continúan válidos. Cinco fallos de login en 15 minutos bloquean otros
@@ -816,3 +821,25 @@ La emisión usa los requisitos de la inscripción y mantiene la retención por
 pago cuando corresponda. El curso anterior se considera completado por mérito
 académico aunque su certificado esté retenido. El despliegue aplica primero la
 migración `0050-requisitosCurso.sql`. [Especificación de HU-44](esp/sprints/aprendizaje/hu-44/SPEC.md)
+
+## HU-42 — Convocatorias y pagos ante cancelaciones
+
+La creación del curso acepta `cupoMinimo` y `fechaCorte` opcionales. Si se
+omite el corte, se calcula tres días antes de la primera sesión programada
+o del inicio previsto. Los grabados están exentos. El corte usa la fecha de
+Lima y solo cuenta inscripciones confirmadas con acceso vigente.
+
+| Método y ruta | Acceso | Resultado |
+| --- | --- | --- |
+| `GET /api/admin/cursos/:id/convocatoria` | Admin | Estado, inscritos confirmados, corte, motivo y versión. |
+| `PUT /api/admin/cursos/:id/convocatoria` | Admin | Actualiza mínimo y corte con la versión vigente. |
+| `POST /api/admin/cursos/:id/convocatoria/decidir` | Admin | `decision` y `version`. Postergar o cancelar exige `motivo`. |
+| `GET /api/admin/convocatorias` | Admin | Avisos de corte y solicitudes de pagos cancelados. |
+| `GET /api/cursos/:id/mi-convocatoria` | Titular | Estado, motivo, pagos confirmados y opciones para el titular. |
+| `POST /api/pagos/:id/opcion-cancelacion` | Titular | `DEVOLUCION` o `TRASLADO` con `destinoId`. Registra una solicitud por pago. |
+| `PATCH /api/admin/pagos/:id/opcion-cancelacion` | Admin | Marca `ATENDIDA` o `RECHAZADA` con una referencia o motivo en `resolucion`. |
+
+El proceso periódico encola el aviso de corte. Las decisiones y sus mensajes
+se guardan en la misma transacción. Las solicitudes conservan el pago de
+origen para su atención administrativa. En destino se aplica primero la
+migración `0051-convocatorias.sql`. [Especificación de HU-42](esp/sprints/programacion/hu-42/SPEC.md)

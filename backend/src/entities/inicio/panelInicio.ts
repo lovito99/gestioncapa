@@ -18,4 +18,4 @@ export type PanelInicio =
       pagos: BloqueInicio<PagoInicio>; certificados: BloqueInicio<CertificadoInicio> }
   | { rol: "INSTRUCTOR"; sesiones: BloqueInicio<SesionInstructor> }
   | { rol: "ADMIN"; cursos: BloqueInicio<CursoInicio>; inscripcionesHoy: BloqueInicio<InscripcionesInicio>;
-      pagos: BloqueInicio<PagoInicio>; sesiones: BloqueInicio<SesionInicio> };
+      pagos: BloqueInicio<PagoInicio>; sesiones: BloqueInicio<SesionInicio>; avisosCupo?: number };

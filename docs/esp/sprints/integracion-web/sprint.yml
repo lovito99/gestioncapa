@@ -1,0 +1,13 @@
+id: integracion-web
+nombre: Integración web
+numero: null
+estado: propuesto
+instrucciones: AGENTS.md
+historias:
+  - id: HU-56
+    jira: SCRUM-235
+    titulo: Mostrar los cursos vigentes en la web del CPPP
+    estado: implementada-pendiente-integracion-institucional
+    especificacion: hu-56/SPEC.md
+    plan: hu-56/plan.md
+    seguimiento: hu-56/todo.md

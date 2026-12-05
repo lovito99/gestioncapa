@@ -8,6 +8,7 @@ export const entornoBackendReal = {
   HOST: '127.0.0.1',
   PORT: '8180',
   FRONTEND_URL: 'http://127.0.0.1:4174',
+  webCpppOrigen: 'http://127.0.0.1:4175',
   ADMIN_EMAIL: cuentaReal.email,
   ADMIN_PASSWORD: cuentaReal.password,
   ADMIN_NAME: 'Administrador E2E',

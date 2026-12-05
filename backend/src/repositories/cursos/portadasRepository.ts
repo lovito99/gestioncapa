@@ -11,7 +11,7 @@ export async function leerPortadaPublica(id: string, version: string, variante: 
   const { rows: [portada] } = await pool.query<{ archivo: Buffer }>(`
     select case $3 when 'miniatura' then p.miniatura when 'tarjeta' then p.tarjeta else p.grande end as archivo
     from "portadasCurso" p join cursos c on c.id=p."cursoId"
-    where p."cursoId"=$1 and p.version=$2 and c.estado='PUBLICADO'
+    where p."cursoId"=$1 and p.version=$2 and c.estado='PUBLICADO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA')
   `, [id, version, variante]);
   return portada?.archivo ?? null;
 }

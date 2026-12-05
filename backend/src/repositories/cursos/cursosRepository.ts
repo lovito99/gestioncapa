@@ -22,10 +22,13 @@ export async function actualizarCobro(id: string, datos: CambioCobro) {
 }
 
 type FilaCurso = Curso & { portadaDatos: DatosPortada };
+const cursoPublicado = `c.estado='PUBLICADO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA')`;
+const fechaVigente = `(c.fecha_fin is null or c.fecha_fin >= (now() at time zone 'America/Lima')::date)`;
 const columnas = `c.id::text, c.instructor_id::text as "instructorId",
   c."modalidadCobro",c."plazoPagoMinutos",c."versionCobro",c."precioGeneral"::float8,
   u.name as "instructorNombre", c.titulo, c.descripcion, c.horas_lectivas as "horasLectivas",
   c.modalidad, c.costo::float8, c.cupos, c.tipo_certificado as "tipoCertificado", c.nota_minima as "notaMinima", c.estado,
+  c."estadoConvocatoria",c."cupoMinimo",to_char(c."fechaCorte",'YYYY-MM-DD') as "fechaCorte",
   exists(select 1 from "requisitosCurso" r where r."cursoId"=c.id) as "requisitosConfigurados",
   coalesce((select r.porcentaje from "requisitosCurso" r where r."cursoId"=c.id),80) as "requisitoAsistencia",
   c.categoria,to_char(c.fecha_inicio,'YYYY-MM-DD') as "fechaInicio",to_char(c.fecha_fin,'YYYY-MM-DD') as "fechaFin",
@@ -35,14 +38,14 @@ const columnas = `c.id::text, c.instructor_id::text as "instructorId",
 /** Curso publicado por ID, aunque haya vencido; el catálogo público solo lista los vigentes. */
 export async function obtenerCursoPublicado(id: string) {
   const { rows: [curso] } = await pool.query<FilaCurso & { vigente: boolean }>(`
-    select ${columnas},(c.fecha_fin is null or c.fecha_fin >= (now() at time zone 'America/Lima')::date) as vigente
-    from cursos c join users u on u.id=c.instructor_id where c.id=$1 and c.estado='PUBLICADO'`, [id]);
+    select ${columnas},${fechaVigente} as vigente
+    from cursos c join users u on u.id=c.instructor_id where c.id=$1 and ${cursoPublicado}`, [id]);
   return curso ? conPortada(curso) : null;
 }
 export async function listarCursos(instructorId?: number, catalogo = false) {
   return (await pool.query<FilaCurso>(`select ${columnas} from cursos c join users u on u.id=c.instructor_id
     where ($1::bigint is null or c.instructor_id=$1)
-    and (not $2::boolean or c.estado='PUBLICADO') order by c.id desc`, [instructorId ?? null, catalogo])).rows.map(conPortada);
+    and (not $2::boolean or (c.estado='PUBLICADO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA'))) order by c.id desc`, [instructorId ?? null, catalogo])).rows.map(conPortada);
 }
 export async function obtenerCurso(id: string, usuarioId?: number, ocultarFuentesDeLecciones = false) {
   const curso = (await pool.query<FilaCurso>(`select ${columnas},exists(select 1 from inscripciones_curso ins where ins.curso_id=c.id and ins.usuario_id=$2) as inscrito,(select ins.estado from inscripciones_curso ins where ins.curso_id=c.id and ins.usuario_id=$2) as "estadoInscripcion" from cursos c join users u on u.id=c.instructor_id where c.id=$1`, [id, usuarioId ?? null])).rows[0];
@@ -58,7 +61,7 @@ export async function obtenerCurso(id: string, usuarioId?: number, ocultarFuente
     order by a.id`, [id, ocultarFuentesDeLecciones])).rows;
   const miInscripcion=usuarioId===undefined ? null : await obtenerMiInscripcion(id,usuarioId);
   const estadoInscripcion=miInscripcion?.estado ?? curso.estadoInscripcion;
-  return { ...conPortada(curso),estadoInscripcion,inscrito:!!curso.inscrito && estadoInscripcion!=='CANCELADA',miInscripcion,
+  return { ...conPortada(curso),estadoInscripcion,tuvoInscripcion:!!curso.inscrito,inscrito:!!curso.inscrito && estadoInscripcion!=='CANCELADA',miInscripcion,
     sesiones: await listarSesiones(id, usuarioId), modulos: modulos.map(modulo => ({ ...modulo, materiales: materiales.filter(a => a.moduloId === modulo.id) })) };
 }
 export async function obtenerMiInscripcion(cursoId:string,usuarioId:number) {
@@ -79,10 +82,11 @@ export async function crearCurso(datos: NuevoCurso, usuarioId: number, portada?:
     const instructor = await cliente.query(`select id from users where id=$1 and role='instructor' and active for share`, [datos.instructorId]);
     if (!instructor.rowCount) return null;
     const id = (await cliente.query<{ id: string }>(`insert into cursos
-      (creador_id,instructor_id,titulo,descripcion,horas_lectivas,modalidad,costo,cupos,tipo_certificado,nota_minima,categoria,fecha_inicio,fecha_fin,"modalidadCobro","plazoPagoMinutos","precioGeneral")
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id::text`,
+      (creador_id,instructor_id,titulo,descripcion,horas_lectivas,modalidad,costo,cupos,tipo_certificado,nota_minima,categoria,fecha_inicio,fecha_fin,"modalidadCobro","plazoPagoMinutos","precioGeneral","cupoMinimo","fechaCorte")
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id::text`,
     [usuarioId, datos.instructorId, datos.titulo, datos.descripcion, datos.horasLectivas, datos.modalidad, datos.costo, datos.cupos, datos.tipoCertificado, datos.notaMinima, datos.categoria, datos.fechaInicio, datos.fechaFin,
-      datos.modalidadCobro ?? (datos.costo === 0 ? 'GRATUITO' : null), datos.plazoPagoMinutos, datos.precioGeneral ?? (datos.costo === 0 ? 0 : null)])).rows[0]!.id;
+      datos.modalidadCobro ?? (datos.costo === 0 ? 'GRATUITO' : null), datos.plazoPagoMinutos, datos.precioGeneral ?? (datos.costo === 0 ? 0 : null),
+      datos.cupoMinimo ?? null, datos.fechaCorte ?? null])).rows[0]!.id;
     for (const [indice, modulo] of datos.modulos.entries()) await cliente.query('insert into modulos_curso(curso_id,titulo,orden) values($1,$2,$3)', [id, modulo.titulo, indice + 1]);
     if (portada) await guardarPortada(id, portada, cliente);
     return id;
@@ -115,8 +119,8 @@ export async function paginaCatalogo(usuarioId: number, consulta: FiltroCatalogo
         left join "intentosInscripcion" intento on intento.id=ins."intentoId"
         where ins.curso_id=c.id and ins.usuario_id=$6 and ins.estado<>'CANCELADA'
         and (ins.estado<>'PENDIENTE_PAGO' or intento."venceEn" is null or intento."venceEn">clock_timestamp())) as inscrito
-      from cursos c join users u on u.id=c.instructor_id where c.estado='PUBLICADO'
-      and (not $7::boolean or c.fecha_fin is null or c.fecha_fin >= (now() at time zone 'America/Lima')::date)
+      from cursos c join users u on u.id=c.instructor_id where ${cursoPublicado}
+      and (not $7::boolean or ${fechaVigente})
     ), filtrados as (
       select * from publicados where
       strpos(translate(lower(titulo),'áéíóúüñ','aeiouun'),translate(lower($1),'áéíóúüñ','aeiouun')) > 0
@@ -127,4 +131,23 @@ export async function paginaCatalogo(usuarioId: number, consulta: FiltroCatalogo
     [consulta.buscar, consulta.modalidad ?? null, consulta.categoria ?? null, consulta.tamanoPagina,
       (consulta.pagina - 1) * consulta.tamanoPagina, usuarioId, soloVigentes])).rows[0]!;
   return { ...datos, items: datos.items.map(conPortada), categorias: [...categoriasCatalogo], pagina: consulta.pagina, tamanoPagina: consulta.tamanoPagina, totalPaginas: Math.ceil(datos.total / consulta.tamanoPagina) };
+}
+
+type TarjetaCursoVigente = Pick<Curso, 'id' | 'titulo' | 'fechaInicio' | 'fechaFin' | 'modalidad' | 'costo' | 'modalidadCobro'>
+  & { versionPortada: string | null };
+
+export async function cursosVigentesParaWeb({ pagina, tamanoPagina }: Pick<FiltroCatalogo, 'pagina' | 'tamanoPagina'>) {
+  const { items, total } = (await pool.query<{ items: TarjetaCursoVigente[]; total: number }>(`
+    with vigentes as (
+      select c.id from cursos c where ${cursoPublicado} and ${fechaVigente}
+    ), pagina as (
+      select c.id::text,c.titulo,to_char(c.fecha_inicio,'YYYY-MM-DD') as "fechaInicio",
+        to_char(c.fecha_fin,'YYYY-MM-DD') as "fechaFin",c.modalidad,c.costo::float8,c."modalidadCobro",
+        p.version as "versionPortada"
+      from (select id from vigentes order by id desc limit $1 offset $2) seleccion
+      join cursos c on c.id=seleccion.id left join "portadasCurso" p on p."cursoId"=c.id
+    )
+    select coalesce((select jsonb_agg(p order by p.id::bigint desc) from pagina p),'[]'::jsonb) as items,
+      (select count(*)::int from vigentes) as total`, [tamanoPagina, (pagina - 1) * tamanoPagina])).rows[0]!;
+  return { items, total, pagina, tamanoPagina, totalPaginas: Math.ceil(total / tamanoPagina) };
 }

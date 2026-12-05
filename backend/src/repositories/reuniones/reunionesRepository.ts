@@ -89,7 +89,8 @@ function transaccion(cliente: PoolClient): ReunionesTransaccion {
       (clase.instructor_id = persona.id) as instructor,
       (exists(select 1 from enrollments where class_id = clase.id and user_id = persona.id)
         and (clase.curso_id is null or "tieneAccesoCurso"(clase.curso_id,persona.id))) as inscrito,
-      (clase.estado = 'PROGRAMADA') as activa,
+      (clase.estado = 'PROGRAMADA' and not exists(select 1 from cursos curso where curso.id=clase.curso_id
+        and curso."estadoConvocatoria" in ('POSTERGADA','CANCELADA'))) as activa,
       exists(select 1 from "participantesReunion" where "reunionIdentificador" = $1
         and "usuarioIdentificador" = persona.id and estado = 'retirado') as retirado
     from classes clase join users persona on true

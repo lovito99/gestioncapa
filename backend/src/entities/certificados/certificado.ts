@@ -12,7 +12,7 @@ export type FilaCierre = {
   evaluacion?: EvaluacionCertificable | null;
   pendientes?: ReturnType<typeof evaluarRequisitos>['pendientes'];
 };
-export type CursoEmision = { id: string; estado: string; titulo: string; modalidad: string; costo: number; modalidadCobro?: string | null; tipoCertificado: string; horasLectivas: number; instructorNombre: string; requisitos?: RequisitosCurso | null };
+export type CursoEmision = { id: string; estado: string; titulo: string; modalidad: string; costo: number; modalidadCobro?: string | null; tipoCertificado: string; horasLectivas: number; instructorNombre: string; requisitos?: RequisitosCurso | null; estadoConvocatoria?: string };
 export type RegistroCertificado = { id: string; cursoId: string; usuarioId: string; estado: string; codigo: string; reemplazadoPor: string | null; emitidoEn: string; datos: DatosDocumento; archivo: Buffer | null };
 
 /** Requisito vigente del CPPP: asistir al 80 % de las sesiones programadas del curso. */
