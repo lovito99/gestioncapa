@@ -92,6 +92,9 @@ export function Encabezado({ variante = 'completo' }: { variante?: VarianteEncab
                 <span className="hidden text-sm whitespace-nowrap text-muted-2 md:inline">
                   {usuario.nombre} · {usuario.cargo}
                 </span>
+                <Link to="/perfil" className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold whitespace-nowrap text-brand hover:bg-surface-3">
+                  <UserRound className="size-4" aria-hidden /> Mi perfil
+                </Link>
                 <BotonCerrarSesion />
               </>
             )}

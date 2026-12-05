@@ -22,7 +22,10 @@ api.interceptors.response.use(
     const esAcceso = url.includes('/auth/login') || url.includes('/auth/logout') || url.startsWith('/auth/google/')
     if (error.response?.status === 401 && !esAcceso) {
       sesion.expirar()
-      window.location.assign(loginDelCursoActual(window.location.pathname,window.location.search))
+      const ruta = window.location.pathname.replace(/\/$/, '')
+      if (ruta !== '/recuperar' && ruta !== '/confirmar-correo') {
+        window.location.assign(loginDelCursoActual(window.location.pathname,window.location.search))
+      }
     }
     return Promise.reject(ApiError.desde(error))
   },

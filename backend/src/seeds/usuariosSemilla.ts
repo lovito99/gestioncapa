@@ -40,7 +40,14 @@ export async function sembrarUsuarios(consultor?: Pick<Pool, "query">, configura
   const conexion = consultor ?? (await import("../shared/database.js")).pool;
   const usuarios = usuariosSeed(configuracion ?? (await import("../config/env.js")).env);
 
-  for (const usuario of usuarios) {
+  const [admin, ...demos] = usuarios;
+  const correoConfigurado = admin!.email;
+  const hash = await bcrypt.hash(admin!.password, 12);
+  const inicial = await conexion.query<{ correo: string }>('select "asegurarAdministradorInicial"($1,$2,$3) as correo',
+    [admin!.name, correoConfigurado, hash]);
+  admin!.email = inicial.rows[0]!.correo;
+
+  for (const usuario of demos.filter(demo => demo.email !== correoConfigurado)) {
     const passwordHash = await bcrypt.hash(usuario.password, 12);
 
     await conexion.query(

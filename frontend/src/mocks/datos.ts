@@ -1,7 +1,7 @@
 import type { Clase, Participante, Usuario } from '@/types/api'
 
 /** Usuarios de prueba. Contraseña de todos: demo123 */
-export const usuarios: (Usuario & { password: string; activo?: boolean })[] = [
+export const usuarios: (Usuario & { password: string; activo?: boolean; dni?: string; celular?: string })[] = [
   {
     id: 'u-coord-1',
     nombre: 'Ana Torres Villa',

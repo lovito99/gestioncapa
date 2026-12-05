@@ -5,6 +5,7 @@ export type Usuario = {
   id: string;
   nombre: string;
   email: string;
+  dni?: string | null;
   rol: Rol;
   activo: boolean;
 };

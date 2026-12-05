@@ -1,4 +1,5 @@
 import { handlersUsuarios } from './usuarios'
+import { handlersCuenta } from './cuenta'
 import { esquemaRegistro } from '@/lib/registro'
 import { handlersHistorial } from './historial'
 import { handlersCertificados } from './certificados'
@@ -164,6 +165,7 @@ function guardar(entrada: ClaseEntrada, id?: string) {
 }
 
 export const handlers = [
+  ...handlersCuenta,
   ...handlersUsuarios,
   ...handlersCursos,
   ...handlersHistorial,
