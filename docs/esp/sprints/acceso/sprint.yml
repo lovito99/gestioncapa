@@ -11,3 +11,9 @@ historias:
     especificacion: hu-41/SPEC.md
     plan: hu-41/plan.md
     seguimiento: hu-41/todo.md
+  - id: HU-28
+    jira: SCRUM-15
+    titulo: Recuperar contraseña y editar perfil
+    especificacion: hu-28/SPEC.md
+    plan: hu-28/plan.md
+    seguimiento: hu-28/todo.md

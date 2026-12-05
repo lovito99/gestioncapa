@@ -3,6 +3,7 @@ import { EfectivoPagina } from '@/paginas/pagos/EfectivoPagina'
 import { BandejaPagosPagina } from '@/paginas/pagos/BandejaPagosPagina'
 import { CorreosPagina } from '@/paginas/notificaciones/CorreosPagina'
 import { RecuperarPagina } from '@/paginas/RecuperarPagina'
+import { ConfirmarCorreoPagina, PerfilPagina } from '@/paginas/PerfilPagina'
 import { HistorialPagina, HistorialesAdminPagina } from '@/paginas/historial/HistorialPagina'
 import { CatalogoPagina, CursosPagina } from '@/paginas/cursos/CursosPagina'
 import { CursoFormPagina } from '@/paginas/cursos/CursoFormPagina'
@@ -53,6 +54,7 @@ export const router = createBrowserRouter([
   { path: '/login/google', element: <AccesoGooglePagina /> },
   { path: '/registro', element: <RegistroPagina /> },
   { path: '/recuperar', element: <RecuperarPagina /> },
+  { path: '/confirmar-correo', element: <ConfirmarCorreoPagina /> },
   // Públicas: el QR del certificado lleva aquí sin pedir sesión
   { path: '/verificar', element: <VerificarCertificadoPagina /> },
   { path: '/verificar/:codigo', element: <VerificarCertificadoPagina /> },
@@ -178,6 +180,7 @@ export const router = createBrowserRouter([
       { path: '/reuniones', element: <ReunionesPagina /> },
       { path: '/catalogo', element: <CursosPagina catalogo /> },
       { path: '/historial', element: <HistorialPagina /> },
+      { path: '/perfil', element: <PerfilPagina /> },
       { path: '/historial/:usuarioId', element: <HistorialPagina /> },
       { path: '/cursos', element: <CursosPagina /> },
       { path: '/cursos/:id', element: <DetalleCursoPagina /> },

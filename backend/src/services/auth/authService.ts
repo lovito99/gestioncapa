@@ -1,6 +1,6 @@
 import { aUsuarioSesion, type DatosRegistro } from "../../dto/auth/authDto.js";
 import { randomUUID } from "node:crypto";
-import type { PublicUser, ReclamosSesion } from "../../entities/auth/usuarioPublico.js";
+import type { ReclamosSesion, UsuarioParaSesion } from "../../entities/auth/usuarioPublico.js";
 import type { SeguridadAccesoRepository } from "../../repositories/auth/seguridadAccesoRepository.js";
 import type { UsuariosAuthRepository } from "../../repositories/auth/usuariosAuthRepository.js";
 
@@ -12,13 +12,13 @@ export type AuthServiceDeps = {
 };
 
 export type ResultadoLogin =
-  | { tipo: "aceptado"; usuario: PublicUser }
+  | { tipo: "aceptado"; usuario: UsuarioParaSesion }
   | { tipo: "bloqueado"; segundos: number }
   | { tipo: "credencialesInvalidas" }
   | { tipo: "inactivo" };
 
 export type ResultadoRegistro =
-  | { tipo: "creado"; usuario: PublicUser }
+  | { tipo: "creado"; usuario: UsuarioParaSesion }
   | { tipo: "limite"; espera: number }
   | { tipo: "duplicado" };
 
@@ -38,7 +38,8 @@ export function crearAuthService({ usuarios, acceso, claves, configuracion }: Au
 
       const espera = await acceso.aceptarLogin(email);
       if (espera > 0) return { tipo: "bloqueado", segundos: espera };
-      return { tipo: "aceptado", usuario: { id: Number(cuenta.id), name: cuenta.name, email: cuenta.email, role: cuenta.role } };
+      const { id, name, email: correo, role, versionSesion } = cuenta;
+      return { tipo: "aceptado", usuario: { id: Number(id), name, email: correo, role, ...(versionSesion ? { versionSesion } : {}) } };
     },
 
     async registrar({ dni, nombres, apellidos, email, celular, password }: DatosRegistro, direccion: string): Promise<ResultadoRegistro> {
@@ -50,8 +51,10 @@ export function crearAuthService({ usuarios, acceso, claves, configuracion }: Au
     },
 
     /** Cada token lleva un identificador propio para poder revocarlo sin afectar otras sesiones. */
-    reclamosSesion(usuario: PublicUser, metodo?: "google"): ReclamosSesion {
-      return { sub: String(usuario.id), email: usuario.email, jti: randomUUID(), ...(metodo ? { metodo } : {}) };
+    reclamosSesion(usuario: UsuarioParaSesion, metodo?: "google"): ReclamosSesion {
+      const { versionSesion } = usuario;
+      return { sub: String(usuario.id), email: usuario.email, jti: randomUUID(), ...(metodo ? { metodo } : {}),
+        ...(versionSesion ? { versionSesion } : {}) };
     },
 
     cerrarSesion(token: string, expiracion?: number) {
@@ -73,7 +76,8 @@ export function crearAuthService({ usuarios, acceso, claves, configuracion }: Au
 export type AuthService = ReturnType<typeof crearAuthService>;
 
 export function crearRespuestaSesion(servicio: Pick<AuthService, "reclamosSesion">, firmar: (reclamos: ReclamosSesion) => string) {
-  return (usuario: PublicUser, metodo?: "google") => ({
-    token: firmar(servicio.reclamosSesion(usuario, metodo)), user: usuario, usuario: aUsuarioSesion(usuario)
-  });
+  return (usuario: UsuarioParaSesion, metodo?: "google") => {
+    const { id, name, email, role } = usuario;
+    return { token: firmar(servicio.reclamosSesion(usuario, metodo)), user: { id, name, email, role }, usuario: aUsuarioSesion(usuario) };
+  };
 }

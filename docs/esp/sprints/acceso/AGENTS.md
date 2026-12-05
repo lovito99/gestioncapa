@@ -12,3 +12,10 @@ queda pendiente de asignación.
   Mantén fuera de las trazas el DNI y los datos del intercambio con Google.
 - Registra evidencia roja y verde. Las pruebas nuevas quedan locales.
   El usuario ejecuta los builds y las operaciones Git.
+
+## HU-28
+
+- Consulta [especificación](hu-28/SPEC.md), [plan](hu-28/plan.md) y
+  [seguimiento](hu-28/todo.md). Usa cuentas de prueba y entrega SMTP local.
+- Protege los enlaces de cuenta y conserva la compatibilidad de la sesión y
+  el acceso de Google.

@@ -15,8 +15,9 @@ import { registrarEventosJitsi } from "./routes/jitsi.routes.js";
 import Fastify from "fastify";
 import type { GoogleOidc } from "./providers/auth/googleOidc.js";
 import type { EnviarCodigoGoogle } from "./services/auth/authGoogleService.js";
+import type { EnviarCorreoCuenta } from "./services/auth/cuentaService.js";
 import { env } from "./config/env.js";
-import { authRoutes, registrarAuthGoogle, ensureAdminUser, findUserById, limitarPeticiones, tokenRevocado } from "./routes/auth.routes.js";
+import { authRoutes, registrarAuthGoogle, registrarCuenta, ensureAdminUser, findUserById, limitarPeticiones, tokenRevocado } from "./routes/auth.routes.js";
 import { asistenciaPuertaRoutes, asistenciaRoutes, credencialAsistenciaRoutes } from "./routes/asistencia.routes.js";
 import { clasesRoutes } from "./routes/clases.routes.js";
 import { healthRoutes } from "./routes/health.routes.js";
@@ -30,7 +31,9 @@ import { pool } from "./shared/database.js";
 import { verificarMigraciones } from "./shared/migraciones.js";
 import { ensureRedis } from "./shared/redis.js";
 
-export async function buildApp(opciones: { consultarYoutube?: ConsultarYoutube; googleOidc?: GoogleOidc; enviarCodigoGoogle?: EnviarCodigoGoogle } = {}) {
+export async function buildApp(opciones: {
+  consultarYoutube?: ConsultarYoutube; googleOidc?: GoogleOidc; enviarCodigoGoogle?: EnviarCodigoGoogle; enviarCorreoCuenta?: EnviarCorreoCuenta;
+} = {}) {
   const desarrollo = env.NODE_ENV === "development";
   const esProxy = proxyDeConfianza(env.proxyHttpsConfiable);
   const app = Fastify({
@@ -79,6 +82,7 @@ export async function buildApp(opciones: { consultarYoutube?: ConsultarYoutube; 
   await ensureRedis();
   await app.register(healthRoutes);
   await app.register(authRoutes);
+  await app.register(registrarCuenta(opciones));
   await app.register(registrarAuthGoogle(opciones));
   await app.register(clasesRoutes);
   await app.register(registrarCursos);

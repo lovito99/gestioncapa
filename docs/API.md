@@ -763,3 +763,24 @@ Las descargas incluyen hasta 10 000 filas y omiten la paginación de pantalla.
 El cliente recibe el DNI enmascarado en todos los formatos y los importes en
 céntimos en JSON. Los filtros inválidos devuelven 422 y un curso inexistente
 devuelve 404. Véanse las [reglas de cálculo y fechas](esp/sprints/reportes/hu-23/SPEC.md).
+
+## HU-28 — Recuperación y perfil
+
+| Método y ruta | Acceso | Entrada y resultado |
+| --- | --- | --- |
+| `POST /api/auth/recuperar` | Público | `email`. Responde 202 con cuerpo vacío. Envía el enlace a una cuenta activa recuperable si el SMTP está disponible. |
+| `POST /api/auth/recuperar/confirmar` | Público | `token`, `password`. Devuelve el ID del titular e invalida las sesiones previas. |
+| `GET /api/perfil` | Autenticado | Nombre, DNI, correo, celular e indicador de contraseña local del titular. |
+| `PATCH /api/perfil` | Autenticado | `celular` de nueve dígitos que empieza con 9. Devuelve el perfil actualizado. |
+| `POST /api/perfil/correo` | Autenticado | `email` nuevo y `password` actual si la cuenta tiene contraseña. Responde 202. |
+| `POST /api/perfil/correo/confirmar` | Público | `token` del buzón nuevo. Devuelve el ID del titular e invalida las sesiones previas. |
+
+El servidor almacena una huella por enlace. Los enlaces vencen en 30 minutos,
+se consumen por POST y viajan en el fragmento de la URL. El usuario confirma la
+operación en la pantalla. La consola administrativa conserva la edición de
+nombre y acepta un `dni` válido en altas y ediciones. En una edición, omitir
+`email` o `dni` conserva su valor actual.
+
+Para habilitar el correo en el entorno de destino se usa la [configuración de
+SMTP de GestionCapa](esp/sprints/acceso/hu-28/SPEC.md) y se aplica previamente
+la migración `0049-recuperacionYPerfil.sql`.
