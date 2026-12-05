@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { env } from "../config/env.js";
 import { authController } from "../controllers/auth/authController.js";
+import * as consentimiento from "../repositories/auth/consentimientoRepository.js";
 import { cuentaController } from "../controllers/auth/cuentaController.js";
 import { cuentaRepository } from "../repositories/auth/cuentaRepository.js";
 import { crearCuentaService, type EnviarCorreoCuenta } from "../services/auth/cuentaService.js";
@@ -22,6 +23,7 @@ const claves = { cifrar: (clave: string) => bcrypt.hash(clave, 12), comparar: (c
 const servicio = crearAuthService({
   usuarios: usuariosAuthRepository,
   acceso,
+  consentimiento,
   claves,
   configuracion: env
 });

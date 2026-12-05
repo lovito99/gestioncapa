@@ -8,6 +8,7 @@ export type Permiso = {
   acceso: "publico" | "autenticado" | "revocarSesion" | Rol[];
   /** Acción que crea, modifica o registra datos de negocio. */
   critica?: boolean;
+  permiteConsentimientoPendiente?: boolean;
 };
 
 const rolesGestionClases: Rol[] = ["ADMIN"];
@@ -134,7 +135,9 @@ export const permisos: Permiso[] = [
   { metodo: "POST", ruta: "/api/auth/google/enviar-codigo", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/google/verificar-correo", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/google/cancelar", acceso: "publico" },
-  { metodo: "GET", ruta: "/api/auth/me", acceso: "autenticado" },
+  { metodo: "GET", ruta: "/api/auth/me", acceso: "autenticado", permiteConsentimientoPendiente: true },
+  { metodo: "GET", ruta: "/api/publico/terminos", acceso: "publico" },
+  { metodo: "POST", ruta: "/api/auth/consentimiento", acceso: ["AGREMIADO"], permiteConsentimientoPendiente: true, critica: true },
 
   { metodo: "GET", ruta: "/api/instructores", acceso: rolesGestionClases },
   { metodo: "GET", ruta: "/api/clases", acceso: rolesGestionClases },

@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import type { ReclamosSesion, UsuarioParaSesion } from "../../entities/auth/usuarioPublico.js";
 import type { SeguridadAccesoRepository } from "../../repositories/auth/seguridadAccesoRepository.js";
 import type { UsuariosAuthRepository } from "../../repositories/auth/usuariosAuthRepository.js";
+import type * as Consentimiento from "../../repositories/auth/consentimientoRepository.js";
 
 export type AuthServiceDeps = {
   usuarios: UsuariosAuthRepository;
   acceso: SeguridadAccesoRepository;
+  consentimiento: Pick<typeof Consentimiento, 'leerDocumentoConsentimiento' | 'aceptarConsentimiento'>;
   claves: { cifrar(clave: string): Promise<string>; comparar(clave: string, hash: string): Promise<boolean> };
   configuracion: { ADMIN_NAME: string; ADMIN_EMAIL: string; ADMIN_PASSWORD: string };
 };
@@ -22,8 +24,10 @@ export type ResultadoRegistro =
   | { tipo: "limite"; espera: number }
   | { tipo: "duplicado" };
 
-export function crearAuthService({ usuarios, acceso, claves, configuracion }: AuthServiceDeps) {
+export function crearAuthService({ usuarios, acceso, consentimiento, claves, configuracion }: AuthServiceDeps) {
   return {
+    leerDocumentoConsentimiento: consentimiento.leerDocumentoConsentimiento,
+    aceptarConsentimiento: consentimiento.aceptarConsentimiento,
     async login(email: string, password: string): Promise<ResultadoLogin> {
       const bloqueado = await acceso.bloqueoLogin(email);
       if (bloqueado > 0) return { tipo: "bloqueado", segundos: bloqueado };
@@ -42,11 +46,11 @@ export function crearAuthService({ usuarios, acceso, claves, configuracion }: Au
       return { tipo: "aceptado", usuario: { id: Number(id), name, email: correo, role, ...(versionSesion ? { versionSesion } : {}) } };
     },
 
-    async registrar({ dni, nombres, apellidos, email, celular, password }: DatosRegistro, direccion: string): Promise<ResultadoRegistro> {
+    async registrar({ dni, nombres, apellidos, email, celular, password, versionTerminos }: DatosRegistro, direccion: string): Promise<ResultadoRegistro> {
       // El límite por dirección acota el trabajo de bcrypt antes de crear la cuenta.
       const espera = await acceso.limitarRegistros(direccion);
       if (espera > 0) return { tipo: "limite", espera };
-      const usuario = await usuarios.registrarDocente({ dni, nombres, apellidos, email, celular }, await claves.cifrar(password));
+      const usuario = await usuarios.registrarDocente({ dni, nombres, apellidos, email, celular, ...(versionTerminos && { versionTerminos }) }, await claves.cifrar(password));
       return usuario ? { tipo: "creado", usuario } : { tipo: "duplicado" };
     },
 

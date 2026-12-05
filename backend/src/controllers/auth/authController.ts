@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
-import { aUsuarioSesion, esquemaLogin, esquemaRegistro } from "../../dto/auth/authDto.js";
+import { aUsuarioSesion, esquemaAceptacionTerminos, esquemaConsultaTerminos, esquemaLogin, esquemaRegistro } from "../../dto/auth/authDto.js";
 import { crearRespuestaSesion, type AuthService } from "../../services/auth/authService.js";
 
 // El acceso de cada ruta lo aplica la matriz de backend/src/plugins/permisos.ts.
@@ -60,9 +60,26 @@ export function authController(servicio: AuthService, configuracion: { JWT_EXPIR
       return reply.code(204).send();
     });
 
-    app.get("/api/auth/me", async (request) => {
+    app.get("/api/auth/me", async (request, reply) => {
       const user = request.usuario!;
-      return { user, usuario: aUsuarioSesion(user) };
+      const version = request.consentimientoPendiente;
+      reply.header('Cache-Control', 'private, no-store');
+      return { user, usuario: { ...aUsuarioSesion(user), ...(version && { consentimientoPendiente: version }) } };
+    });
+
+    app.get('/api/publico/terminos', async (request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      const { version } = esquemaConsultaTerminos.parse(request.query);
+      const documento = await servicio.leerDocumentoConsentimiento(version ?? null);
+      if (version && !documento) return reply.code(404).send({ code: 'TERMINOS_NO_ENCONTRADOS', message: 'Esta versión no está disponible.' });
+      return { documento };
+    });
+
+    app.post('/api/auth/consentimiento', { bodyLimit: 4096 }, async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+      const { versionTerminos } = esquemaAceptacionTerminos.parse(request.body);
+      await servicio.aceptarConsentimiento(request.usuario!.id, versionTerminos);
+      return reply.code(204).send();
     });
   };
 }

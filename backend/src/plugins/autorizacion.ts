@@ -16,13 +16,14 @@ export type ControlesAcceso = {
 };
 
 /** Debe devolver null si el usuario no existe o está inactivo. */
-export type BuscarUsuario = (id: number) => Promise<(UsuarioAutenticado & { versionSesion?: number | undefined }) | null>;
+export type BuscarUsuario = (id: number) => Promise<(UsuarioAutenticado & { versionSesion?: number | undefined; consentimientoPendiente?: string | null }) | null>;
 
 declare module "fastify" {
   interface FastifyRequest {
     usuario?: UsuarioAutenticado;
     versionSesion?: number;
     expiracionParaRevocar?: number;
+    consentimientoPendiente?: string | null;
   }
 }
 
@@ -87,6 +88,7 @@ export function crearGuard(buscarUsuario: BuscarUsuario, controles: ControlesAcc
       const { id: usuarioId, email, name, role } = usuario;
       request.usuario = { id: usuarioId, email, name, role };
       request.versionSesion = version;
+      request.consentimientoPendiente = usuario.consentimientoPendiente ?? null;
     };
 }
 
@@ -121,8 +123,14 @@ export function registrarAutorizacion(app: FastifyInstance, buscarUsuario: Busca
 
       const guard = permiso.acceso === "revocarSesion" ? requerirSesionParaRevocar
         : permiso.acceso === "autenticado" ? requerirRol() : requerirRol(...permiso.acceso);
-      opciones.preHandler = [guard, ...[opciones.preHandler ?? []].flat()];
+      opciones.preHandler = [guard, ...(permiso.permiteConsentimientoPendiente ? [] : [comprobarConsentimiento]), ...[opciones.preHandler ?? []].flat()];
       return;
     }
   });
 }
+
+const comprobarConsentimiento: preHandlerAsyncHookHandler = async (request, reply) => {
+  if (request.consentimientoPendiente) return reply.header('Cache-Control', 'no-store').code(403).send({
+    code: 'CONSENTIMIENTO_PENDIENTE', message: 'Lee y acepta el documento vigente para acceder a tu cuenta.'
+  });
+};

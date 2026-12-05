@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { CPPP } from '@/lib/cppp'
 import { LogoInsignia } from './Logo'
+import { EnlaceTerminos } from './EnlaceTerminos'
 
 /** Enlace externo, o el texto subrayado del diseño mientras el CPPP no confirme la dirección. */
 function EnlaceExterno({ url, children }: { url: string | null; children: ReactNode }) {
@@ -80,7 +81,10 @@ export function PiePagina() {
           <a href={CPPP.web.url} target="_blank" rel="noreferrer" className="underline hover:text-gold-light">
             Web del CPPP: {CPPP.web.texto} ↗
           </a>
-          <EnlaceExterno url={CPPP.avisoPrivacidad}>Aviso de privacidad (Ley N.° 29733)</EnlaceExterno>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <EnlaceTerminos className="underline hover:text-gold-light" />
+            <EnlaceExterno url={CPPP.avisoPrivacidad}>Aviso de privacidad (Ley N.° 29733)</EnlaceExterno>
+          </div>
         </div>
       </div>
     </footer>
