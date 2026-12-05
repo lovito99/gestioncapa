@@ -136,3 +136,13 @@ test('HU-51: el origen público del catálogo exige HTTPS sin ruta y admite loop
   assert.ok(parseEnv({ ...entornoValido, catalogoOrigenPublico: 'http://127.0.0.1:4174' }));
   assert.match(errorDe({ ...entornoValido, NODE_ENV: 'production', catalogoOrigenPublico: 'http://127.0.0.1:4174' }).message, /catalogoOrigenPublico/);
 });
+
+test('HU-56: el origen de la web del CPPP es opcional y en producción exige HTTPS sin ruta', () => {
+  const produccion = { ...entornoValido, ...entornoProduccion };
+  assert.equal(parseEnv(produccion).webCpppOrigen, undefined);
+  assert.equal(parseEnv({ ...produccion, webCpppOrigen: 'https://www.example.org' }).webCpppOrigen, 'https://www.example.org');
+  assert.equal(parseEnv({ ...entornoValido, webCpppOrigen: 'http://localhost:4174' }).webCpppOrigen, 'http://localhost:4174');
+  for (const webCpppOrigen of ['http://localhost:4174', 'https://www.example.org/cursos', 'https://usuario@www.example.org', '*']) {
+    assert.match(errorDe({ ...produccion, webCpppOrigen }).message, /webCpppOrigen/);
+  }
+});

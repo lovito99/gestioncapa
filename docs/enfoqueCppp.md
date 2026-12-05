@@ -120,8 +120,9 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 - Mantener Redis disponible y sus revocaciones al reiniciar/desplegar. Vaciar o
   perder sus datos antes del vencimiento de los JWT puede reactivar tokens
   revocados; el despliegue debe preservar datos y probar recuperación.
-- CORS anuncia únicamente `FRONTEND_URL`; para otros puertos de desarrollo se
-  configura esa variable. CORS no sustituye autenticación ni controles del servidor.
+- La política general de CORS anuncia `FRONTEND_URL`. HU-56 acepta el origen
+  institucional `webCpppOrigen` en su listado público, mediante una consulta sin
+  credenciales. La autorización de cada ruta sigue a cargo del servidor.
 
 ## Dependencias que el documento no proporciona
 

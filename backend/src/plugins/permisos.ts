@@ -78,6 +78,7 @@ export const permisos: Permiso[] = [
   ...['cerrar','excepciones','evaluar-inscripcion'].map(accion => ({ metodo: 'POST' as const, ruta: `/api/cursos/:id/${accion}`, acceso: ['ADMIN'] as Rol[], critica: true })),
   { metodo: "POST", ruta: "/api/auth/registro", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos", acceso: "publico" },
+  { metodo: "GET", ruta: "/api/publico/cursos/vigentes", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/:id", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/:id/compartir", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/:id/portada/:version/:variante", acceso: "publico" },

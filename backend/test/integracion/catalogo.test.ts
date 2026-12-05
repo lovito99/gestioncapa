@@ -210,6 +210,40 @@ test('HU-40: los ID inválidos, inexistentes, borradores y cerrados devuelven el
   }
 });
 
+test('HU-56: devuelve solo tarjetas públicas vigentes y vuelve a evaluar el estado en cada consulta', async () => {
+  const ruta = '/api/publico/cursos/vigentes';
+  const dias = (await pool.query<{ hoy: string; ayer: string }>(`select
+    to_char(dia,'YYYY-MM-DD') as hoy,to_char(dia-1,'YYYY-MM-DD') as ayer
+    from (select (now() at time zone 'America/Lima')::date as dia) fechas`)).rows[0]!;
+  const vigente = await crear({ titulo: 'HU-56 · Vigente', fechaInicio: dias.ayer, fechaFin: dias.hoy });
+  const sinFecha = await crear({ titulo: 'HU-56 · Grabado', modalidad: 'GRABADO', fechaInicio: undefined, fechaFin: undefined, costo: 0 });
+  const leer = () => app.inject({ url: `${ruta}?tamanoPagina=50`, headers: { host: 'otro.example.org' } });
+  const consulta = await leer();
+  assert.equal(consulta.statusCode, 200, consulta.body);
+  assert.equal(consulta.headers['cache-control'], 'no-store');
+  const origen = env.catalogoOrigenPublico ?? env.FRONTEND_URL;
+  const publicados = consulta.json().items as { id: string }[];
+  assert.deepEqual(publicados.find(curso => curso.id === vigente.id), {
+    id: vigente.id, titulo: vigente.titulo, fechaInicio: dias.ayer, fechaFin: dias.hoy, modalidad: 'VIRTUAL', costo: 25,
+    modalidadCobro: 'PREVIO', portadaUrl: new URL('/portadas/vino.jpg', origen).href,
+    url: new URL(`/capacitaciones/${vigente.id}`, origen).href,
+  });
+  assert.ok(publicados.some(curso => curso.id === sinFecha.id));
+  assert.ok(!publicados.some(curso => curso.id === borrador));
+  for (const parametro of ['pagina=0', 'tamanoPagina=51', 'datos=inscritos']) {
+    assert.equal((await pedir(null, 'GET', `${ruta}?${parametro}`)).statusCode, 422, parametro);
+  }
+  const paginada = (await pedir(null, 'GET', `${ruta}?tamanoPagina=1&pagina=2`)).json();
+  assert.equal(paginada.pagina, 2);
+  assert.equal(paginada.tamanoPagina, 1);
+  assert.equal(paginada.items.length, 1);
+  assert.equal(paginada.totalPaginas, paginada.total);
+  await pool.query('update cursos set fecha_fin=$2 where id=$1', [vigente.id, dias.ayer]);
+  await pool.query("update cursos set estado='BORRADOR' where id=$1", [sinFecha.id]);
+  const recarga = (await leer()).json().items as { id: string }[];
+  assert.ok(!recarga.some(curso => [vigente.id, sinFecha.id].includes(curso.id)));
+});
+
 test('HU-16: curso con costo reserva vacante pendiente, sin confirmar ni duplicar', async () => {
   const curso = await crear({ titulo: 'HU16 · Reserva con costo', costo: 45, cupos: 1 });
   const sesion = (await pool.query<{ id: string }>("insert into classes(nombre,instructor_id,fecha,hora_inicio,hora_fin,lugar,curso_id)\n    values('Sesión pendiente',$1,'2031-04-01','08:00','09:00','Sala',$2) returning id::text", [personas.get('docente')!.id, curso.id])).rows[0]!;

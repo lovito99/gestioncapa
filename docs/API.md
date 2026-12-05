@@ -133,6 +133,11 @@ modalidad, costo, cupos, cupos disponibles, categoría y fechas. Solo publica
 cursos publicados del CPPP con fecha final vigente o por confirmar.
 No incluye módulos, materiales, inscritos ni identificadores internos de personas.
 
+HU-56 ofrece `GET /api/publico/cursos/vigentes`, con datos limitados a las tarjetas
+para la web del CPPP, paginación y enlaces absolutos. La consulta entre orígenes
+usa `webCpppOrigen` y se realiza sin credenciales. Consulta la
+[guía de integración y ejemplo HTML](esp/cursosWebCppp.md).
+
 `POST /api/auth/logout` invalida el token utilizado hasta su expiración. Los
 siguientes accesos protegidos con ese token devuelven 401. Otros tokens del mismo
 usuario continúan válidos. Cinco fallos de login en 15 minutos bloquean otros

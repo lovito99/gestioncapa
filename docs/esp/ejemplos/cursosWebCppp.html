@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cursos vigentes del CPPP</title>
+  <style>
+    #cursosCppp { max-width: 70rem; margin-inline: auto; padding: 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+    #listaCursosCppp { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; list-style: none; margin: 0; padding: 0; }
+    #listaCursosCppp li { min-width: 0; border: 1px solid #d6d5d0; border-radius: .75rem; overflow: hidden; }
+    #listaCursosCppp img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #f4f2ee; }
+    #listaCursosCppp h3, #listaCursosCppp p { margin: .65rem 1rem; overflow-wrap: anywhere; }
+    #cursosCppp nav { margin-block-start: 1rem; }
+    #cursosCppp button { min-height: 2.75rem; margin-inline-end: .5rem; }
+  </style>
+</head>
+<body>
+  <section id="cursosCppp" aria-labelledby="tituloCursosCppp" data-catalogo="https://capacitaciones.example.org">
+    <h2 id="tituloCursosCppp">Cursos vigentes del CPPP</h2>
+    <p id="estadoCursosCppp" role="status">Cargando los cursos…</p>
+    <ul id="listaCursosCppp"></ul>
+    <nav aria-label="Páginas de cursos" hidden>
+      <button type="button" id="anteriorCursosCppp">Anterior</button>
+      <button type="button" id="siguienteCursosCppp">Siguiente</button>
+    </nav>
+    <noscript>Habilita JavaScript para ver los cursos vigentes.</noscript>
+  </section>
+  <script type="module">
+    const seccion = document.querySelector('#cursosCppp');
+    const lista = seccion.querySelector('ul');
+    const estado = seccion.querySelector('[role="status"]');
+    const navegacion = seccion.querySelector('nav');
+    const anterior = seccion.querySelector('#anteriorCursosCppp');
+    const siguiente = seccion.querySelector('#siguienteCursosCppp');
+    const api = new URL('/api/publico/cursos/vigentes', seccion.dataset.catalogo);
+    const fecha = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeZone: 'UTC' });
+    const soles = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' });
+    const modalidades = { PRESENCIAL: 'Presencial', VIRTUAL: 'Virtual en vivo', HIBRIDA: 'Híbrida', GRABADO: 'Grabado' };
+    let pagina = 1;
+
+    function fechas(inicio, fin) {
+      if (!inicio) return 'Fecha por confirmar';
+      const desde = new Date(`${inicio}T00:00:00Z`);
+      return fin ? fecha.formatRange(desde, new Date(`${fin}T00:00:00Z`)) : fecha.format(desde);
+    }
+
+    function tarjeta(curso) {
+      const fila = document.createElement('li');
+      const enlace = document.createElement('a');
+      const titulo = document.createElement('h3');
+      const imagen = document.createElement('img');
+      const calendario = document.createElement('p');
+      const tarifa = document.createElement('p');
+      const ficha = new URL(curso.url, api);
+      const portada = new URL(curso.portadaUrl, api);
+      if (ficha.origin !== api.origin || portada.origin !== api.origin) throw new Error('Origen de tarjeta inesperado');
+      enlace.href = ficha.href;
+      enlace.textContent = curso.titulo;
+      titulo.append(enlace);
+      imagen.src = portada.href;
+      imagen.alt = '';
+      imagen.loading = 'lazy';
+      calendario.textContent = `${fechas(curso.fechaInicio, curso.fechaFin)} · ${modalidades[curso.modalidad] ?? curso.modalidad}`;
+      tarifa.textContent = curso.costo === 0 ? 'Gratuito' : curso.modalidadCobro === 'CERTIFICADO'
+        ? `Acceso gratuito · constancia ${soles.format(curso.costo)}`
+        : `Tarifa CPPP ${soles.format(curso.costo)}`;
+      fila.append(imagen, titulo, calendario, tarifa);
+      return fila;
+    }
+
+    async function cargar(numero) {
+      estado.textContent = 'Cargando los cursos…';
+      anterior.disabled = siguiente.disabled = true;
+      try {
+        api.search = new URLSearchParams({ pagina: String(numero), tamanoPagina: '6' });
+        const respuesta = await fetch(api, { cache: 'no-store', credentials: 'omit' });
+        if (!respuesta.ok) throw new Error('Listado no disponible');
+        const { items, total, totalPaginas } = await respuesta.json();
+        if (total && numero > totalPaginas) return cargar(totalPaginas);
+        pagina = numero;
+        lista.replaceChildren(...items.map(tarjeta));
+        estado.textContent = total ? `Página ${pagina} de ${totalPaginas}` : 'No hay cursos vigentes.';
+        navegacion.hidden = totalPaginas <= 1;
+        anterior.disabled = pagina <= 1;
+        siguiente.disabled = pagina >= totalPaginas;
+      } catch {
+        lista.replaceChildren();
+        navegacion.hidden = true;
+        estado.textContent = 'No pudimos cargar los cursos. Vuelve a cargar esta página.';
+      }
+    }
+
+    anterior.addEventListener('click', () => cargar(pagina - 1));
+    siguiente.addEventListener('click', () => cargar(pagina + 1));
+    cargar(1);
+  </script>
+</body>
+</html>
