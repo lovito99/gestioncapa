@@ -1,0 +1,11 @@
+id: reportes
+nombre: Reportes
+numero: null
+instrucciones: AGENTS.md
+historias:
+  - id: HU-23
+    jira: SCRUM-27
+    titulo: Reportes y exportación a PDF y Excel
+    especificacion: hu-23/SPEC.md
+    plan: hu-23/plan.md
+    seguimiento: hu-23/todo.md
