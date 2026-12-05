@@ -802,3 +802,17 @@ por bloque y hasta diez nombres por sesión. `inscripcionesHoy.total` cuenta
 inscripciones y sus filas las agrupan por curso. Las fechas y horas de sesión
 usan el calendario de Lima y los pagos se expresan en céntimos. Véase la
 [especificación del panel](esp/sprints/acceso/hu-12/SPEC.md).
+
+## HU-44 — Requisitos para completar un curso
+
+| Método y ruta | Acceso | Contrato |
+| --- | --- | --- |
+| `GET /api/cursos/:id/requisitos/configuracion` | Instructor asignado | Política guardada, modalidad, PDF obligatorios, nota del examen oficial publicado, cursos previos disponibles y estado de edición. |
+| `PUT /api/cursos/:id/requisitos/configuracion` | Instructor asignado | `porcentaje` entero de 1 a 90, `notaMinima` de 0 a 20 o `null` para prescindir del examen, `documentos` booleano y `previoId` de la misma oferta o `null`. |
+| `GET /api/cursos/:id/requisitos` | Agremiado | Requisito de inscripción del titular, avance académico de su inscripción vigente y cursos siguientes publicados. |
+
+Una nueva inscripción con un curso previo pendiente responde `409 CURSO_PREVIO_PENDIENTE`.
+La emisión usa los requisitos de la inscripción y mantiene la retención por
+pago cuando corresponda. El curso anterior se considera completado por mérito
+académico aunque su certificado esté retenido. El despliegue aplica primero la
+migración `0050-requisitosCurso.sql`. [Especificación de HU-44](esp/sprints/aprendizaje/hu-44/SPEC.md)

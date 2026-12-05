@@ -67,7 +67,7 @@ export function CertificadosCursoPagina() {
         <ResumenCurso curso={curso} />
       </div>
       {evaluacionIndividual && curso.estado === 'PUBLICADO' && <Alerta tipo="informacion">
-        Evalúa cada inscripción con las lecciones completas y una nota aprobatoria. El certificado se emite o queda retenido por pago.
+        Evalúa las inscripciones que cumplen los requisitos. El certificado se emite o queda retenido por pago.
       </Alerta>}
       <Alerta tipo="exito">{emitidos === 1 ? `Se emitió 1 ${nombreDocumento}.` : `Se emitieron ${emitidos} ${plural}.`}</Alerta>
       {retenidos > 0 && <Alerta tipo="informacion">Documentos retenidos hasta confirmar el pago: {retenidos}.</Alerta>}
@@ -86,7 +86,8 @@ export function CertificadosCursoPagina() {
                 <Etiqueta tono="peligro">No cumple</Etiqueta>
               )}
               {aprobacion && <NotaEvaluacion evaluacion={f.evaluacion} />}
-              {evaluacionIndividual && f.evaluacion && !f.evaluacion.avanceCompleto && <p className="text-sm text-muted">Lecciones pendientes</p>}
+              {f.pendientes?.map(pendiente => <p key={pendiente.tipo} className="text-sm text-muted">{pendiente.mensaje}</p>)}
+              {!f.pendientes && evaluacionIndividual && f.evaluacion && !f.evaluacion.avanceCompleto && <p className="text-sm text-muted">Lecciones pendientes</p>}
             </Celda>
             <Celda>
               {f.certificado ? (
@@ -125,7 +126,7 @@ export function CertificadosCursoPagina() {
               ) : !f.certificado && evaluacionIndividual && curso.estado === 'PUBLICADO' && f.cumple ? (
                 <Boton variante="secundario" disabled={evaluar.isPending} cargando={evaluar.isPending && evaluar.variables === f.agremiado.id}
                   aria-label={`Evaluar inscripción de ${f.agremiado.nombre}`} onClick={() => evaluar.mutate(f.agremiado.id)}>Evaluar inscripción</Boton>
-              ) : !f.certificado && !aprobacion ? (
+              ) : !f.certificado && !aprobacion && !curso.requisitosConfigurados ? (
                 <button type="button" className="text-sm font-semibold text-brand underline" onClick={() => cambiarExcepcion(f)}>Emitir por excepción</button>
               ) : '—'}
             </Celda>

@@ -26,6 +26,7 @@ export type AulaContenido = {
 }
 export type GestionContenido = Pick<AulaContenido, 'titulo' | 'modalidad' | 'medido'> & {
   estado: 'BORRADOR' | 'PUBLICADO' | 'CERRADO'
+  documentosEditables?: boolean
   unidades: MaterialContenido[]
   leccionesSalida: string[]
 }

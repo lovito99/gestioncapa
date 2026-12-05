@@ -77,11 +77,11 @@ export function CerrarCursoPagina() {
         <Tabla cabeceras={['Nombre', 'Asistencia', 'Resultado', 'Motivo', 'Acción']}>
           {filas.map((f) => {
             const motivo = excepciones[f.agremiado.id]
-            const impedimentos = []
-            if (!f.cumple && (f.sesiones === 0 || f.porcentaje < requisitoAsistencia)) {
+            const impedimentos = f.pendientes?.map(pendiente => pendiente.mensaje) ?? []
+            if (!f.pendientes && !f.cumple && (f.sesiones === 0 || f.porcentaje < requisitoAsistencia)) {
               impedimentos.push(`Asistencia: ${f.porcentaje} % de ${requisitoAsistencia} % requerido`)
             }
-            if (aprobacion && !f.evaluacion?.aprobado) {
+            if (!f.pendientes && aprobacion && !f.evaluacion?.aprobado) {
               impedimentos.push(f.evaluacion?.nota == null ? 'Evaluación pendiente' : 'Nota mínima no alcanzada')
             }
             return (
@@ -102,7 +102,7 @@ export function CerrarCursoPagina() {
                   {motivo ? `Excepción: ${motivo}` : impedimentos.join(' · ') || '—'}
                 </Celda>
                 <Celda>
-                  {f.cumple || aprobacion ? (
+                  {f.cumple || aprobacion || curso.requisitosConfigurados ? (
                     '—'
                   ) : motivo ? (
                     <button
@@ -125,7 +125,7 @@ export function CerrarCursoPagina() {
       )}
 
       <p className="text-[13px] text-muted">
-        {aprobacion ? 'Se emitirá el certificado a quienes cumplen los requisitos de asistencia y evaluación.'
+        {curso.requisitosConfigurados ? 'Se certificará a quienes cumplen todos los requisitos configurados.' : aprobacion ? 'Se emitirá el certificado a quienes cumplen los requisitos de asistencia y evaluación.'
           : 'Se emitirá la constancia a quienes cumplen el requisito de asistencia o tienen una excepción justificada.'}
       </p>
       {cerrar.isError && <Alerta tipo="error">{mensajeDeError(cerrar.error, 'No pudimos cerrar el curso.')}</Alerta>}

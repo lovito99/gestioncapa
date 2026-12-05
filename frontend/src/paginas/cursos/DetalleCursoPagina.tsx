@@ -22,6 +22,7 @@ import { EtiquetaCategoria, EtiquetaCobro, EtiquetaModalidad, FilaDato, PortadaC
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
 import { SesionesDetalle } from './SesionesDetalle'
+import { AvanceRequisitos } from './AvanceRequisitos'
 
 import { GestionLeccionesYoutube } from './lecciones/GestionLeccionesYoutube'
 
@@ -80,11 +81,12 @@ export function DetalleCursoPagina() {
           <FilaDato icono={Award} etiqueta="Certificado">
             {aulaDemo ? 'Constancia de demostración al completar los módulos' : <>
               {curso.tipoCertificado === 'APROBACION' ? `Certificado de aprobación · nota mínima ${curso.notaMinima}` : 'Constancia de participación'}
-              {grabado ? ' · Lecciones y cuestionario de salida' : ` · asistencia mínima ${curso.requisitoAsistencia} %`}
+              {grabado ? curso.requisitosConfigurados ? ` · video visto ${curso.requisitoAsistencia} %` : ' · Lecciones y cuestionario de salida' : ` · asistencia mínima ${curso.requisitoAsistencia} %`}
             </>}
           </FilaDato>
         </dl>
         {!grabado && <SesionesDetalle sesiones={sesiones} />}
+        {!modoDemoActivo && agremiado && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
       </div>
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-32">
@@ -93,6 +95,8 @@ export function DetalleCursoPagina() {
           <EnlaceEvaluaciones curso={curso} />}
         {puedeAgregar && curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/contenido`}
           className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar contenido</Link>}
+        {puedeAgregar && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/requisitos`}
+          className="inline-flex min-h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar requisitos</Link>}
         {puedeAgregar && curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/evaluaciones`}
           className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Gestionar evaluaciones</Link>}
         {usuario?.rol === 'ADMIN' && <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-6">
@@ -104,7 +108,7 @@ export function DetalleCursoPagina() {
             className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar contenido</Link>}
           {curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/admin/cursos/${curso.id}/evaluaciones/configuracion`}
             className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar evaluaciones</Link>}
-          {curso.estado === 'PUBLICADO' && grabado && curso.tipoCertificado === 'APROBACION' && !modoDemoActivo &&
+          {curso.estado === 'PUBLICADO' && grabado && (curso.tipoCertificado === 'APROBACION' || curso.requisitosConfigurados) && !modoDemoActivo &&
             <Link to={`/admin/cursos/${curso.id}/certificados`} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Evaluar inscritos</Link>}
           {publicar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(publicar.error, 'No pudimos publicar el curso.')}</p>}
         </div>}

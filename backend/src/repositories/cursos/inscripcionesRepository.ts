@@ -4,6 +4,7 @@ import { conTransaccion } from "../../shared/transaccion.js";
 import type { Afiliacion, ModalidadCobro, OfertaCurso, TipoPrecio } from "../../entities/cursos/curso.js";
 import { crearObligacion } from "../pagos/pagosRepository.js";
 import { avisarInscripcionConfirmada } from "../notificaciones/avisosCorreoRepository.js";
+import { cursoCompletado } from "./requisitosCursoRepository.js";
 
 type NuevoIntento = {
   intentoId: string; cursoId: string; usuarioId: number; modalidadCobro: ModalidadCobro; importeCentimos: number;
@@ -12,7 +13,7 @@ type NuevoIntento = {
 
 /** Operaciones de una inscripción; el curso queda bloqueado para serializar la última plaza. */
 export type InscripcionTransaccion = {
-  bloquearCurso(cursoId: string): Promise<OfertaCurso | undefined>;
+  bloquearCurso(cursoId: string, usuarioId: number): Promise<OfertaCurso | undefined>;
   agremiadoActivo(usuarioId: number): Promise<{ dni: string | null } | undefined>;
   cancelarReservasVencidas(cursoId: string): Promise<void>;
   inscripcionActual(cursoId: string, usuarioId: number): Promise<{ estado: string } | undefined>;
@@ -66,8 +67,13 @@ export async function vencerReservas() {
 
 function transaccion(cliente: PoolClient): InscripcionTransaccion {
   return {
-    async bloquearCurso(cursoId) {
-      return (await cliente.query<OfertaCurso>('select estado,cupos,costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro" from cursos where id=$1 for update', [cursoId])).rows[0];
+    async bloquearCurso(cursoId, usuarioId) {
+      // Lee la política después de adquirir el bloqueo, incluso si otra transacción acaba de configurarla.
+      const curso = (await cliente.query<OfertaCurso>('select estado,cupos,costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro" from cursos where id=$1 for update', [cursoId])).rows[0];
+      if (!curso) return undefined;
+      const previo = (await cliente.query<{ titulo: string }>(`select p.titulo from "requisitosCurso" r join cursos p on p.id=r."previoId"
+        where r."cursoId"=$1 and not ${cursoCompletado('p.id', '$2')}`, [cursoId, usuarioId])).rows[0];
+      return { ...curso, previoPendiente: previo?.titulo ?? null };
     },
     async agremiadoActivo(usuarioId) {
       return (await cliente.query<{ dni: string | null }>(`select dni from users where id=$1 and active and role='agremiado' for share`, [usuarioId])).rows[0];

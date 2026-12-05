@@ -286,7 +286,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
   const errorServidor = guardar.isError && !hayErrores ? mensajeDeError(guardar.error, 'No pudimos guardar el curso.') : null
   const publicado = curso?.estado === 'PUBLICADO'
   const cerrado = curso?.estado === 'CERRADO'
-  const evaluacionIndividual = curso?.modalidad === 'GRABADO' && curso.tipoCertificado === 'APROBACION'
+  const evaluacionIndividual = curso?.modalidad === 'GRABADO' && (curso.tipoCertificado === 'APROBACION' || curso.requisitosConfigurados)
   const estado = (campo: keyof Formulario) => (errors[campo] ? 'error' : 'normal')
 
   return (

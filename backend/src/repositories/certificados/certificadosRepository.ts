@@ -5,6 +5,9 @@ import type { PublicUser } from '../../entities/auth/usuarioPublico.js';
 import { aFilaCierre, type CursoEmision, type DatosDocumento, type FilaCierre, type RegistroCertificado } from '../../entities/certificados/certificado.js';
 import { crearObligacion } from '../pagos/pagosRepository.js';
 import { encolarAvisoCurso } from '../notificaciones/avisosCorreoRepository.js';
+import { politicaRequisitos, resultadosRequisitos } from '../cursos/requisitosCursoRepository.js';
+
+export { resultadosRequisitos };
 
 /** Transacción del cierre o la emisión; el curso se bloquea antes que sus sesiones e inscripciones. */
 export const transaccion = <T>(trabajo: (cliente: PoolClient) => Promise<T>) => conTransaccion(pool, trabajo);
@@ -12,10 +15,13 @@ export type ClienteTransaccion = PoolClient;
 
 /** Curso bloqueado si el actor es un administrador activo; undefined en otro caso. */
 export async function bloquearCursoAdministrable(cliente: PoolClient, id: string, actorId: number | string) {
-  return (await cliente.query<CursoEmision>(`select c.id::text,c.estado,c.titulo,c.modalidad,c.costo::float8,c.tipo_certificado as "tipoCertificado",
+  const curso = (await cliente.query<CursoEmision>(`select c.id::text,c.estado,c.titulo,c.modalidad,c.costo::float8,c.tipo_certificado as "tipoCertificado",
     c."modalidadCobro",c.horas_lectivas as "horasLectivas",i.name as "instructorNombre" from cursos c join users i on i.id=c.instructor_id
     join users a on a.id=$2 and a.role='admin' and a.active
     where c.id=$1 for update of c`, [id, actorId])).rows[0];
+  if (!curso) return undefined;
+  const politica = (await cliente.query<{ requisitos: CursoEmision['requisitos'] }>(`select ${politicaRequisitos('c')} as requisitos from cursos c where id=$1`, [id])).rows[0]!;
+  return { ...curso, requisitos: politica.requisitos ?? null };
 }
 export async function existeCurso(cliente: PoolClient, id: string) {
   return Boolean((await cliente.query('select 1 from cursos where id=$1', [id])).rowCount);
@@ -115,8 +121,9 @@ export async function periodoCurso(cliente: PoolClient, cursoId: string) {
 export async function titularesConCertificado(cliente: PoolClient, cursoId: string) {
   return (await cliente.query<{ usuarioId: string }>('select usuario_id::text as "usuarioId" from certificados_curso where curso_id=$1 and estado<>\'REEMPLAZADO\'', [cursoId])).rows;
 }
-export async function marcarCursoCerrado(cliente: PoolClient, cursoId: string) {
+export async function marcarCursoCerrado(cliente: PoolClient, cursoId: string, finalizarInscripciones = true) {
   await cliente.query(`update cursos set estado='CERRADO',"cerradoEn"=now() where id=$1`, [cursoId]);
+  if (!finalizarInscripciones) return;
   await cliente.query(`update inscripciones_curso set estado='TERMINADO',terminado_en=now() where curso_id=$1 and estado='EN_CURSO'`, [cursoId]);
   await cliente.query(`update "intentosInscripcion" set estado='TERMINADO' where "cursoId"=$1 and estado='EN_CURSO'`, [cursoId]);
 }
