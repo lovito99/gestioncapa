@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import type { ConfiguracionUnidad, CursoAvance, MaterialAvance, ProgresoUnidad, UnidadAvance } from '../../entities/avance/avance.js';
 import { pool } from '../../shared/database.js';
 import { conTransaccion } from '../../shared/transaccion.js';
+export { requisitosFijos } from '../cursos/requisitosCursoRepository.js';
 
 export type ClienteAvance = PoolClient;
 
@@ -14,7 +15,10 @@ export async function buscarCurso(cliente: ClienteAvance, cursoId: string, escri
     `select id::text,titulo,modalidad,estado,instructor_id::text as "instructorId","avanceMedido" as medido
      from cursos where id=$1 ${escritura ? 'for update' : 'for share'}`, [cursoId]
   );
-  return rows[0];
+  const curso = rows[0];
+  if (!curso || curso.modalidad !== 'GRABADO') return curso;
+  const politica = (await cliente.query<{ porcentaje: number }>('select porcentaje from "requisitosCurso" where "cursoId"=$1', [cursoId])).rows[0];
+  return politica ? { ...curso, porcentajeVideo: politica.porcentaje } : curso;
 }
 
 export async function tieneInscripcion(cliente: ClienteAvance, cursoId: string, usuarioId: string, escritura: boolean) {

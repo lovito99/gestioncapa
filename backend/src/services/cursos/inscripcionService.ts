@@ -57,7 +57,7 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
     inscribir(cursoId: string, usuarioId: number, versionCobro?: number, tipoPrecio?: TipoPrecio): Promise<ResultadoInscripcion> {
       return repositorio.enTransaccion(async (tx) => {
         // El bloqueo del curso serializa todas las solicitudes a la última plaza.
-        const curso = await tx.bloquearCurso(cursoId);
+        const curso = await tx.bloquearCurso(cursoId, usuarioId);
         if (!curso) return "NO_EXISTE";
         const persona = await tx.agremiadoActivo(usuarioId);
         if (!persona) return "SIN_PERMISO";
@@ -67,6 +67,8 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
         if (inscripcion && inscripcion.estado !== "CANCELADA") {
           return inscripcion.estado === "TERMINADO" ? "YA_TERMINADO" : inscripcion.estado === "PENDIENTE_PAGO" ? "YA_PENDIENTE" : "YA_INSCRITO";
         }
+        if (curso.previoPendiente) return { codigo: 'CURSO_PREVIO_PENDIENTE', estado: 409,
+          mensaje: `Completa «${curso.previoPendiente}» antes de inscribirte.` };
         const modalidadCobro = curso.modalidadCobro ?? (curso.costo === 0 ? "GRATUITO" : null);
         if (!modalidadCobro) return "COBRO_NO_CONFIGURADO";
         if ((versionCobro !== undefined && versionCobro !== curso.versionCobro) || (modalidadCobro !== "GRATUITO" && versionCobro === undefined)) return "COBRO_MODIFICADO";

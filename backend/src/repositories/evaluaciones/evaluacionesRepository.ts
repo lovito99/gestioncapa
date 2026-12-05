@@ -89,7 +89,9 @@ export async function existeEvaluacionOficialPublicada(cliente: Consultor, curso
 
 export async function publicarEvaluacion(cliente: Consultor, curso: CursoEvaluacion, evaluacionId: string, lecciones: LeccionEvaluacion[]) {
   const consulta = await cliente.query<Evaluacion>(
-    `update evaluaciones set "publicadaEn"=now(),"notaMinima"=$3,"intentosMaximos"=$4,lecciones=$5,"leccionesIds"=coalesce($6::bigint[],"leccionesIds")
+    `update evaluaciones set "publicadaEn"=now(),"notaMinima"=coalesce(
+        (select "notaMinima"::float8 from "requisitosCurso" where "cursoId"=$1 and evaluaciones.oficial),$3
+      ),"intentosMaximos"=$4,lecciones=$5,"leccionesIds"=coalesce($6::bigint[],"leccionesIds")
      where "cursoId"=$1 and id=$2 and "publicadaEn" is null returning ${columnas}`,
     [curso.id, evaluacionId, curso.notaMinima, curso.intentosMaximos, JSON.stringify(lecciones),
       curso.avanceMedido ? lecciones.map(leccion => leccion.id) : null]

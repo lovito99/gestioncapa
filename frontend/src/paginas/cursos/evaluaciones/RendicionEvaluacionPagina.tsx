@@ -26,6 +26,7 @@ export function RendicionEvaluacionPagina() {
       return resultado
     } finally {
       void cache.invalidateQueries({ queryKey: base })
+      void cache.invalidateQueries({ queryKey: ['requisitosCurso', id] })
     }
   }
 

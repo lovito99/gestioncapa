@@ -13,6 +13,7 @@ import { AulaContenido } from '../avance/AulaContenido'
 import { AulaLeccionesYoutube } from '../lecciones/AulaLeccionesYoutube'
 import { evaluaciones, type AulaEvaluacion, type LeccionEvaluacion } from '@/servicios/evaluaciones'
 import { EstadoRendicion } from './EstadoRendicion'
+import { AvanceRequisitos } from '../AvanceRequisitos'
 
 export function AulaEvaluacionesPagina() {
   const { id = '', materialId } = useParams()
@@ -35,6 +36,7 @@ export function AulaEvaluacionesPagina() {
         { ...item, ...resultado } : item),
     }))
     void cache.invalidateQueries({ queryKey: claveContenido })
+    void cache.invalidateQueries({ queryKey: ['requisitosCurso', id] })
     if (!unidad.completadaEn && resultado.completadaEn) void cache.invalidateQueries({ queryKey: clave })
   }
   const progreso = useMutation({
@@ -54,6 +56,7 @@ export function AulaEvaluacionesPagina() {
       <ErrorCarga mensaje={mensajeDeError(contenido.error, 'No pudimos cargar el contenido.')} onReintentar={contenido.refetch} /> :
       <AulaContenido key={`${id}:${titular}`} cursoId={id} titular={String(titular)} idLeccion={materialId} datos={contenido.data}
         videosHistoricos={consulta.data?.lecciones.map(leccion => leccion.id) ?? []} alGuardar={actualizarContenido} />)}
+    {!modoDemoActivo && titular && <AvanceRequisitos cursoId={id} usuarioId={titular} aula />}
     {!modoDemoActivo && !contenido.isError && contenido.data?.modalidad === 'GRABADO' &&
       <AulaLeccionesYoutube key={`youtube:${id}:${titular}`} cursoId={id} />}
     {consulta.isPending ? <Cargando texto="Cargando el curso…" /> : consulta.isError ? (

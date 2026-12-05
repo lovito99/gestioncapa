@@ -17,10 +17,11 @@ export type Curso = {
   estadoInscripcion?: "EN_CURSO" | "TERMINADO" | "PENDIENTE_PAGO" | "CANCELADA" | null;
   cupos: number; tipoCertificado: string; notaMinima: number; estado: "BORRADOR" | "PUBLICADO" | "CERRADO";
   portadaUrl?: string | null; portadaFuentes?: { url: string; ancho: number }[];
+  requisitosConfigurados?: boolean; requisitoAsistencia?: number;
 };
 
 /** Condiciones del curso que decide una inscripción, leídas con el curso bloqueado. */
-export type OfertaCurso = Pick<Curso, "estado" | "cupos" | "costo" | "precioGeneral" | "modalidadCobro" | "plazoPagoMinutos" | "versionCobro">;
+export type OfertaCurso = Pick<Curso, "estado" | "cupos" | "costo" | "precioGeneral" | "modalidadCobro" | "plazoPagoMinutos" | "versionCobro"> & { previoPendiente?: string | null };
 
 export type NuevoCurso = {
   titulo: string; descripcion: string; instructorId: string; categoria: string;

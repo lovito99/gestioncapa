@@ -121,7 +121,7 @@ export function crearCursosService(deps: CursosServiceDeps) {
       const [lista, padronDisponible] = await Promise.all([sesiones.listarSesiones(curso.id), inscripciones.admiteInscripcionExterna()]);
       // Lista explícita: sin salas, encargados, inscritos ni materiales.
       return { ...resumenPublico(curso, padronDisponible), tipoCertificado: curso.tipoCertificado, notaMinima: curso.notaMinima,
-        requisitoAsistencia, vigente: curso.vigente,
+        requisitoAsistencia: curso.requisitoAsistencia ?? requisitoAsistencia, vigente: curso.vigente,
         sesiones: lista.filter((sesion) => sesion.estado === "PROGRAMADA")
           .map(({ id: sesionId, nombre, fecha, horaInicio, horaFin, lugar, modalidad }) => ({ id: sesionId, nombre, fecha, horaInicio, horaFin, lugar, modalidad })) };
     },

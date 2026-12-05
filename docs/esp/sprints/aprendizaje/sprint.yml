@@ -4,6 +4,13 @@ numero: null
 estado: propuesto
 instrucciones: AGENTS.md
 historias:
+  - id: HU-44
+    jira: SCRUM-155
+    titulo: Requisitos configurables para completar un curso
+    estado: implementada-pendiente-build
+    especificacion: hu-44/SPEC.md
+    plan: hu-44/plan.md
+    seguimiento: hu-44/todo.md
   - id: HU-19
     jira: SCRUM-25
     titulo: Crear y rendir evaluaciones

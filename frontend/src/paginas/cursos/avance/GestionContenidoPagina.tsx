@@ -23,7 +23,7 @@ export function GestionContenidoPagina() {
     onSuccess: async () => {
       cache.setQueryData<GestionContenido>(clave, datos => datos && ({ ...datos, medido: true }))
       await Promise.all([cache.invalidateQueries({ queryKey: clave }), cache.invalidateQueries({ queryKey: ['avance', id] }),
-        cache.invalidateQueries({ queryKey: ['gestionEvaluaciones', id] })])
+        cache.invalidateQueries({ queryKey: ['gestionEvaluaciones', id] }), cache.invalidateQueries({ queryKey: ['requisitosCurso', id] })])
     },
   })
   const guardar = useMutation({
@@ -33,7 +33,7 @@ export function GestionContenidoPagina() {
         ...datos, unidades: datos.unidades.map(item => item.id === unidad.id ? unidad : item),
       }))
       await Promise.all([cache.invalidateQueries({ queryKey: clave }), cache.invalidateQueries({ queryKey: ['avance', id] }),
-        cache.invalidateQueries({ queryKey: ['gestionEvaluaciones', id] })])
+        cache.invalidateQueries({ queryKey: ['gestionEvaluaciones', id] }), cache.invalidateQueries({ queryKey: ['configuracionRequisitos', id] })])
     },
   })
 
@@ -85,7 +85,8 @@ function ContenidoGestion({ datos, admin, activar, activando, errorActivacion, g
       {unidad.duracionMs !== null && <p className="text-sm text-muted">
         Duración registrada: {(unidad.duracionMs / 1000).toLocaleString('es-PE')} s
       </p>}
-      {!admin && !fijo && <ConfigurarUnidad key={unidad.version} unidad={unidad} guardar={cambios => guardar(unidad, cambios)} />}
+      {!admin && (!fijo || (datos.documentosEditables && unidad.tipo === 'PDF')) &&
+        <ConfigurarUnidad key={unidad.version} unidad={unidad} guardar={cambios => guardar(unidad, cambios)} />}
     </li>)}</ul>
   </>
 }

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import type { EstadoCertificado } from './certificados'
+import type { RequisitoPendiente } from './requisitosCurso'
 import type { ModalidadCurso, ModalidadSesion } from './modalidadCurso'
 
 export type MaterialCurso = { id: string; titulo: string; tipo: 'PDF' | 'ENLACE' | 'VIDEO'; url: string | null }
@@ -30,6 +31,7 @@ export type Curso = {
   miInscripcion?: { intentoId:string;modalidadCobro:ModalidadCobro;importeCentimos:number;moneda:'PEN';plazoPagoMinutos:number|null;
     inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
   requisitoAsistencia: number;
+  requisitosConfigurados?: boolean;
 }
 export const categoriasCatalogo = ['Educación', 'General', 'Seguridad y salud', 'Tecnología'] as const
 export type ModuloEntrada = { id?: string; titulo: string }
@@ -47,11 +49,12 @@ export type AsistenciaCurso = { totalSesiones: number; presentes: number; porcen
 export type DetalleCurso = Curso & { modulos: ModuloCurso[]; sesiones: SesionCurso[] }
 export type EvaluacionCertificacion = { nota: number | null; aprobado: boolean; avanceCompleto: boolean }
 export type FilaCierre = { agremiado: { id: string; nombre: string }; presentes: number; sesiones: number; porcentaje: number; cumple: boolean;
-  evaluacion?: EvaluacionCertificacion | null }
+  evaluacion?: EvaluacionCertificacion | null; pendientes?: RequisitoPendiente[] }
 export type CierreCurso = { curso: DetalleCurso; requisitoAsistencia: number; filas: FilaCierre[]; evaluacionIndividual?: boolean }
 export type ExcepcionCierre = { agremiadoId: string; motivo: string }
 export type FilaCertificado = { agremiado: { id: string; nombre: string }; cumple: boolean; porExcepcion: boolean;
   evaluacion?: EvaluacionCertificacion | null;
+  pendientes?: RequisitoPendiente[];
   entrega?:{estado:'RETENIDA'|'EMITIDA';pagoId:string;estadoPago:'PENDIENTE'|'PAGADO'}|null;
   certificado: { codigo: string; estado: EstadoCertificado; nombre: string } | null }
 export type CertificadosCurso = { curso: DetalleCurso; filas: FilaCertificado[]; evaluacionIndividual?: boolean }

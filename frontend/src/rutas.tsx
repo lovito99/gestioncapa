@@ -67,6 +67,10 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="clases" replace /> },
       { element: <PaginaConEncabezado />, children: [{ path: 'clases', element: <MisClasesPagina /> }, { path: 'clases/:id/asistencia', element: <AsistenciaPagina /> }, { path: 'clases/:id/puerta', element: <PuertaPagina /> }] },
       { element: <PaginaConEncabezado />, children: [{
+        path: 'cursos/:id/requisitos',
+        hydrateFallbackElement: <Cargando texto="Cargando requisitos…" />,
+        lazy: async () => ({ Component: (await import('@/paginas/cursos/ConfiguracionRequisitosPagina')).ConfiguracionRequisitosPagina }),
+      }, {
         path: 'cursos/:id/evaluaciones',
         hydrateFallbackElement: <Cargando texto="Cargando página…" />,
         lazy: async () => ({ Component: (await import('@/paginas/cursos/evaluaciones/GestionEvaluacionesPagina')).GestionEvaluacionesPagina }),

@@ -25,6 +25,10 @@ const nuevoCodigo = () => `CPPP-${randomBytes(16).toString('hex').toUpperCase()}
 
 /** HU-36: la asistencia en aula (QR) y en la sala virtual (HU-26) cuentan igual para el 80 %. */
 export function validarAlcance(curso: CursoEmision, evaluacionOficial = false) {
+  if (curso.requisitos) {
+    if (curso.costo > 0 && !curso.modalidadCobro) throw error(409, 'CERTIFICACION_FUERA_ALCANCE', 'Configura las condiciones de cobro antes de certificar.');
+    return;
+  }
   const aprobacion = curso.tipoCertificado === 'APROBACION';
   if (curso.modalidad === 'GRABADO' && !(aprobacion && evaluacionOficial)) {
     throw error(409, 'CURSO_GRABADO', 'Para certificar un curso grabado, configura aprobación y publica el cuestionario de salida.');
@@ -34,8 +38,8 @@ export function validarAlcance(curso: CursoEmision, evaluacionOficial = false) {
   }
 }
 
-const esAprobacion = (curso: CursoEmision) => curso.tipoCertificado === 'APROBACION';
-const esEvaluacionIndividual = (curso: CursoEmision) => curso.modalidad === 'GRABADO' && esAprobacion(curso);
+const esAprobacion = (curso: CursoEmision) => curso.requisitos ? curso.requisitos.notaMinima !== null : curso.tipoCertificado === 'APROBACION';
+const esEvaluacionIndividual = (curso: CursoEmision) => curso.modalidad === 'GRABADO' && (Boolean(curso.requisitos) || esAprobacion(curso));
 const tieneNotaAprobatoria = (resultado?: EvaluacionCertificable | null): resultado is EvaluacionCertificable & { nota: number } =>
   resultado?.aprobado === true && resultado.nota !== null;
 
@@ -50,11 +54,20 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
   }
 
   async function validarCursoCertificable(cliente: Cliente, curso: CursoEmision) {
-    validarAlcance(curso, esAprobacion(curso) && await evaluaciones.existeEvaluacionOficialPublicada(cliente, curso.id));
+    validarAlcance(curso, !curso.requisitos && esAprobacion(curso) && await evaluaciones.existeEvaluacionOficialPublicada(cliente, curso.id));
   }
 
   async function filasCertificables(cliente: Cliente, curso: CursoEmision): Promise<FilaCierre[]> {
     const filas = await repositorio.filasCierre(cliente, curso.id);
+    if (curso.requisitos) {
+      const resultados = await repositorio.resultadosRequisitos(cliente, curso, curso.requisitos, filas.map(fila => fila.agremiado.id));
+      return filas.map(fila => {
+        const resultado = resultados.get(fila.agremiado.id)!;
+        return { ...fila, cumple: resultado.cumple, pendientes: resultado.pendientes,
+          evaluacion: esAprobacion(curso) ? { nota: resultado.nota, aprobado: resultado.nota !== null && !resultado.pendientes.some(p => p.tipo === 'EXAMEN'),
+            avanceCompleto: !resultado.pendientes.some(p => p.tipo === 'VIDEO') } : null };
+      });
+    }
     if (!esAprobacion(curso)) return filas;
     const resultados = await evaluaciones.consultarResultadosOficiales(cliente, curso.id, filas.map(fila => fila.agremiado.id));
     return filas.map(fila => {
@@ -130,7 +143,7 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
         if (!certificados && curso.estado === 'CERRADO') throw error(409, 'CURSO_CERRADO', 'El curso ya está cerrado. Consulta sus certificados.');
         if (!certificados) await validarCursoCertificable(cliente, curso);
         if (!certificados && curso.estado !== 'PUBLICADO') throw error(409, 'CURSO_NO_PUBLICADO', 'Publica el curso antes de cerrarlo.');
-        const base = { curso: await obtenerCurso(id), requisitoAsistencia };
+        const base = { curso: await obtenerCurso(id), requisitoAsistencia: curso.requisitos?.porcentaje ?? requisitoAsistencia };
         const filas = await filasCertificables(cliente, curso);
         const individual = esEvaluacionIndividual(curso);
         if (!certificados && !individual) return { ...base, filas };
@@ -151,7 +164,7 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
       return repositorio.transaccion(async (cliente) => {
         const curso = await cursoAdministrable(cliente, id, actor);
         if (!esEvaluacionIndividual(curso)) {
-          throw error(409, 'EVALUACION_INDIVIDUAL_NO_DISPONIBLE', 'La evaluación individual se usa en cursos grabados de aprobación.');
+          throw error(409, 'EVALUACION_INDIVIDUAL_NO_DISPONIBLE', 'La evaluación individual se usa en cursos grabados con requisitos de certificación.');
         }
         if (curso.estado !== 'PUBLICADO') throw error(409, 'CURSO_NO_PUBLICADO', 'El curso debe estar publicado para evaluar una inscripción.');
         await validarCursoCertificable(cliente, curso);
@@ -165,6 +178,14 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
         }
         const anterior = await repositorio.entregaAnterior(cliente, id, usuarioId);
         if (anterior) return { codigo: null, retenida: true, pagoId: anterior.pagoId };
+        if (curso.requisitos) {
+          const resultado = (await repositorio.resultadosRequisitos(cliente, curso, curso.requisitos, [usuarioId])).get(usuarioId)!;
+          if (!resultado.cumple) throw new ErrorAplicacion(409, 'REQUISITOS_PENDIENTES', resultado.pendientes[0]!.mensaje,
+            { details: { pendientes: resultado.pendientes } });
+          const emitida = await emitirSegunCobro(cliente, curso, usuarioId, actor, { nota: resultado.nota ?? undefined });
+          await repositorio.marcarInscripcionTerminada(cliente, id, usuarioId);
+          return emitida;
+        }
         const evaluacion = await evaluaciones.consultarResultadoOficial(cliente, id, usuarioId);
         if (!evaluacion?.avanceCompleto) throw error(409, 'AVANCE_INCOMPLETO', 'El colegiado debe completar todas las lecciones obligatorias.');
         if (!tieneNotaAprobatoria(evaluacion)) throw error(409, 'EVALUACION_NO_APROBADA', 'El colegiado debe aprobar el cuestionario de salida.');
@@ -187,7 +208,7 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
         const periodo = await repositorio.periodoCurso(cliente, id);
         if (!periodo.sesiones || !periodo.terminado) throw error(409, 'SESIONES_PENDIENTES', 'El curso debe tener sesiones y todas deben haber terminado para cerrarlo.');
         if (!periodo.enPlazo) throw error(409, 'CIERRE_FUERA_PLAZO', 'El cierre automático de constancias debe realizarse dentro de los siete días siguientes a la última sesión.');
-        if (esAprobacion(curso) && excepciones.length > 0) {
+        if ((curso.requisitos || esAprobacion(curso)) && excepciones.length > 0) {
           throw error(422, 'EXCEPCION_NO_DISPONIBLE', 'La aprobación requiere la nota mínima y la asistencia estipulada.');
         }
         const filas = await filasCertificables(cliente, curso);
@@ -203,8 +224,9 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
             motivo: razones.get(fila.agremiado.id), nota: fila.evaluacion?.nota ?? undefined
           });
           if (resultado.retenida) retenidos++; else emitidos++;
+          if (curso.requisitos) await repositorio.marcarInscripcionTerminada(cliente, id, fila.agremiado.id);
         }
-        await repositorio.marcarCursoCerrado(cliente, id);
+        await repositorio.marcarCursoCerrado(cliente, id, !curso.requisitos);
         await repositorio.auditar(cliente, actor, id, 'CERRAR');
         return { emitidos, retenidos };
       });
@@ -213,7 +235,7 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
     excepcionCerrado(id: string, usuarioId: string, motivo: string, actor: Actor) {
       return repositorio.transaccion(async (cliente) => {
         const curso = await cursoAdministrable(cliente, id, actor);
-        if (esAprobacion(curso)) throw error(422, 'EXCEPCION_NO_DISPONIBLE', 'Las excepciones se aplican únicamente a la participación.');
+        if (curso.requisitos || esAprobacion(curso)) throw error(422, 'EXCEPCION_NO_DISPONIBLE', 'Las excepciones se aplican a cursos de participación con reglas históricas.');
         validarAlcance(curso);
         if (curso.estado !== 'CERRADO') throw error(409, 'CURSO_NO_CERRADO', 'Cierra el curso antes de emitir una excepción posterior.');
         const filas = await repositorio.filasCierre(cliente, id);
