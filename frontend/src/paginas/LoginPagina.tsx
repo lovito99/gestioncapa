@@ -87,7 +87,12 @@ export function LoginPagina({ googleSinCuenta }: Props) {
             <p className="text-sm leading-5 text-muted">Ingresa a GestionCapa del CPPP – Región Cusco</p>
           </div>
 
-          {errorServidor ? (
+          {esApiError(login.error, 'USUARIO_INACTIVO') ? (
+            <div role="alert" className="w-full rounded-lg bg-danger-soft px-3.5 py-3 text-sm leading-5 text-danger">
+              <p className="font-semibold">Tu cuenta está desactivada</p>
+              <p>Comunícate con el CPPP para volver a activarla.</p>
+            </div>
+          ) : errorServidor ? (
             <p role="alert" className="w-full rounded-lg bg-danger-soft px-3.5 py-3 text-sm leading-5 text-danger">
               {errorServidor}
             </p>

@@ -8,48 +8,18 @@ import { Campo } from '@/components/ui/Campo'
 import { Entrada, Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { mensajeDeError } from '@/lib/api'
-import { cursoTieneAulaDemo } from '@/lib/aulaGrabadaDemo'
-import { cursos, type Curso, type CursoPublico } from '@/servicios/cursos'
-import { condicionesCobro, cuposCurso, ETIQUETA_MODALIDAD, fechasCurso } from './formatoCurso'
+import { cursos, type CursoPublico } from '@/servicios/cursos'
+import { cuposCurso, ETIQUETA_MODALIDAD, fechasCurso } from './formatoCurso'
 import { BotonCompartir } from './CompartirCurso'
+import { ListaCursos } from './ListaCursos'
 import { EtiquetaCobro, EtiquetaModalidad, EtiquetaSinCupos, FilaDato, PortadaCurso, PreciosCurso, tamanosTarjeta } from './piezasCurso'
 import { TEXTO_COBRO } from './reglasCurso'
 
-export function FechasCurso({ curso }: { curso: Pick<Curso, 'fechaInicio' | 'fechaFin'> }) {
-  const fecha = (valor: string) => valor.split('-').reverse().join('/')
-  return <span>{curso.fechaInicio && curso.fechaFin ? `${fecha(curso.fechaInicio)} al ${fecha(curso.fechaFin)}` : 'Fechas por confirmar'}</span>
-}
-function TarjetaCurso({ curso, editable = false }: { curso: Curso; editable?: boolean }) {
-  return <li className="min-w-0 space-y-2 rounded-xl border border-line bg-white p-5 wrap-anywhere">
-    <p className="text-sm font-semibold text-brand">{curso.categoria}</p>
-    <h2 className="text-lg font-semibold"><Link className="text-brand underline" to={`/cursos/${curso.id}`}>{curso.titulo}</Link></h2>
-    <p className="whitespace-pre-wrap text-sm">{curso.descripcion || 'Sin descripción disponible.'}</p>
-    <p className="text-sm">Instructor: {curso.instructorNombre}</p>
-    <p className="text-sm"><FechasCurso curso={curso} /></p>
-    <p className="text-sm">{curso.horasLectivas} horas lectivas · {ETIQUETA_MODALIDAD[curso.modalidad]}</p>
-    <p className="text-sm">{condicionesCobro(curso)}</p>
-    <p className={`text-sm font-semibold ${curso.cuposDisponibles === 0 ? 'text-danger' : 'text-ink'}`}>{curso.cuposDisponibles === 0 ? 'Sin cupos' : `${curso.cuposDisponibles} cupos disponibles`}</p>
-    {curso.inscrito && <p className="text-sm font-semibold text-success">Ya estás inscrito(a)</p>}
-    <p className="text-sm text-muted">{curso.estado === 'BORRADOR' ? 'Borrador' : 'Publicado'}</p>
-    {editable && !cursoTieneAulaDemo(curso.id) && <Link className="inline-block text-sm font-semibold text-brand hover:underline" aria-label={`Editar ${curso.titulo}`} to={`/admin/cursos/${curso.id}/editar`}>Editar curso</Link>}
-  </li>
-}
 export function CursosPagina({ catalogo = false }: { catalogo?: boolean }) {
   const { usuario } = useAuth()
   const soloCatalogo = catalogo || !['ADMIN', 'INSTRUCTOR'].includes(usuario?.rol ?? '')
   if (soloCatalogo) return <CatalogoPagina />
-  return <MisCursosPagina />
-}
-function MisCursosPagina() {
-  const { usuario } = useAuth()
-  const consulta = useQuery({ queryKey: ['cursos', false], queryFn: () => cursos.listar() })
-  return <div className="mx-auto max-w-240 space-y-5 px-4 py-6">
-    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Mis cursos</h1>
-      {usuario?.rol === 'ADMIN' && <Link className="rounded-lg bg-brand px-4 py-3 font-semibold text-white" to="/admin/cursos/nuevo">Crear curso</Link>}
-    </header>
-    {consulta.isPending ? <Cargando texto="Cargando cursos…" /> : consulta.isError ? <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar los cursos.')} onReintentar={consulta.refetch} /> : consulta.data.length === 0 ? <p>Aún no tienes cursos asignados o creados.</p> :
-      <ul className="grid gap-4 sm:grid-cols-2">{consulta.data.map(curso => <TarjetaCurso key={curso.id} curso={curso} editable={usuario?.rol === 'ADMIN'} />)}</ul>}
-  </div>
+  return <ListaCursos />
 }
 export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
   const { usuario } = useAuth()

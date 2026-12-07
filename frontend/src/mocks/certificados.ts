@@ -25,6 +25,11 @@ const liderazgo = {
   fechaFin: '2026-09-28',
   instructorNombre: 'Jorge Huamán Torres',
   emitidoEn: '2026-10-05T15:00:00Z',
+  temario: [
+    { titulo: 'Enfoque por competencias en la formación docente', expositor: 'Expositor 1 · institución', horas: 8 },
+    { titulo: 'Planificación curricular desde la EIB', expositor: 'Expositor 2 · institución', horas: 8 },
+    { titulo: 'Programación curricular, sesiones y evaluación formativa', expositor: 'Expositores 3 y 4 · CPPP-RC', horas: 8 },
+  ],
 } as const
 
 /** Códigos de prueba: los mismos del Figma, más el certificado demo del historial (HU-18). */

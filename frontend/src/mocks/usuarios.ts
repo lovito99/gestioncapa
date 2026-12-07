@@ -31,7 +31,7 @@ export const handlersUsuarios = [
     if(datos.dni&&usuarios.some(u => u.dni===datos.dni&&u.id!==existente?.id))return HttpResponse.json({code:'DNI_REGISTRADO',message:'Ese DNI ya está asociado a otra cuenta.'},{status:409})
     const rol=datos.rol.toUpperCase() as Rol
     if(existente)Object.assign(existente,{nombre:datos.nombre,email:datos.email??existente.email,rol,cargo:etiquetas[rol],activo:datos.activo})
-    else usuarios.push({id:crypto.randomUUID(),nombre:datos.nombre,email:datos.email!,rol,cargo:etiquetas[rol],password:datos.password!,activo:datos.activo})
+    else usuarios.push({id:crypto.randomUUID(),nombre:datos.nombre,email:datos.email!,rol,cargo:etiquetas[rol],password:datos.password!,activo:datos.activo,debeCambiarContrasena:true})
     if (datos.dni) (existente ?? usuarios.at(-1)!).dni = datos.dni
     return HttpResponse.json(publico(existente??usuarios.at(-1)!),{status:metodo==='POST'?201:200})
   })),

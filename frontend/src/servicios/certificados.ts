@@ -22,6 +22,8 @@ export type CertificadoDocumento = {
   fechaFin: string | null
   instructorNombre: string
   emitidoEn: string
+  /** Reverso del certificado (Figma 5.1). La API aún no lo entrega; ver docs/esp/contratoSprint5Frontend.md */
+  temario?: readonly { titulo: string; expositor: string; horas: number }[]
 }
 
 export type CertificadoPublico = Pick<CertificadoDocumento, 'codigo' | 'estado' | 'reemplazadoPor' | 'tipo' | 'nombre' | 'curso' | 'horasLectivas' | 'emitidoEn' | 'demo'>

@@ -1,3 +1,4 @@
+import { abrirMenu } from '../../ayud/menu'
 import { expect, test } from '../../ayud/prueba'
 import { cuentas } from '../../ayud/datos'
 import { rutas } from '../../ayud/rutas'
@@ -14,6 +15,7 @@ for (const rol of Object.keys(opciones) as (keyof typeof opciones)[]) {
   test(`ROL-01: ${rol} ve solo las opciones de su rol`, async ({ page }) => {
     await entrar(page, cuentas[rol])
     const propia = opciones[rol]
+    await abrirMenu(page)
     await expect(page.getByRole(propia.rol, { name: propia.nombre, exact:true }).first()).toBeVisible()
 
     for (const [otro, ajena] of Object.entries(opciones)) {

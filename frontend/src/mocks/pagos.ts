@@ -68,6 +68,9 @@ export function crearPago(datos: { cursoId: string; cursoTitulo: string; usuario
 export const pagoDeInscripcion = (cursoId: string, usuarioId: string) =>
   [...pagosSimulados.values()].find((p) => p.cursoId === cursoId && p.usuarioId === usuarioId)
 
+/** HU-60: la orden vencida deja de existir; al reabrir el pago, la persona genera una nueva. */
+export const anularPago = (id: string) => { pagosSimulados.delete(id) }
+
 export function pagosPendientesDemo(usuarioId?: string) {
   return [...pagosSimulados.values()].filter(pago => pago.estado === 'PENDIENTE' && (usuarioId === undefined
     ? pago.transferencias.some(transferencia => transferencia.estado === 'DECLARADO')

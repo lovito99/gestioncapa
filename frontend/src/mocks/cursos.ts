@@ -1,10 +1,12 @@
 import { categoriasCatalogo } from '@/servicios/cursos'
 import { crearCursosDemo } from './cursosDemo'
+import { academicoPorUsuario } from './academico'
 import { http, HttpResponse } from 'msw'
 import { usuarios, clases, asistencias, participantes, inscripciones } from './datos'
 import { emitirCertificado, certificadoDe } from './certificados'
 import { dniPorUsuario, enmascararDni } from './asistenciaPuerta'
-import { crearPago, pagoDeInscripcion, sembrarPagosDemo } from './pagos'
+import { anularPago, crearPago, pagoDeInscripcion, sembrarPagosDemo } from './pagos'
+import { cuposLiberados, limitesPago, pagoCerrado, plazoPagoDemo, vencimientoMasProximo } from './plazoPago'
 import type { DetalleCurso, MaterialCurso, SesionCurso, FilaCierre, MiPrecio, ModalidadCobro } from '@/servicios/cursos'
 import { z } from 'zod'
 import { modalidadDerivada, modalidadesCurso, modalidadesSesion } from '@/servicios/modalidadCurso'
@@ -74,7 +76,25 @@ function registrarFechaInscripcion(cursoId: string, usuarioId: string) {
   fechasInscripcionDemo.set(cursoId, fechas)
 }
 
+/** HU-60: al vencer la fecha límite se liberan los cupos sin pago ni transferencia en revisión. */
+function liberarVencidos(curso: DetalleCurso) {
+  if (!pagoCerrado(curso.id)) return
+  const inscritos = inscripcionesCursosDemo.get(curso.id)
+  for (const usuarioId of [...(inscritos ?? [])]) {
+    if (estadoInscripcionDemo(curso, usuarioId) !== 'PENDIENTE_PAGO') continue
+    const pago = pagoDeInscripcion(curso.id, usuarioId)
+    if (pago?.transferencias.some(t => t.estado === 'DECLARADO')) continue
+    inscritos!.delete(usuarioId)
+    estadosInscripcionDemo.delete(`${curso.id}:${usuarioId}`)
+    cuposLiberados.add(`${curso.id}:${usuarioId}`)
+    if (pago) anularPago(pago.id)
+  }
+}
+
+const fechaLimite = z.iso.datetime({ offset: true }).refine(v => Date.parse(v) > Date.now())
+
 function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
+  liberarVencidos(curso)
   const inscritos = inscripcionesCursosDemo.get(curso.id) ?? new Set<string>()
   const estadoInscripcion = usuarioId ? estadoInscripcionDemo(curso, usuarioId) : null
   const inscrito = estadoInscripcion !== null
@@ -82,7 +102,7 @@ function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
   const sesiones = sesionesDe(curso.id)
   // HU-36: `curso.modalidad` guarda la planificada; la respuesta la clasifica por sesiones.
   const modalidad = modalidadDerivada(sesiones.filter(s => s.estado === 'PROGRAMADA').map(s => s.modalidad), curso.modalidad)
-  return { ...curso,modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
+  return { ...curso,plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
     miInscripcion: pago ? { intentoId: pago.id, modalidadCobro: modalidadCobroDe(curso), importeCentimos: pago.importeCentimos, moneda: 'PEN', plazoPagoMinutos: curso.plazoPagoMinutos ?? null,
       inscritoEn: new Date().toISOString(), venceEn: pago.venceEn ?? null, pagoId: pago.id, estado: estadoInscripcion ?? 'EN_CURSO', estadoFinanciero: pago.estado === 'PAGADO' ? 'PAGADO' : 'PENDIENTE' } : null,
     accesoContenido: estadoInscripcion === 'PENDIENTE_PAGO' ? false : curso.accesoContenido }
@@ -122,6 +142,7 @@ cursosSimulados.push({
 inscripcionesCursosDemo.set(idCursoAulaDemo, new Set(usuarios.filter(usuario => avanceAulaDemo(usuario.id) !== undefined).map(usuario => usuario.id)))
 
 const error = (status: number, message: string, code?: string) => HttpResponse.json({ code: code ?? (status === 422 ? 'VALIDACION' : status === 401 ? 'NO_AUTENTICADO' : status === 403 ? 'SIN_PERMISO' : 'CURSO_NO_EXISTE'), message }, { status })
+const errorCampos = (fields: Record<string, string>) => HttpResponse.json({ code: 'VALIDACION', message: 'Revisa los datos.', fields }, { status: 422 })
 const errorCursoAulaFijo = () => error(409, 'El programa y la gratuidad son fijos en este curso de demostración.', 'CURSO_AULA_DEMO_FIJO')
 function acceso(request: Request, roles?: string[]) {
   const usuario = usuarios.find(u => u.activo !== false && request.headers.get('Authorization') === `Bearer demo-${u.id}`)
@@ -327,6 +348,40 @@ export const handlersCursos = [
     Object.assign(curso, datos, { versionCobro: datos.versionCobro + 1 })
     return HttpResponse.json(curso)
   }),
+  http.put(`${API}/cursos/:id/plazo-pago`, async ({ request, params }) => {
+    const rol = acceso(request, ['ADMIN']); if (rol.fallo) return rol.fallo
+    const auth = detalle(request, String(params.id)); if (auth.fallo) return auth.fallo
+    const curso = auth.curso!
+    if (curso.estado === 'CERRADO') return error(409, 'El curso ya está cerrado.', 'CURSO_CERRADO')
+    if (curso.modalidad === 'GRABADO') return error(409, 'En cursos grabados se paga en cualquier momento.', 'CURSO_GRABADO')
+    if (modalidadCobroDe(curso) !== 'PREVIO') return error(409, 'Solo los cursos con pago previo tienen fecha límite.', 'SIN_PAGO_PREVIO')
+    if (pagoCerrado(curso.id)) return error(409, 'El pago está cerrado. Usa «Reabrir pago».', 'PAGO_CERRADO')
+    const datos = z.object({ limite: fechaLimite.nullable() }).strict().safeParse(await request.json())
+    if (!datos.success) return errorCampos({ limite: 'La fecha límite debe ser posterior a este momento.' })
+    if (datos.data.limite) limitesPago.set(curso.id, datos.data.limite)
+    else limitesPago.delete(curso.id)
+    for (const usuarioId of inscripcionesCursosDemo.get(curso.id) ?? []) {
+      const pago = pagoDeInscripcion(curso.id, usuarioId)
+      if (pago?.estado === 'PENDIENTE') pago.venceEn = datos.data.limite ?? pago.venceEn
+    }
+    return HttpResponse.json(disponibilidad(curso, auth.usuario!.id))
+  }),
+  http.post(`${API}/cursos/:id/reabrir-pago`, async ({ request, params }) => {
+    const rol = acceso(request, ['ADMIN']); if (rol.fallo) return rol.fallo
+    const auth = detalle(request, String(params.id)); if (auth.fallo) return auth.fallo
+    const curso = auth.curso!
+    if (curso.estado === 'CERRADO') return error(409, 'El curso ya está cerrado.', 'CURSO_CERRADO')
+    if (!pagoCerrado(curso.id)) return error(409, 'El pago de este curso no está cerrado.', 'PAGO_NO_CERRADO')
+    const datos = z.object({ limite: fechaLimite, cuposAdicionales: z.number().int().min(0).max(1000) }).strict().safeParse(await request.json())
+    if (!datos.success) {
+      return errorCampos(Object.fromEntries(datos.error.issues.map(i => [String(i.path[0]), i.path[0] === 'limite'
+        ? 'La fecha límite debe ser posterior a este momento.' : 'Ingresa un número entero de 0 a 1000.'])))
+    }
+    liberarVencidos(curso)
+    curso.cupos += datos.data.cuposAdicionales
+    limitesPago.set(curso.id, datos.data.limite)
+    return HttpResponse.json(disponibilidad(curso, auth.usuario!.id))
+  }),
   http.get(`${API}/cursos/instructores`, ({ request }) => {
     const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
     return HttpResponse.json(usuarios.filter(u => u.rol === 'INSTRUCTOR').map(u => ({ id: u.id, nombre: u.nombre })))
@@ -349,6 +404,7 @@ export const handlersCursos = [
     const curso = cursosSimulados.find(c => c.id === params.id)
     if (!curso) return error(404, 'El curso no existe.')
     if (curso.estado !== 'PUBLICADO') return error(409, 'El curso no está publicado.', 'CURSO_NO_PUBLICADO')
+    liberarVencidos(curso)
     const inscritos = inscripcionesCursosDemo.get(curso.id) ?? new Set<string>()
     const yaInscrito = inscritos.has(auth.usuario!.id)
     const cuerpo = await request.text()
@@ -365,6 +421,7 @@ export const handlersCursos = [
       || (datos.data.tipoPrecio && datos.data.tipoPrecio !== precio?.tipo))) {
       return error(409, 'Las condiciones cambiaron. Recarga el curso y confírmalas antes de inscribirte.', 'COBRO_MODIFICADO')
     }
+    if (!yaInscrito && modalidadCobroDe(curso) === 'PREVIO' && pagoCerrado(curso.id)) return error(409, 'El plazo para pagar este curso ya terminó.', 'PAGO_CERRADO')
     if (!yaInscrito && inscritos.size >= curso.cupos) return error(409, 'El curso está sin cupos. Elige otra capacitación.', 'SIN_CUPOS')
     inscritos.add(auth.usuario!.id); inscripcionesCursosDemo.set(curso.id, inscritos)
     if (curso.id === idCursoAulaDemo && avanceAulaDemo(auth.usuario!.id) === undefined) guardarAvanceAulaDemo(auth.usuario!.id, 0)
@@ -372,7 +429,11 @@ export const handlersCursos = [
       registrarFechaInscripcion(curso.id, auth.usuario!.id)
       const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
       estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
-      if (pagoPrevio) crearPago({ cursoId: curso.id, cursoTitulo: curso.titulo, usuarioId: auth.usuario!.id, importeCentimos: Math.round((precio?.importe ?? curso.costo) * 100), plazoMinutos: curso.plazoPagoMinutos ?? 4320 })
+      cuposLiberados.delete(`${curso.id}:${auth.usuario!.id}`)
+      if (pagoPrevio) {
+        const pago = crearPago({ cursoId: curso.id, cursoTitulo: curso.titulo, usuarioId: auth.usuario!.id, importeCentimos: Math.round((precio?.importe ?? curso.costo) * 100), plazoMinutos: curso.plazoPagoMinutos ?? 4320 })
+        pago.venceEn = vencimientoMasProximo(pago.venceEn, limitesPago.get(curso.id))
+      }
     }
     const estado = yaInscrito && auth.usuario!.id === 'p-1' && curso.titulo === 'Demo · Seguridad y primeros auxilios' ? 'TERMINADO' : estadosInscripcionDemo.get(`${curso.id}:${auth.usuario!.id}`) ?? 'EN_CURSO'
     return HttpResponse.json({ cursoId: curso.id, estado, yaInscrito }, { status: yaInscrito ? 200 : 201 })
@@ -439,6 +500,66 @@ export const handlersCursos = [
     return HttpResponse.json({ codigo: certificado.codigo }, { status: 201 })
   }),
   // ---------- Cierre del curso y certificados (SCRUM-171) ----------
+  http.get(`${API}/cursos/:id/inscritos`, ({ request, params }) => {
+    const rol = acceso(request, ['ADMIN', 'INSTRUCTOR']); if (rol.fallo) return rol.fallo
+    const auth = detalle(request, String(params.id)); if (auth.fallo) return auth.fallo
+    const curso = auth.curso!
+    liberarVencidos(curso)
+    const inscritos = [...(inscripcionesCursosDemo.get(curso.id) ?? [])].map(id => {
+      const pago = pagoDeInscripcion(curso.id, id)
+      const academico = academicoPorUsuario.get(id)
+      return { id, nombre: filaCierre(curso, id).agremiado.nombre, especialidad: academico?.especialidad, gradoAcademico: academico?.gradoAcademico,
+        pago: modalidadCobroDe(curso) === 'GRATUITO' ? 'NO_REQUIERE'
+          : pago?.transferencias.some(t => t.estado === 'DECLARADO') ? 'EN_REVISION'
+          : estadoInscripcionDemo(curso, id) === 'PENDIENTE_PAGO' || pago?.estado === 'PENDIENTE' ? 'PENDIENTE' : 'CONFIRMADO' }
+    }).sort((a, b) => a.nombre.localeCompare(b.nombre))
+    return HttpResponse.json({ curso: { id: curso.id, titulo: curso.titulo }, inscritos })
+  }),
+  // ---------- Reportes (SCRUM-47): misma forma que la API, con los datos de la simulación ----------
+  http.get(`${API}/admin/reportes/indicadores`, ({ request }) => {
+    const rol = acceso(request, ['ADMIN']); if (rol.fallo) return rol.fallo
+    const cursoId = new URL(request.url).searchParams.get('cursoId')
+    const elegidos = cursosSimulados.filter(c => !cursoId || c.id === cursoId)
+    const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10)
+    let horas = 0, presentes = 0, oportunidades = 0, certificados = 0
+    for (const curso of elegidos) {
+      const dictadas = sesionesDe(curso.id).filter(s => s.estado === 'PROGRAMADA' && s.fecha < hoy)
+      horas += dictadas.reduce((total, s) => total + (Number(s.horaFin.slice(0, 2)) * 60 + Number(s.horaFin.slice(3)) - Number(s.horaInicio.slice(0, 2)) * 60 - Number(s.horaInicio.slice(3))) / 60, 0)
+      for (const id of inscripcionesCursosDemo.get(curso.id) ?? []) {
+        const fila = filaCierre(curso, id)
+        presentes += fila.presentes
+        oportunidades += fila.sesiones
+        if (certificadoDe(curso.id, id)?.estado === 'VALIDO') certificados++
+      }
+    }
+    return HttpResponse.json({ horasDictadas: horas, certificados, presentes, oportunidades,
+      porcentajeAsistencia: oportunidades ? Math.round(presentes / oportunidades * 10000) / 100 : null })
+  }),
+  http.get(`${API}/admin/reportes/cursos/:id`, ({ request, params }) => {
+    const rol = acceso(request, ['ADMIN']); if (rol.fallo) return rol.fallo
+    const curso = cursosSimulados.find(c => c.id === params.id)
+    if (!curso) return error(404, 'El curso no existe.')
+    const pagina = Number(new URL(request.url).searchParams.get('pagina') ?? 1), limite = 20
+    const filas = [...(inscripcionesCursosDemo.get(curso.id) ?? [])].map(id => {
+      const fila = filaCierre(curso, id)
+      const pago = pagoDeInscripcion(curso.id, id)
+      const pagado = pago?.estado === 'PAGADO'
+      const academico = academicoPorUsuario.get(id)
+      const certificado = certificadoDe(curso.id, id)?.estado === 'VALIDO'
+      return { usuarioId: id, nombre: fila.agremiado.nombre, dniEnmascarado: dniPorUsuario[id] ? enmascararDni(dniPorUsuario[id]) : null,
+        especialidad: academico?.especialidad ?? null, gradoAcademico: academico?.gradoAcademico ?? null,
+        inscritoEn: null, estado: estadoInscripcionDemo(curso, id) ?? 'SIN_INSCRIPCION', presentes: fila.presentes, sesiones: fila.sesiones,
+        nota: null, aprobado: curso.estado === 'CERRADO' ? fila.cumple : null,
+        pagos: pagado ? 1 : 0, pendientes: pago?.estado === 'PENDIENTE' ? 1 : 0, importePagadoCentimos: pagado ? Math.round(curso.costo * 100) : 0,
+        certificados: certificado ? 1 : 0 }
+    }).sort((a, b) => a.nombre.localeCompare(b.nombre))
+    const suma = (campo: 'pagos' | 'pendientes' | 'importePagadoCentimos' | 'certificados') => filas.reduce((total, f) => total + f[campo], 0)
+    return HttpResponse.json({ curso: { id: curso.id, titulo: curso.titulo }, pagina, limite,
+      totales: { filas: filas.length, inscripciones: filas.length, aprobados: filas.filter(f => f.aprobado).length,
+        pagos: suma('pagos'), pendientes: suma('pendientes'), importePagadoCentimos: suma('importePagadoCentimos'), certificados: suma('certificados') },
+      items: filas.slice((pagina - 1) * limite, pagina * limite) })
+  }),
+  http.get(`${API}/admin/reportes/exportar/:formato`, () => error(503, 'La exportación está disponible al usar el servidor real.')),
   http.get(`${API}/cursos/:id/cierre`, ({ request, params }) => {
     const rol = acceso(request, ['ADMIN']); if (rol.fallo) return rol.fallo
     const auth = detalle(request, String(params.id)); if (auth.fallo) return auth.fallo

@@ -24,7 +24,7 @@ export async function flujoConstanciasPublicas(page: Page) {
   await expect(enlace).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL('/verificar')
-  await expect(page.getByRole('heading', { name: 'Verificar certificado', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^(Verificar certificado|Consultar constancias)$/ })).toBeVisible()
   await page.getByLabel('Código del certificado').fill('CPPP-NO-EXISTE')
   await page.getByRole('button', { name: 'Verificar', exact: true }).click()
   await expect(page.getByText(/No encontramos un certificado/)).toBeVisible()

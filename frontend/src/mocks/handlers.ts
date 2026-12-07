@@ -1,9 +1,12 @@
 import { handlersUsuarios } from './usuarios'
 import { handlersCuenta } from './cuenta'
 import { panelInicioDemo } from './inicio'
-import { esquemaRegistro } from '@/lib/registro'
+import { esquemaRegistroSimulado } from '@/lib/registro'
+import { academicoPorUsuario } from './academico'
 import { handlersHistorial } from './historial'
+import { handlersCorreos } from './correos'
 import { handlersCertificados } from './certificados'
+import { handlersConstancias } from './constancias'
 import { dniPorUsuario, handlersAsistenciaPuerta, metodoDeMarca } from './asistenciaPuerta'
 import { handlersPagos } from './pagos'
 import { cursosSimulados, handlersCursos } from './cursos'
@@ -170,18 +173,11 @@ export const handlers = [
   ...handlersUsuarios,
   ...handlersCursos,
   ...handlersHistorial,
+  ...handlersConstancias,
   ...handlersCertificados,
   ...handlersAsistenciaPuerta,
   ...handlersPagos,
-  http.get(`${API}/admin/notificaciones/correo`, ({ request }) => {
-    const acceso = exigirRol(request, 'ADMIN')
-    if (acceso.respuesta) return acceso.respuesta
-    const pagina = Number(new URL(request.url).searchParams.get('pagina') ?? 1)
-    return HttpResponse.json({
-      items: [], pagina, haySiguiente: false, habilitado: false,
-      resumen: { pendientes: 0, fallidos: 0, inciertos: 0, pendienteDesde: null },
-    })
-  }),
+  ...handlersCorreos(peticion => exigirRol(peticion, 'ADMIN').respuesta),
   // ---------- Salud ----------
   http.get(`${API}/health`, () =>
     HttpResponse.json<EstadoSalud>({ ok: true, api: 'v1', database: 'ready', redis: 'ready' }),
@@ -193,20 +189,21 @@ export const handlers = [
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(400)
     const { email, password } = (await request.json()) as { email: string; password: string }
-    const usuario = usuarios.find((u) => u.email === email.trim().toLowerCase() && u.activo !== false)
+    const usuario = usuarios.find((u) => u.email === email.trim().toLowerCase())
     if (!usuario || usuario.password !== password) {
       return error(401, {
         code: 'CREDENCIALES_INVALIDAS',
         message: 'Correo o contraseña incorrectos. Verifica tus datos e intenta de nuevo.',
       })
     }
+    if (usuario.activo === false) return error(403, { code: 'USUARIO_INACTIVO', message: 'Tu cuenta está desactivada. Comunícate con el administrador.' })
     const { password: _omitida, ...publico } = usuario
     return HttpResponse.json({ token: `demo-${usuario.id}`, usuario: publico })
   }),
 
   http.post(`${API}/auth/registro`, async ({ request }) => {
     await delay(400)
-    const validacion = esquemaRegistro.safeParse(await request.json())
+    const validacion = esquemaRegistroSimulado.safeParse(await request.json())
     if (!validacion.success) {
       const fields: Record<string, string> = {}
       for (const problema of validacion.error.issues) {
@@ -232,6 +229,10 @@ export const handlers = [
       password: entrada.password,
     }
     usuarios.push(nuevo)
+    if (entrada.gradoAcademico && entrada.especialidad) {
+      const { gradoAcademico, especialidad, tieneTitulo = false, numeroTitulo } = entrada
+      academicoPorUsuario.set(nuevo.id, { gradoAcademico, especialidad, tieneTitulo, ...(tieneTitulo && { numeroTitulo }) })
+    }
     dnisRegistrados.add(entrada.dni)
     dniPorUsuario[nuevo.id] = entrada.dni
     const { password: _omitida, ...publico } = nuevo
@@ -319,7 +320,10 @@ export const handlers = [
     if (respuesta) return respuesta
     const ids = inscripciones[params.id as string]
     if (!ids) return claseNoExiste()
-    return HttpResponse.json(participantes.filter((p) => ids.includes(p.id)))
+    return HttpResponse.json(participantes.filter((p) => ids.includes(p.id)).map((p) => {
+      const academico = academicoPorUsuario.get(p.id)
+      return { ...p, gradoAcademico: academico?.gradoAcademico ?? null, especialidad: academico?.especialidad ?? null }
+    }))
   }),
 
   http.post(`${API}/clases/:id/inscritos`, async ({ request, params }) => {

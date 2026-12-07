@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
@@ -8,8 +9,8 @@ import { completarAcceso, entrar } from '../../ayud/sesion'
 
 test('HU19-01 a HU19-09: autoría, dos intentos y certificado grabado con QR', async ({ page, browser }) => {
   test.setTimeout(90000)
-  const { stdout } = await promisify(execFile)('npm', ['exec', '-w', 'backend', '--', 'tsx', 'src/scripts/evaluacionDemoE2e.ts'], {
-    env: { ...process.env, ...entornoBackendReal },
+  const { stdout } = await promisify(execFile)('node', ['--import', 'tsx', 'src/scripts/evaluacionDemoE2e.ts'], {
+    cwd: 'backend', env: { ...process.env, ...entornoBackendReal },
   })
   const { cursoId, titulo, leccion } = JSON.parse(stdout) as { cursoId: string; titulo: string; leccion: string }
   const salir = () => page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click()
@@ -39,7 +40,7 @@ test('HU19-01 a HU19-09: autoría, dos intentos y certificado grabado con QR', a
 
   await salir()
   await completarAcceso(page, cuentas.part)
-  await page.getByRole('link', { name: 'Mis cursos', exact: true }).click()
+  await irPorMenu(page, 'Mis cursos')
   const curso = page.getByRole('article').filter({ hasText: titulo })
   await curso.getByRole('link', { name: 'Continuar' }).click()
   await expect(page.getByRole('link', { name: /Rendir evaluación/ })).toHaveCount(0)
@@ -57,7 +58,7 @@ test('HU19-01 a HU19-09: autoría, dos intentos y certificado grabado con QR', a
   }
 
   await entregar('Eliminar los datos')
-  await expect(page.getByText('Nota del intento: 10/20.')).toBeVisible()
+  await expect(page.getByText(/Obtuviste 10 de 20/)).toBeVisible()
   await page.getByRole('button', { name: 'Rendir de nuevo' }).click()
   await entregar('Revisar el resultado')
   await expect(page.getByText('Nota del intento: 20/20.')).toBeVisible()
@@ -72,7 +73,7 @@ test('HU19-01 a HU19-09: autoría, dos intentos y certificado grabado con QR', a
 
   await salir()
   await completarAcceso(page, cuentas.part)
-  await page.getByRole('link', { name: 'Mis certificados', exact: true }).click()
+  await irPorMenu(page, 'Mis certificados')
   const certificado = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: titulo, exact: true }) })
   await certificado.getByRole('link', { name: 'Ver certificado' }).click()
   await expect(page.getByText('Nota: 20/20', { exact: true })).toBeVisible()
