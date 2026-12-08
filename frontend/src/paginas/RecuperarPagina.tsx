@@ -96,7 +96,7 @@ export function RecuperarPagina() {
       </div>
     </form>}
     {!cambiada && <p className="text-sm text-muted">
-      Si necesitas ayuda, <a className="font-semibold text-brand underline" href={`https://wa.me/51${CPPP.whatsapp}?text=${mensaje}`} target="_blank" rel="noreferrer">contacta al CPPP</a>.
+      <a className="font-semibold text-brand underline" href={`https://wa.me/51${CPPP.whatsapp}?text=${mensaje}`} target="_blank" rel="noreferrer">Solicitar ayuda al CPPP</a>
     </p>}
   </main></PaginaPublica>
 }

@@ -34,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sesion.cerrar()
     queryClient.clear()
     setUsuario(null)
+    toast.dismiss()
     if (!confirmada) toast.error('Cerraste la sesión en este dispositivo. El servidor no confirmó la revocación.')
   }, [queryClient])
 
