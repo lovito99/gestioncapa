@@ -12,6 +12,9 @@ export interface Usuario {
   rol: Rol
   /** Etiqueta visible en el encabezado, p. ej. "Coordinadora" */
   cargo: string
+  consentimientoPendiente?: string
+  /** La cuenta entra con una contraseña temporal y debe crear la suya antes de continuar */
+  debeCambiarContrasena?: boolean
 }
 
 export interface LoginRespuesta {
@@ -28,6 +31,12 @@ export interface RegistroEntrada {
   celular: string
   password: string
   aceptaPrivacidad: true
+  versionTerminos?: string
+  /** HU-59: solo se envían cuando el backend los admite (`capacidades.datosAcademicos`). */
+  gradoAcademico?: string
+  especialidad?: string
+  tieneTitulo?: boolean
+  numeroTitulo?: string
 }
 
 export type EstadoClase = 'PROGRAMADA' | 'CANCELADA'
@@ -86,6 +95,9 @@ export interface Participante {
   id: string
   nombre: string
   email: string
+  /** HU-59: ausentes mientras el backend no los envíe. */
+  gradoAcademico?: string | null
+  especialidad?: string | null
 }
 
 export type EstadoAsistencia = 'PRESENTE' | 'AUSENTE'

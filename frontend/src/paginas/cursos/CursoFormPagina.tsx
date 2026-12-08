@@ -17,10 +17,13 @@ import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { Etiqueta, EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { capacidades } from '@/lib/capacidades'
 import { cn } from '@/lib/cn'
 import { fechaCorta, rangoHorario } from '@/lib/formato'
 import { CobroCursoFormulario, EditarCobroCurso } from './CobroCursoFormulario'
 import { CampoPortada } from './CampoPortada'
+import { CompartirCurso } from './CompartirCurso'
+import { PlazoPagoCurso } from './PlazoPagoCurso'
 import { precioGeneralDe, precioGeneralParaEnviar, validarCobro, type CambioPortada, type ErroresCobro } from './reglasCurso'
 import { ETIQUETA_MODALIDAD_SESION } from './formatoCurso'
 import {
@@ -465,7 +468,11 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
         )}
       </form>
 
+      {publicado && <CompartirPorWhatsApp curso={curso} />}
+
       {curso && <EditarCobroCurso key={`${curso.id}-${curso.versionCobro}`} curso={curso} />}
+
+      {capacidades.plazoPago && curso && !cerrado && curso.modalidadCobro === 'PREVIO' && <PlazoPagoCurso curso={curso} />}
 
       <Modulos
         curso={curso}
@@ -522,6 +529,15 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
       </div>
     </div>
   )
+}
+
+/** Figma 2.2 «Editar curso · Publicado»: el enlace público se comparte desde la misma edición. */
+function CompartirPorWhatsApp({ curso }: { curso: DetalleCurso }) {
+  const [abierto, cambiarAbierto] = useState(false)
+  return <div>
+    <Boton variante="secundario" className="text-brand ring-brand" onClick={() => cambiarAbierto(true)}>Compartir por WhatsApp</Boton>
+    <CompartirCurso curso={curso} abierto={abierto} onCerrar={() => cambiarAbierto(false)} />
+  </div>
 }
 
 function Modulos({

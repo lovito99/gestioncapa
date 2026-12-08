@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { expect, test } from '../../ayud/prueba'
 import { cuentaReal } from '../../ayud/datos'
 import { apiReal, rutas } from '../../ayud/rutas'
@@ -21,7 +22,7 @@ test('REA-02: el login real cumple el contrato del frontend', async ({ request }
 
 test('REA-03: el administrador entra por el navegador al backend real', async ({ page }) => {
   await entrar(page, cuentaReal)
-  await page.getByRole('link', { name: 'Estado del sistema', exact: true }).click()
+  await irPorMenu(page, 'Estado del sistema')
   await expect(page.getByText('Funcionando', { exact: true })).toHaveCount(3)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Estado del sistema' })).toBeVisible()

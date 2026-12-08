@@ -92,8 +92,8 @@ export function AccesoGooglePagina() {
     // Figma 1.1a: primero se avisa que el correo no tiene cuenta y la persona decide crearla.
     if (!creando) return <LoginPagina googleSinCuenta={{ correo: resultado.correo, crear: () => setCreando(true) }} />
     return <FormularioCrearCuenta curso={resultado.curso} correoGoogle={resultado.correo} cancelar={cancelar}
-      crear={async ({ dni, nombres, apellidos, celular, aceptaPrivacidad }) =>
-        recibir(await continuarGoogle(intento, ['registrar', { dni, nombres, apellidos, celular, aceptaPrivacidad }]))} />
+      crear={async ({ email: _correo, password: _sinClave, ...datos }) =>
+        recibir(await continuarGoogle(intento, ['registrar', datos]))} />
   }
 
   return (

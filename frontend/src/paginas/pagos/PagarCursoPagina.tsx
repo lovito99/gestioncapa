@@ -14,6 +14,8 @@ import { guardarDescarga } from '@/servicios/historial'
 import { codigoOrdenDe, leerVoucher, nombreInstrumento, pagoNecesitaActualizacion, pagos, type Pago } from '@/servicios/pagos'
 import { ETIQUETA_MODALIDAD, fechasCurso } from '@/paginas/cursos/formatoCurso'
 import { PortadaCurso } from '@/paginas/cursos/piezasCurso'
+import { PagoCerrado } from '@/paginas/cursos/PagoCerrado'
+import { perdioElCupo } from '@/lib/plazoPago'
 import { soles } from '@/paginas/cursos/reglasCurso'
 import { EstadoIntentoEnLinea, PagoEnLinea } from './PagoEnLinea'
 import { EstadoCorreosPago } from './ArchivoVoucher'
@@ -50,6 +52,7 @@ export function PagarCursoPagina() {
 
   if (curso.isPending || (pagoId && pago.isPending)) return <Contenedor><Cargando texto="Cargando tu pago…" /></Contenedor>
   if (curso.isError) return <Contenedor><ErrorCarga mensaje={mensajeDeError(curso.error, 'No pudimos cargar el curso.')} onReintentar={curso.refetch} /></Contenedor>
+  if (perdioElCupo(curso.data)) return <PagoCerrado curso={curso.data} />
   if (!pagoId) {
     return (
       <Contenedor>

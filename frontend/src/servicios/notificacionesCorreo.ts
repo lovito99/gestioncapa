@@ -27,6 +27,8 @@ export type EstadoCorreo = keyof typeof etiquetasEstadoCorreo
 export type AvisoCorreo = {
   id: string;
   tipo: TipoCorreo;
+  /** La API aún no lo entrega; ver docs/esp/contratoSprint5Frontend.md */
+  destinatario?: string;
   estado: EstadoCorreo;
   cursoId: string;
   pagoId: string | null;
@@ -46,6 +48,7 @@ type BandejaCorreo = {
 }
 
 export const notificacionesCorreo = {
+  reintentar: async (id: string) => { await api.post(`/admin/notificaciones/correo/${encodeURIComponent(id)}/reintentar`) },
   listar: async (filtros: { pagina: number; tipo: TipoCorreo | ''; estado: EstadoCorreo | '' }) =>
     (await api.get<BandejaCorreo>('/admin/notificaciones/correo', {
       params: { pagina: filtros.pagina, tipo: filtros.tipo || undefined, estado: filtros.estado || undefined },

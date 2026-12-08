@@ -29,7 +29,13 @@ export async function flujoRegistro(page: Page,curso?:{id:string;titulo:string})
     await page.getByRole('textbox', { name: 'Correo electrónico', exact: true }).fill(correo)
     await page.getByRole('textbox', { name: 'Celular', exact: true }).fill('987654321')
     await page.getByLabel(/^Contraseña/).fill('abcdefgh')
-    await page.getByRole('checkbox').check()
+    // HU-59: con la API real estos campos siguen ocultos hasta que el backend los admita
+    const grado = page.getByLabel('Grado académico')
+    if (await grado.count()) {
+      await grado.selectOption('BACHILLER')
+      await page.getByLabel('Especialidad').fill('Educación primaria')
+    }
+    await page.getByRole('checkbox', { name: /He leído y acepto/ }).check()
   }
   await llenar('invalido')
   await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
@@ -53,6 +59,8 @@ export async function flujoRegistro(page: Page,curso?:{id:string;titulo:string})
   await expect(page.getByText('Ya tienes una cuenta', { exact: true })).toBeVisible()
   await expect(page.getByRole('textbox', { name: 'Nombres', exact: true })).toHaveValue('Docente')
   await page.getByRole('link', { name: 'Recuperar mi contraseña', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Recuperar mi contraseña', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Solicitar ayuda al CPPP' })).toHaveAttribute('href', /^https:\/\/wa.me\//)
+  await expect(page.getByRole('heading', { name: '¿Olvidaste tu contraseña?', exact: true })).toBeVisible()
+  const ayuda = page.getByRole('main').getByRole('link', { name: /^(contacta|solicitar ayuda) al CPPP$/i })
+  await expect(ayuda).toBeVisible()
+  await expect(ayuda).toHaveAttribute('href', /^https:\/\/wa\.me\//)
 }

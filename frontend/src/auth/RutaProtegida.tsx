@@ -5,6 +5,7 @@ import { loginDelCursoActual } from '@/lib/retornoCurso'
 import type { Rol } from '@/types/api'
 import { useAuth } from './useAuth'
 import { inicioPorRol } from './inicioPorRol'
+import { rutaConsentimiento } from '@/lib/consentimiento'
 
 /** Deja pasar solo a usuarios con sesión vigente y con el rol indicado. */
 export function RutaProtegida({ rol }: { rol?: Rol }) {
@@ -22,6 +23,8 @@ export function RutaProtegida({ rol }: { rol?: Rol }) {
 
   // Se guarda también la query para no perder, p. ej., el token del QR escaneado
   if (!usuario) return <Navigate to={loginDelCursoActual(ubicacion.pathname)} replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
+  if (usuario.consentimientoPendiente) return <Navigate to={rutaConsentimiento(ubicacion.pathname + ubicacion.search + ubicacion.hash)} replace />
+  if (usuario.debeCambiarContrasena) return <Navigate to="/contrasena-temporal" replace />
   if (rol && usuario.rol !== rol) return <Navigate to={inicioPorRol(usuario)} replace />
   return <Outlet />
 }

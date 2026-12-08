@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { test, expect } from '../../ayud/prueba'
 import { cuentas } from '../../ayud/datos'
 import { entrar } from '../../ayud/sesion'
@@ -12,7 +13,7 @@ test('HU-34: total acumulado, filtro anual y estado sin certificados a 360 px', 
     const historial = await respuesta.json()
     await route.fulfill({ json: { ...historial, horasAcumuladas: { total: 40, porAnio: [{ anio: '2026', horas: 16 }, { anio: '2025', horas: 24 }] } } })
   })
-  await page.getByRole('link', { name: 'Historial', exact: true }).click()
+  await irPorMenu(page, 'Historial')
   const tarjeta = page.getByRole('region', { name: 'Horas de capacitación acumuladas' })
   const anio = page.getByRole('combobox', { name: 'Año', exact: true }).filter({ visible: true })
   await expect(tarjeta.getByRole('status')).toHaveText('40 horas')

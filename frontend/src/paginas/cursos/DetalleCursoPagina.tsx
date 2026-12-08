@@ -1,14 +1,19 @@
 import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useCallback, useId, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/useAuth'
+import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
-import { Entrada, Selector } from '@/components/ui/Entrada'
+import { Dialogo } from '@/components/ui/Dialogo'
+import { Entrada } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
+import { capacidades } from '@/lib/capacidades'
+import { cn } from '@/lib/cn'
+import { tituloModulo } from '@/lib/tituloModulo'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
 import { esApiError, mensajeDeError } from '@/lib/api'
@@ -18,6 +23,8 @@ import { BotonCompartir } from './CompartirCurso'
 import { ConfirmarInscripcion } from './ConfirmarInscripcion'
 import { cuposCurso, fechasCurso } from './formatoCurso'
 import { PagoCurso } from './PagoCurso'
+import { PagoCerrado } from './PagoCerrado'
+import { perdioElCupo, textoLimite } from '@/lib/plazoPago'
 import { EtiquetaCategoria, EtiquetaCobro, EtiquetaModalidad, FilaDato, PortadaCurso, PreciosCurso } from './piezasCurso'
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
@@ -47,6 +54,7 @@ export function DetalleCursoPagina() {
   if (esApiError(consulta.error, 'SIN_PERMISO')) return <Navigate to={`/capacitaciones/${id}`} replace />
   if (consulta.isError) return <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar el curso.')} onReintentar={consulta.refetch} />
   const curso = consulta.data
+  if (usuario?.rol === 'AGREMIADO' && perdioElCupo(curso)) return <PagoCerrado curso={curso} />
   const gestion = usuario?.rol === 'ADMIN' || usuario?.rol === 'INSTRUCTOR'
   const agremiado = usuario?.rol === 'AGREMIADO'
   const suspendido = curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA'
@@ -118,6 +126,7 @@ export function DetalleCursoPagina() {
             <Link to={`/admin/cursos/${curso.id}/certificados`} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Evaluar inscritos</Link>}
           {publicar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(publicar.error, 'No pudimos publicar el curso.')}</p>}
         </div>}
+        <EnlaceTerminos className="text-sm font-semibold text-brand underline" />
       </aside>
     </div>
 
@@ -133,7 +142,7 @@ export function DetalleCursoPagina() {
     {!grabado && (gestion || curso.inscrito) && <SesionesCurso curso={curso} administrador={usuario?.rol === 'ADMIN' && curso.estado !== 'CERRADO'} participante={agremiado} sinLista />}
     {puedeAgregar && grabado && !modoDemoActivo && <GestionLeccionesYoutube key={id} cursoId={id} modulos={curso.modulos} />}
     {(gestion || (curso.inscrito && curso.accesoContenido !== false && !aulaDemo)) && <>
-      <h2 className="font-serif text-xl leading-7 font-bold text-ink">Módulos y material</h2>
+      <h2 className="font-serif text-xl leading-7 font-bold text-ink">{puedeAgregar ? 'Material del curso' : 'Módulos y material'}</h2>
       <ol className="space-y-4">{curso.modulos.map(modulo => <Modulo key={modulo.id} cursoId={id} modulo={modulo} puedeAgregar={puedeAgregar} />)}</ol>
     </>}
   </div>
@@ -157,6 +166,8 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
   const pendiente = curso.estadoInscripcion === 'PENDIENTE_PAGO'
   const sinCupos = curso.cuposDisponibles === 0
   const plazo = curso.plazoPagoMinutos ? textoPlazo(curso.plazoPagoMinutos) : 'unos días'
+  const limite = cobro === 'PREVIO' && curso.modalidad !== 'GRABADO' ? curso.plazoPago : null
+  const cerrado = !!limite?.cerrado && !curso.inscrito
   return <section aria-label="Inscripción" className="flex flex-col gap-3.5 rounded-xl border border-line bg-white p-6">
     {cobro === 'GRATUITO' ? <>
       <p className="text-xs leading-4 font-semibold text-brand">Precio</p>
@@ -169,7 +180,10 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
       </p>
       {precio.otro !== precio.importe && <p className="text-xs leading-4 text-muted">{precio.tipo === 'COLEGIADO' ? 'Precio general' : 'Precio de colegiado'}: {soles(precio.otro)}</p>}
     </>}
-    {curso.inscrito ? (
+    {limite && !limite.cerrado && (!curso.inscrito || pendiente) && <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm leading-5 text-warning">Paga antes del {textoLimite(limite.limite)}</p>}
+    {cerrado ? (
+      <Aviso tipo="advertencia" titulo="Pago cerrado">El plazo para pagar este curso venció el {textoLimite(limite!.limite)} Si el CPPP lo reabre, podrás inscribirte.</Aviso>
+    ) : curso.inscrito ? (
       pendiente ? <>
         <Aviso tipo="advertencia" titulo="Inscripción pendiente de pago">Tu cupo está reservado. Paga antes de que venza el plazo para acceder al curso.</Aviso>
         <Link to={`/cursos/${curso.id}/pagar`} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand px-5 text-base font-semibold text-white hover:bg-brand-ink">Ir a pagar</Link>
@@ -182,11 +196,17 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
       {cobro === 'PREVIO' && <Aviso tipo="advertencia" titulo="Pago antes de llevar el curso">Al inscribirte tendrás {plazo} para pagar. Mientras tanto no podrás ver el contenido ni registrar asistencia.</Aviso>}
       {cobro === 'CERTIFICADO' && <Aviso titulo="Pagas solo el certificado">Llevas el curso gratis. Pagas la constancia al terminar, si cumples los requisitos.</Aviso>}
       {cobro === 'GRATUITO' && <Aviso tipo="exito" titulo="Curso gratuito">Ni la inscripción ni la constancia requieren pago.</Aviso>}
+      {sinCupos && <div role="status" className="rounded-lg bg-warning-soft px-3.5 py-3 text-sm text-warning">
+        <p className="font-semibold">Este curso no tiene cupos disponibles</p>
+        <p>No puedes inscribirte.</p>
+      </div>}
       <Boton onClick={alInscribirme} disabled={sinCupos} className="h-12 w-full text-base">{sinCupos ? 'Sin cupos' : 'Inscribirme'}</Boton>
       {cobro !== 'GRATUITO' && <p className="text-xs leading-4 text-muted">Formas de pago: tarjeta o Yape (en línea), transferencia BCP o efectivo en la sede.</p>}
     </>}
   </section>
 }
+
+const TIPOS_MATERIAL = [['PDF', 'PDF'], ['ENLACE', 'Enlace'], ['VIDEO', 'Video']] as const
 
 function Modulo({ cursoId, modulo, puedeAgregar }: { cursoId: string; modulo: ModuloCurso; puedeAgregar: boolean }) {
   const cache = useQueryClient()
@@ -194,6 +214,17 @@ function Modulo({ cursoId, modulo, puedeAgregar }: { cursoId: string; modulo: Mo
   const [error, cambiarError] = useState('')
   const [ocupado, cambiarOcupado] = useState(false)
   const [descargando, cambiarDescargando] = useState(false)
+  const [agregando, cambiarAgregando] = useState(false)
+  const [aQuitar, cambiarAQuitar] = useState<ModuloCurso['materiales'][number] | null>(null)
+  const quitar = useMutation({
+    mutationFn: (materialId: string) => cursos.quitarMaterial(cursoId, modulo.id, materialId),
+    onSuccess: async () => {
+      cambiarAQuitar(null)
+      await cache.invalidateQueries({ queryKey: ['curso', cursoId] })
+    },
+  })
+  const formularioAlta = useId()
+  const cerrarAlta = useCallback(() => { cambiarAgregando(false); cambiarError('') }, [])
   const guardar = async (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault()
     const formulario = evento.currentTarget
@@ -209,6 +240,7 @@ function Modulo({ cursoId, modulo, puedeAgregar }: { cursoId: string; modulo: Mo
       } else entrada = { titulo, tipo, url: String(datos.get('url') ?? '').trim() }
       await cursos.material(cursoId, modulo.id, entrada)
       formulario.reset()
+      cambiarAgregando(false)
       await cache.invalidateQueries({ queryKey: ['curso', cursoId] })
     } catch (fallo) { cambiarError(fallo instanceof Error ? fallo.message : 'No pudimos agregar el material.') }
     finally { cambiarOcupado(false) }
@@ -220,22 +252,49 @@ function Modulo({ cursoId, modulo, puedeAgregar }: { cursoId: string; modulo: Mo
     } catch { cambiarError('No pudimos descargar el PDF. Revisa tu conexión e intenta de nuevo.') }
     finally { cambiarDescargando(false) }
   }
-  return <li className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4">
-    <h3 className="text-lg font-semibold">{modulo.orden}. {modulo.titulo}</h3>
-    {modulo.materiales.length === 0 ? <p className="text-sm text-muted">Aún no hay material en este módulo.</p> : <ul className="space-y-2">{modulo.materiales.map(material => <li key={material.id}>
-      {material.tipo === 'PDF' ? <button disabled={descargando} className="text-left text-brand underline" onClick={() => void descargar(material.id)}>Descargar PDF: {material.titulo}</button> :
-        material.url ? <a className="text-brand underline" href={material.url} target="_blank" rel="noopener noreferrer">{material.tipo === 'VIDEO' ? 'Video' : 'Enlace'}: {material.titulo} <span className="sr-only">(abre otra pestaña)</span></a> :
-          <Link className="text-brand underline" to={`/cursos/${cursoId}/aula`}>Ver en el aula: {material.titulo}</Link>}
+  return <li className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 sm:p-6">
+    <h3 className="font-serif text-lg font-bold text-ink">{tituloModulo(modulo)}</h3>
+    {modulo.materiales.length === 0 ? <p className="text-sm text-muted">Aún no hay material en este módulo.</p> : <ul className="space-y-2">{modulo.materiales.map(material => <li key={material.id}
+      className="flex items-center justify-between gap-3 rounded-lg border border-line px-4 py-3">
+      <div className="min-w-0">
+        {material.tipo === 'PDF' ? <button type="button" disabled={descargando} className="text-left text-brand underline" onClick={() => void descargar(material.id)}>Descargar PDF: {material.titulo}</button> :
+          material.url ? <a className="text-brand underline" href={material.url} target="_blank" rel="noopener noreferrer">{material.tipo === 'VIDEO' ? 'Video' : 'Enlace'}: {material.titulo} <span className="sr-only">(abre otra pestaña)</span></a> :
+            <Link className="text-brand underline" to={`/cursos/${cursoId}/aula`}>Ver en el aula: {material.titulo}</Link>}
+      </div>
+      {puedeAgregar && capacidades.quitarMaterial && <button type="button" aria-label={`Quitar ${material.titulo}`}
+        className="min-h-10 shrink-0 rounded px-2 text-sm font-semibold text-brand hover:underline" onClick={() => { quitar.reset(); cambiarAQuitar(material) }}>Quitar</button>}
     </li>)}</ul>}
-    {puedeAgregar && <form onSubmit={e => void guardar(e)} className="border-t border-line pt-4">
-      <fieldset disabled={ocupado} className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <legend className="mb-3 font-semibold">Agregar material a {modulo.titulo}</legend>
-        <Campo etiqueta="Título del material" obligatorio><Entrada name="titulo" required maxLength={160} /></Campo>
-        <Campo etiqueta="Tipo de material"><Selector value={tipo} onChange={e => cambiarTipo(e.target.value as typeof tipo)}><option value="PDF">Archivo PDF (hasta 5 MB)</option><option value="ENLACE">Enlace</option><option value="VIDEO">Video por URL</option></Selector></Campo>
-        {tipo === 'PDF' ? <Campo etiqueta="Archivo PDF" obligatorio className="sm:col-span-2"><Entrada className="h-auto min-h-11 py-2 sm:h-auto" name="archivo" type="file" accept="application/pdf,.pdf" required /></Campo> : <Campo etiqueta="URL HTTPS" obligatorio className="sm:col-span-2"><Entrada name="url" type="url" pattern="https://.*" maxLength={2048} required placeholder="https://…" /></Campo>}
-        <Boton className="justify-self-start" type="submit" cargando={ocupado}>Guardar material</Boton>
-      </fieldset>
-    </form>}
-    {error && <p role="alert" className="text-danger">{error}</p>}
+    {puedeAgregar && <Boton variante="secundario" className="text-brand ring-brand" aria-label={`Agregar material a ${modulo.titulo}`}
+      onClick={() => { cambiarError(''); cambiarTipo('PDF'); cambiarAgregando(true) }}>+ Agregar material</Boton>}
+    {error && !agregando && <p role="alert" className="text-danger">{error}</p>}
+    <Dialogo abierto={puedeAgregar && agregando} onCerrar={cerrarAlta} titulo="Agregar material"
+      acciones={<>
+        <Boton variante="secundario" className="bg-transparent text-brand ring-0 hover:bg-brand-soft" disabled={ocupado} onClick={cerrarAlta}>Cancelar</Boton>
+        <Boton type="submit" form={formularioAlta} cargando={ocupado}>Agregar</Boton>
+      </>}>
+      <form id={formularioAlta} onSubmit={e => void guardar(e)}>
+        <fieldset disabled={ocupado} className="grid min-w-0 gap-3">
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-medium text-ink">Tipo</legend>
+            <div className="grid grid-cols-3 gap-2">{TIPOS_MATERIAL.map(([valor, texto]) => <label key={valor}
+              className={cn('flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm text-ink', tipo === valor ? 'border-brand bg-brand-soft' : 'border-line')}>
+              <input type="radio" name="tipo" value={valor} checked={tipo === valor} onChange={() => cambiarTipo(valor)} className="accent-brand" />{texto}
+            </label>)}</div>
+          </fieldset>
+          <Campo etiqueta="Título" obligatorio><Entrada name="titulo" required maxLength={160} data-autofocus /></Campo>
+          {tipo === 'PDF' ? <Campo etiqueta="Archivo" obligatorio ayuda="PDF de hasta 5 MB."><Entrada className="h-auto min-h-11 py-2 sm:h-auto" name="archivo" type="file" accept="application/pdf,.pdf" required /></Campo>
+            : <Campo etiqueta="URL HTTPS" obligatorio><Entrada name="url" type="url" pattern="https://.*" maxLength={2048} required placeholder="https://…" /></Campo>}
+        </fieldset>
+        {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
+      </form>
+    </Dialogo>
+    <Dialogo abierto={!!aQuitar} onCerrar={() => cambiarAQuitar(null)} titulo="¿Quitar este material?"
+      acciones={<>
+        <Boton variante="secundario" data-autofocus onClick={() => cambiarAQuitar(null)}>Cancelar</Boton>
+        <Boton variante="peligro" cargando={quitar.isPending} onClick={() => aQuitar && quitar.mutate(aQuitar.id)}>Quitar material</Boton>
+      </>}>
+      <p>«{aQuitar?.titulo}» dejará de estar disponible para los participantes del curso.</p>
+      {quitar.isError && <p role="alert" className="mt-2 text-danger">{mensajeDeError(quitar.error, 'No pudimos quitar el material.')}</p>}
+    </Dialogo>
   </li>
 }

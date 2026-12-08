@@ -81,3 +81,6 @@ export function hora12(horaMinutos: string) {
   if (h === 12 && m === 0) return '12:00 m.'
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`
 }
+
+/** `Lun 30 nov · 6:00 p. m.` */
+export const fechaHoraSesion = (fecha: string, hora: string) => `${fechaCorta(fecha)} · ${hora12(hora)}`

@@ -1,21 +1,25 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import { Eye, EyeOff } from 'lucide-react'
 import { useState, type InputHTMLAttributes, type Ref } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Link, Navigate,useLocation } from 'react-router-dom'
-import { esquemaRegistro as esquema, type FormularioRegistro as Formulario } from '@/lib/registro'
+import { camposAcademicos, sinNumeroSobrante } from '@/lib/academico'
+import { capacidades } from '@/lib/capacidades'
+import { esquemaFormularioRegistro, esquemaRegistro as esquema, type FormularioRegistro as Formulario } from '@/lib/registro'
 import { useAuth } from '@/auth/useAuth'
 import { PaginaPublica } from '@/components/layout/Pagina'
+import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Alerta } from '@/components/ui/Alerta'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
+import { CamposAcademicos } from '@/components/CamposAcademicos'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { Entrada } from '@/components/ui/Entrada'
 import { esApiError } from '@/lib/api'
 import { CPPP } from '@/lib/cppp'
 import { accesoConCurso,cursoDeBusqueda,destinoTrasAcceso } from '@/lib/retornoCurso'
 import { useRegistro } from '@/servicios/auth'
+import { useDocumentoConsentimiento } from '@/servicios/consentimiento'
 
 /** Entrada con botón para mostrar u ocultar la contraseña; recibe id y aria-* desde Campo. */
 function EntradaContrasena({
@@ -56,25 +60,46 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
   cancelar?: () => void
 }) {
   const [errorRegistro, setErrorRegistro] = useState<unknown>(null)
+  const [versionMarcada, cambiarVersionMarcada] = useState<string | null>()
+  const documento = useDocumentoConsentimiento()
+  const version = documento.data?.version ?? null
   const {
+    control,
     register,
     handleSubmit,
     setError,
+    resetField,
     formState: { errors, isSubmitted, isSubmitting },
   } = useForm<Formulario>({
-    resolver: zodResolver(correoGoogle ? esquema.extend({ password: z.string() }) : esquema),
-    defaultValues: correoGoogle ? { email: correoGoogle, password: '' } : {},
+    resolver: zodResolver(esquemaFormularioRegistro({ google: Boolean(correoGoogle), academico: capacidades.datosAcademicos })),
+    defaultValues: {
+      ...(correoGoogle && { email: correoGoogle, password: '' }),
+      ...(capacidades.datosAcademicos && { tieneTitulo: false }),
+    },
   })
+  const acepta = useWatch({ control, name: 'aceptaPrivacidad' })
+  const tieneTitulo = useWatch({ control, name: 'tieneTitulo' })
 
   const enviar = handleSubmit(async datos => {
     setErrorRegistro(null)
+    if (!documento.isSuccess || documento.isFetching) return
+    if (versionMarcada !== version) {
+      resetField('aceptaPrivacidad')
+      setError('aceptaPrivacidad', { message: 'Lee y acepta el documento vigente para continuar.' })
+      return
+    }
     try {
-      await crear(datos)
+      await crear({ ...sinNumeroSobrante(datos), ...(version && { versionTerminos: version }) })
     } catch (error) {
       setErrorRegistro(error)
       if (!esApiError(error)) return
+      if (esApiError(error, 'CONSENTIMIENTO_DESACTUALIZADO')) {
+        resetField('aceptaPrivacidad')
+        cambiarVersionMarcada(undefined)
+        await documento.refetch()
+      }
       for (const [campo, mensaje] of Object.entries(error.fields)) {
-        if (campo in esquema.shape) setError(campo as keyof Formulario, { message: mensaje })
+        if (campo in esquema.shape || campo in camposAcademicos) setError(campo as keyof Formulario, { message: mensaje })
       }
     }
   })
@@ -92,7 +117,7 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
           ? <Boton variante="secundario" onClick={cancelar}>Volver a iniciar sesión</Boton>
           : <EnlaceVolver to={accesoConCurso('/login', curso)}>Volver a iniciar sesión</EnlaceVolver>}
         <h1 className="mt-4 text-2xl leading-8 font-bold text-ink">{correoGoogle ? 'Completa tu registro' : 'Crear cuenta'}</h1>
-        <p className="mt-1 text-sm text-muted">Regístrate con tu DNI para inscribirte en los cursos del CPPP.</p>
+        <p className="mt-1 text-sm text-muted wrap-anywhere">{correoGoogle ? `Ingresaste con Google como ${correoGoogle}.` : 'Regístrate con tu DNI para inscribirte en los cursos del CPPP.'}</p>
 
         <form
           onSubmit={enviar}
@@ -149,6 +174,14 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
             />
           </Campo>
 
+          {capacidades.datosAcademicos && (
+            <CamposAcademicos
+              registrar={register}
+              tieneTitulo={Boolean(tieneTitulo)}
+              errores={errors}
+            />
+          )}
+
           {!correoGoogle && <Campo etiqueta="Contraseña" obligatorio error={errors.password?.message} ayuda="Mínimo 8 caracteres.">
             <EntradaContrasena
               autoComplete="new-password"
@@ -159,20 +192,26 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
           </Campo>}
 
           <div>
+            {documento.isError && <Alerta tipo="error">No pudimos cargar el documento de consentimiento.{' '}
+              <button type="button" className="font-semibold underline" onClick={() => void documento.refetch()}>Reintentar</button>
+            </Alerta>}
             <label className="flex items-start gap-2.5 text-sm text-ink">
               <input
                 type="checkbox"
+                checked={Boolean(acepta && versionMarcada === version)}
+                disabled={!documento.isSuccess || documento.isFetching}
                 className="mt-0.5 size-4 shrink-0 accent-brand"
                 aria-invalid={errors.aceptaPrivacidad ? true : undefined}
                 aria-describedby={errors.aceptaPrivacidad ? 'privacidad-error' : undefined}
-                {...register('aceptaPrivacidad')}
+                {...register('aceptaPrivacidad', { onChange: () => cambiarVersionMarcada(version) })}
               />
               <span>
+                {version ? <>He leído y acepto los <EnlaceTerminos version={version} otraPestana /> y el tratamiento de mis datos personales.</> : <>
                 He leído y acepto el{' '}
                 <a href={CPPP.avisoPrivacidad} target="_blank" rel="noreferrer" className="font-semibold text-brand underline underline-offset-2">
                   aviso de privacidad
                 </a>{' '}
-                (Ley N.° 29733).
+                (Ley N.° 29733).</>}
               </span>
             </label>
             {errors.aceptaPrivacidad && (
@@ -182,7 +221,7 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
             )}
           </div>
 
-          <Boton type="submit" cargando={isSubmitting} className="h-12 w-full sm:h-10">
+          <Boton type="submit" disabled={!documento.isSuccess || documento.isFetching} cargando={isSubmitting} className="h-12 w-full sm:h-10 sm:w-auto sm:self-end">
             Crear cuenta
           </Boton>
         </form>

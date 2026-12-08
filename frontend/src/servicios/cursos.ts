@@ -12,6 +12,7 @@ export type ModalidadCobro = 'PREVIO' | 'CERTIFICADO' | 'GRATUITO'
 export type PoliticaCobro = { modalidadCobro: ModalidadCobro | ''; costo: number; precioGeneral: number; plazoPagoMinutos: number | null }
 /** Precio que paga quien consulta el curso, según el padrón de colegiados (SCRUM-191). */
 export type MiPrecio = { tipo: 'COLEGIADO' | 'GENERAL'; importe: number; dniParcial: string | null; enPadron: boolean }
+export type PlazoPago = { limite: string; cerrado: boolean; cupoLiberado?: boolean }
 export type Curso = {
   modalidadCobro?: ModalidadCobro | null; plazoPagoMinutos?: number | null; versionCobro?: number;
   /** Precio para docentes externos; ausente en cursos anteriores a SCRUM-190 (se usa `costo`). */
@@ -22,6 +23,8 @@ export type Curso = {
   /** Variantes livianas de una portada publicada, con su ancho real en píxeles (HU-51). */
   portadaFuentes?: { url: string; ancho: number }[];
   miPrecio?: MiPrecio | null;
+  /** HU-60: fecha límite de pago del curso; `cupoLiberado` indica que quien consulta lo perdió al vencer. */
+  plazoPago?: PlazoPago | null;
   impedimentoInscripcion?: { codigo: string; mensaje: string };
   id: string; titulo: string; descripcion: string; instructorId: string; instructorNombre: string;
   horasLectivas: number; modalidad: ModalidadCurso; costo: number; cupos: number;
@@ -122,6 +125,10 @@ async function publicoDetalle(id: string): Promise<CursoPublicoDetalle> {
 }
 
 export const cursos = {
+  definirPlazoPago: async (id: string, limite: string | null) =>
+    conValoresNuevos((await api.put<DetalleCurso>(`/cursos/${id}/plazo-pago`, { limite })).data),
+  reabrirPago: async (id: string, entrada: { limite: string; cuposAdicionales: number }) =>
+    conValoresNuevos((await api.post<DetalleCurso>(`/cursos/${id}/reabrir-pago`, entrada)).data),
   actualizarCobro: async (id: string, entrada: Omit<PoliticaCobro, 'precioGeneral'> & { precioGeneral?: number; versionCobro: number }) =>
     conValoresNuevos((await api.patch<DetalleCurso>(`/cursos/${id}/cobro`, entrada)).data),
   subirPortada: async (id: string, entrada: PortadaEntrada) => (await api.put<{ portadaUrl: string }>(`/cursos/${id}/portada`, entrada)).data,
