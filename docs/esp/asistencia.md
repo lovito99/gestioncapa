@@ -140,3 +140,31 @@ sin nuevas asistencias. La respuesta 201 se envía después del commit.
 `npm run test:cobertura` exige al menos 60 % de líneas, ramas y funciones del
 módulo de asistencia. Las pruebas usan Postgres y Redis; pueden ejecutarse
 contra una base de pruebas, sin compilar la aplicación.
+
+## Verificación actual del módulo completo · HU-08
+
+La [especificación del sprint](sprints/asistencia-presencial/hu-08/SPEC.md), el
+[plan](sprints/asistencia-presencial/hu-08/plan.md) y el
+[seguimiento](sprints/asistencia-presencial/hu-08/todo.md) registran la ampliación
+de pruebas a puerta, credenciales y PDF de HU-39. Las cifras de octubre anteriores
+son evidencia histórica, no resultados de esta ampliación.
+
+`test:cobertura` conserva los filtros y mínimos de 60 % de líneas, ramas y funciones;
+ahora selecciona las dos suites unitarias de asistencia y las dos de integración
+versionables. Las carreras comprueban solicitudes esperando al bloqueador propio,
+una única fila y conservación de hora, actor y origen. Las pruebas de HU-39 locales
+ignoradas siguen intactas y no forman parte de esta selección.
+
+Con npm ≥11, Node ≥24 y las variables de PostgreSQL/Redis **desechables** ya
+configuradas, ejecutar manualmente desde la raíz:
+
+```bash
+NODE_ENV=test npm run test:cobertura -w backend
+```
+
+El comando migra en hooks y la suite original siembra usuarios; también crea y limpia
+fixtures por sus IDs. `NODE_ENV=test` es obligatorio, pero no aísla la base por sí
+solo. No usar la BD habitual. Comprobar el reporte contra los 13 archivos ejecutables
+del inventario de la especificación; los dos archivos de entidades solo contienen
+tipos y no tienen sentencias ejecutables. Una salida 0 y los tres porcentajes ≥60 %
+son necesarios para cerrar la tarea. Esa ejecución y el build manual siguen pendientes.
