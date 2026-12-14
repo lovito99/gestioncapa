@@ -14,3 +14,16 @@ provisional y conserva el número sin asignar hasta confirmación del equipo.
 - Registra evidencia de pruebas en rojo y verde. Las pruebas nuevas quedan
   locales. Aplica las referencias de calidad y seguridad del proyecto. El
   usuario ejecuta build, commits y publicación.
+
+## HU-08 · Verificación de atomicidad y cobertura
+
+- Consulta [SPEC.md](hu-08/SPEC.md), [plan.md](hu-08/plan.md) y
+  [todo.md](hu-08/todo.md). No implementes hasta la aprobación expresa de
+  especificación y plan. La confirmación del alcance de cobertura no es esa aprobación.
+- El alcance confirmado incluye todo el módulo actual, también puerta,
+  credenciales y PDF de HU-39. Conserva el mínimo de 60 % en líneas, ramas y funciones.
+- No edites las pruebas locales excluidas de Git ni sus exclusiones. El usuario
+  autorizó pruebas nuevas versionables para esta tarea como excepción a la regla
+  local de HU-39; esta autorización no aprueba aún la implementación del plan.
+- No ejecutes integración o cobertura sin autorización para los efectos de sus
+  hooks sobre PostgreSQL y Redis aislados, incluidas migraciones y seeds.

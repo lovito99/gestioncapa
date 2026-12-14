@@ -90,6 +90,8 @@ jobs:
           NODE_ENV: test
         run: npm run test:integracion
       - name: Cobertura de asistencia (mínimo 60 %)
+        env:
+          NODE_ENV: test
         run: npm run test:cobertura
       - name: Registros de servicios
         if: failure()

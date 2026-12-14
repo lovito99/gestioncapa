@@ -8,8 +8,9 @@ import { emitirTokenQr, reloj } from "../../src/services/qr/qrToken.js";
 import { pool } from "../../src/shared/database.js";
 import { migrar } from "../../src/shared/migraciones.js";
 import { redis } from "../../src/shared/redis.js";
+import { carreraDeAsistencia, esperarBloqueadas, exigirEntornoAsistencia, marcasDeAsistencia } from "./asistenciaFixtures.js";
 
-// Requiere Postgres y Redis activos (docker compose up -d --wait) y backend/.env.
+// Requiere NODE_ENV=test y Postgres/Redis desechables; nunca la BD habitual.
 const CUENTAS = {
   coordinadora: "ana.torres@cpppregion-cusco.com",
   carlos: "carlos.mendoza@cpppregion-cusco.com",
@@ -20,23 +21,9 @@ type Cuenta = keyof typeof CUENTAS;
 
 const sesiones = new Map<Cuenta, { token: string; id: string }>();
 const clases = { principal: "", cancelada: "", lista: "" };
+const clasesCreadas: string[] = [];
 let app: FastifyInstance;
 const relojReal = reloj.ahora;
-
-async function esperarSolicitudBloqueada() {
-  for (let intento = 0; intento < 250; intento++) {
-    const resultado = await pool.query<{ bloqueada: boolean }>(
-      `select exists (
-         select 1 from pg_stat_activity
-         where datname = current_database() and wait_event_type = 'Lock'
-           and (query like '%attendances%' or query like '%classes%')
-       ) as bloqueada`
-    );
-    if (resultado.rows[0]?.bloqueada) return;
-    await new Promise((resolver) => setTimeout(resolver, 20));
-  }
-  assert.fail("La solicitud no llegó al bloqueo de la clase");
-}
 
 const llamar = (cuenta: Cuenta, method: "GET" | "POST", url: string, payload?: object) =>
   app.inject({
@@ -68,6 +55,7 @@ async function crearClase(nombre: string, horaInicio: string, inscritas: Cuenta[
   });
   assert.equal(creada.statusCode, 201, creada.body);
   const id = creada.json().id as string;
+  clasesCreadas.push(id);
   for (const cuenta of inscritas) {
     const inscripcion = await llamar("coordinadora", "POST", `/api/clases/${id}/inscritos`, { email: CUENTAS[cuenta] });
     assert.equal(inscripcion.statusCode, 201, inscripcion.body);
@@ -77,6 +65,7 @@ async function crearClase(nombre: string, horaInicio: string, inscritas: Cuenta[
 
 describe("Característica: Registrar y consultar asistencia", () => {
   before(async () => {
+    exigirEntornoAsistencia();
     await migrar(pool);
     await sembrarUsuarios();
     app = await buildApp();
@@ -86,7 +75,6 @@ describe("Característica: Registrar y consultar asistencia", () => {
       sesiones.set(cuenta as Cuenta, { token: sesion.token, id: sesion.usuario.id });
     }
 
-    await pool.query("delete from classes where nombre like 'ASI %'");
     clases.principal = await crearClase("ASI Principal", "08:00", ["maria"]);
     clases.cancelada = await crearClase("ASI Cancelada", "10:00", ["maria"]);
     clases.lista = await crearClase("ASI Lista", "12:00", ["maria", "luz"]);
@@ -102,10 +90,11 @@ describe("Característica: Registrar y consultar asistencia", () => {
   });
 
   after(async () => {
-    await pool.query("delete from classes where nombre like 'ASI %'");
-    await app?.close();
-    await pool.end();
-    redis.disconnect();
+    try {
+      if (clasesCreadas.length) await pool.query("delete from classes where id=any($1::bigint[])", [clasesCreadas]);
+    } finally {
+      try { await app?.close(); } finally { await pool.end(); redis.disconnect(); }
+    }
   });
 
   test("MAR-01: Dado un QR vigente, cuando María lo envía, entonces 201 con actor y hora de Lima", async () => {
@@ -133,13 +122,33 @@ describe("Característica: Registrar y consultar asistencia", () => {
   });
 
   test("MAR-03: Dado cinco escaneos simultáneos, entonces un 201 y un solo registro", async () => {
-    const token = tokenVigente(clases.principal);
-    const codigos = (await Promise.all(Array.from({ length: 5 }, () => marcar("maria", { token }))))
-      .map((r) => r.statusCode)
-      .sort();
-
-    assert.deepEqual(codigos, [201, 409, 409, 409, 409]);
-    assert.equal((await registros(clases.principal)).length, 1);
+    const ahora = Date.now();
+    reloj.ahora = () => ahora;
+    for (let ronda = 0; ronda < 3; ronda++) {
+      const claseId = await crearClase(`ASI Carrera ${ronda}`, `${14 + ronda}:00`, ["maria"]);
+      try {
+        const token = emitirTokenQr(claseId, ahora, env.QR_SECRET).token;
+        const respuestas = await carreraDeAsistencia(claseId, () =>
+          Array.from({ length: 5 }, () => marcar("maria", { token })));
+        assert.deepEqual(respuestas.map(r => r.statusCode).sort(), [201, 409, 409, 409, 409]);
+        const ganadora = respuestas.find(r => r.statusCode === 201)!.json();
+        const persistidas = await marcasDeAsistencia(claseId);
+        assert.equal(persistidas.length, 1);
+        const original = persistidas[0]!;
+        assert.equal(original.usuarioId, sesiones.get("maria")!.id);
+        assert.equal(original.actorId, sesiones.get("maria")!.id);
+        assert.equal(original.origen, "QR");
+        assert.equal(original.hora, ganadora.horaRegistro);
+        for (const respuesta of respuestas.filter(r => r.statusCode === 409)) {
+          assert.equal(respuesta.json().code, "ASISTENCIA_YA_REGISTRADA");
+          assert.ok(respuesta.json().message.includes(ganadora.horaRegistro.slice(11, 16)));
+        }
+        assert.equal((await marcar("maria", { token })).json().code, "ASISTENCIA_YA_REGISTRADA");
+        assert.deepEqual(await marcasDeAsistencia(claseId), [original]);
+      } finally {
+        await pool.query("delete from classes where id=$1", [claseId]);
+      }
+    }
   });
 
   test("MAR-06: una cancelación confirmada mientras el escaneo espera impide registrar asistencia", async () => {
@@ -147,11 +156,12 @@ describe("Característica: Registrar y consultar asistencia", () => {
     let pendiente: ReturnType<typeof marcar> | undefined;
     try {
       await cliente.query("begin");
+      const bloqueo = await cliente.query<{ pid: number }>("select pg_backend_pid() as pid");
       await cliente.query("select id from classes where id = $1 for update", [clases.principal]);
       await cliente.query("update classes set estado = 'CANCELADA' where id = $1", [clases.principal]);
       pendiente = marcar("maria", { token: tokenVigente(clases.principal) });
       const respuestaPendiente = Promise.resolve(pendiente);
-      await esperarSolicitudBloqueada();
+      await esperarBloqueadas(bloqueo.rows[0]!.pid);
       await cliente.query("commit");
       const respuesta = await respuestaPendiente;
       assert.equal(respuesta.statusCode, 409, respuesta.body);
@@ -172,10 +182,11 @@ describe("Característica: Registrar y consultar asistencia", () => {
     reloj.ahora = () => ahora;
     try {
       await cliente.query("begin");
+      const bloqueo = await cliente.query<{ pid: number }>("select pg_backend_pid() as pid");
       await cliente.query("select id from classes where id = $1 for update", [clases.principal]);
       pendiente = marcar("maria", { token: emitirTokenQr(clases.principal, ahora, env.QR_SECRET).token });
       const respuestaPendiente = Promise.resolve(pendiente);
-      await esperarSolicitudBloqueada();
+      await esperarBloqueadas(bloqueo.rows[0]!.pid);
       reloj.ahora = () => ahora + 30_000;
       await cliente.query("commit");
       const respuesta = await respuestaPendiente;
