@@ -17,7 +17,7 @@ export const tiposCorreo = Object.keys(plantillasCorreo) as TipoCorreo[];
 export type DatosCorreo = {
   nombre: string;
   curso: string;
-  cursoId: string;
+  cursoId: string | null;
   detalles: string[];
 };
 

@@ -39,7 +39,7 @@ export type Curso = {
     inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
   requisitoAsistencia: number;
   requisitosConfigurados?: boolean;
-  estadoConvocatoria?: EstadoConvocatoria; tuvoInscripcion?: boolean;
+  fechaCorte?: string | null; estadoConvocatoria?: EstadoConvocatoria; tuvoInscripcion?: boolean;
 }
 export const categoriasCatalogo = ['Educación', 'General', 'Seguridad y salud', 'Tecnología'] as const
 export type ModuloEntrada = { id?: string; titulo: string }

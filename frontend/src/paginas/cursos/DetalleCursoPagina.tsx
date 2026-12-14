@@ -97,7 +97,7 @@ export function DetalleCursoPagina() {
             </>}
           </FilaDato>
         </dl>
-        {!grabado && <SesionesDetalle sesiones={sesiones} />}
+        {!grabado && <SesionesDetalle sesiones={sesiones} gestion={(usuario?.rol === 'ADMIN' || puedeAgregar) && curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA'} />}
         {!modoDemoActivo && agremiado && !suspendido && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
         {agremiado && suspendido && (curso.tuvoInscripcion ? <MiConvocatoria cursoId={id} usuarioId={usuario.id} /> :
           <Aviso tipo="advertencia" titulo={curso.estadoConvocatoria === 'CANCELADA' ? 'Curso cancelado' : 'Curso postergado'} />)}

@@ -32,7 +32,8 @@ en la interfaz no reemplaza esta validación.
 | GET | `/clases/:id` | administrador, coordinador, instructor | |
 | POST | `/clases` | administrador, coordinador | sí |
 | PUT | `/clases/:id` | administrador, coordinador | sí |
-| POST | `/clases/:id/cancelar` | administrador, coordinador | sí |
+| POST | `/clases/:id/cancelar` | administrador o instructor asignado | sí |
+| POST | `/clases/:id/reprogramar` | administrador o instructor asignado | sí |
 | GET | `/clases/:id/inscritos` | administrador, coordinador | |
 | POST | `/clases/:id/inscritos` | administrador, coordinador | sí |
 | GET | `/clases/:id/asistencia` | administrador, coordinador | |

@@ -38,7 +38,7 @@ function ResultadoCorreo({ aviso }: { aviso: AvisoCorreo }) {
       </div>
       {aviso.destinatario && <p className="text-sm text-muted">Evento: {etiquetasTipoCorreo[aviso.tipo]}</p>}
       <div className="flex flex-wrap gap-4 text-sm">
-        <Link className="text-brand underline" to={'/cursos/' + aviso.cursoId}>Curso #{aviso.cursoId}</Link>
+        {aviso.cursoId ? <Link className="text-brand underline" to={'/cursos/' + aviso.cursoId}>Curso #{aviso.cursoId}</Link> : 'Clase independiente'}
         {aviso.pagoId && <Link className="text-brand underline" to={'/admin/pagos?pago=' + aviso.pagoId}>Pago #{aviso.pagoId}</Link>}
       </div>
       <p className="text-sm text-muted">{aviso.intentos} {aviso.intentos === 1 ? 'intento' : 'intentos'} · Registrado el {hora(aviso.creadoEn)}</p>

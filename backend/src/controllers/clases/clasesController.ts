@@ -15,7 +15,8 @@ export function clasesController(servicio: ClasesService): FastifyPluginAsync {
 
     app.post("/api/clases", async (request, reply) => reply.code(201).send(await servicio.crear(request.body, request.usuario!.id)));
     app.put("/api/clases/:id", async (request: ConId) => servicio.actualizar(idDe(request), request.body, request.usuario!.id));
-    app.post("/api/clases/:id/cancelar", async (request: ConId) => servicio.cancelar(idDe(request), request.usuario!.id));
+    app.post("/api/clases/:id/reprogramar", async (request: ConId) => servicio.reprogramar(idDe(request), request.body, request.usuario!));
+    app.post("/api/clases/:id/cancelar", async (request: ConId) => servicio.cancelar(idDe(request), request.body, request.usuario!));
 
     app.get("/api/clases/:id/inscritos", async (request: ConId) => servicio.inscritos(idDe(request)));
     app.post("/api/clases/:id/inscritos", async (request: ConId, reply) => reply.code(201).send(await servicio.inscribir(idDe(request), request.body)));

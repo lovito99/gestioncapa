@@ -126,6 +126,7 @@ export function DetalleClasePagina() {
           </Link>
         </div>
       </header>
+      {cancelada && c.motivoCancelacion && <p className="text-sm wrap-anywhere text-muted">Motivo de cancelación · {c.motivoCancelacion}</p>}
 
       <section aria-label="Datos de la clase" className="flex flex-wrap gap-4 rounded-xl border border-line bg-white px-4 pt-5 pb-4">
         <Dato icono={Calendar}>{fechaCorta(c.fecha)}</Dato>

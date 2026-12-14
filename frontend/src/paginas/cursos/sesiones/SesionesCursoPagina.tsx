@@ -1,3 +1,4 @@
+import { AccionesSesion } from '@/paginas/cursos/sesiones/AccionesSesion'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, Plus, SlidersHorizontal, Video } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -91,6 +92,7 @@ export function SesionesCursoPagina() {
                       <Icono className="mt-px size-3.5 shrink-0" aria-hidden />
                       {lugarSesion(s)}{s.id === proximaVirtual && ' · se habilita 15 min antes'}
                     </p>
+                    {curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA' && <AccionesSesion sesion={s} />}
                   </div>
                   {curso.estado !== 'CERRADO' && (
                     <Link to={`/admin/cursos/${curso.id}/sesiones/${s.id}/editar`} aria-label={`Editar ${nombre}`}

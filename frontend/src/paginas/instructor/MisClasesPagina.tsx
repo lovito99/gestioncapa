@@ -1,3 +1,4 @@
+import { AccionesSesion } from '@/paginas/cursos/sesiones/AccionesSesion'
 import { DoorOpen, QrCode } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
@@ -20,7 +21,7 @@ export function MisClasesPagina() {
       <div className="mx-auto flex max-w-300 flex-col gap-6 py-8 sm:px-6">
         <header>
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.36px] text-ink">Mis clases</h1>
-          <p className="mt-1 text-sm leading-5 text-muted">Clases presenciales asignadas a ti</p>
+          <p className="mt-1 text-sm leading-5 text-muted">Sesiones programadas a tu cargo</p>
         </header>
 
         <section className="overflow-hidden rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
@@ -60,6 +61,7 @@ export function MisClasesPagina() {
                         {clase.modalidad !== 'VIRTUAL' && (!clase.encargadoId || clase.encargadoId === usuario?.id) &&
                           <Link to={`/instructor/clases/${clase.id}/puerta`} className="ml-3 font-semibold text-brand underline">Asistencia en puerta</Link>}
                         <Link to={`/instructor/clases/${clase.id}/asistencia`} className="ml-3 font-semibold text-brand underline">Ver asistencia</Link>
+                        <AccionesSesion sesion={clase} />
                       </td>
                     </tr>
                   ))}

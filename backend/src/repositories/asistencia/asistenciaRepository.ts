@@ -91,13 +91,13 @@ export function crearAsistenciaRepository(pool: Consultor): AsistenciaRepository
       return resultado.rows;
     },
     async clasesDeParticipante(usuarioId) {
-      const resultado = await pool.query<ClaseDeParticipante>(
+      const resultado = await pool.query<Omit<ClaseDeParticipante, "motivoCancelacion"> & { motivoCancelacion: string | null }>(
         `select c.id::text as id, c.nombre,
                 json_build_object('id', i.id::text, 'nombre', i.name) as instructor,
                 to_char(c.fecha, 'YYYY-MM-DD') as fecha,
                 to_char(c.hora_inicio, 'HH24:MI') as "horaInicio",
                 to_char(c.hora_fin, 'HH24:MI') as "horaFin",
-                c.lugar, c.estado, c.modalidad, (c.modalidad <> 'VIRTUAL' and c."qrRotatorio") as "qrRotatorio",
+                c.lugar, c.estado, c."motivoCancelacion", c.modalidad, (c.modalidad <> 'VIRTUAL' and c."qrRotatorio") as "qrRotatorio",
                 to_char(a.timestamp_lima, ${formatoIsoLima}) as "miAsistencia"
          from enrollments e
          join classes c on c.id = e.class_id
@@ -107,8 +107,9 @@ export function crearAsistenciaRepository(pool: Consultor): AsistenciaRepository
          order by c.fecha, c.hora_inicio, c.id`,
         [usuarioId]
       );
-      return resultado.rows.map(({ modalidad, qrRotatorio, ...clase }) => ({
+      return resultado.rows.map(({ modalidad, qrRotatorio, motivoCancelacion, ...clase }) => ({
         ...clase,
+        ...(motivoCancelacion ? { motivoCancelacion } : {}),
         ...(modalidad !== undefined && modalidad !== "PRESENCIAL" ? { modalidad } : {}),
         ...(qrRotatorio === false ? { qrRotatorio } : {})
       }));

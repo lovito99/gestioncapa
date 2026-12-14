@@ -32,7 +32,7 @@ test('HU29: un cambio real y la cancelación avisan una vez al inscrito del curs
   const cambios = { ...datos, instructorId: usuarios.get('docente')!.id, lugar: 'Sala 2' };
   const ediciones = await Promise.all([llamar('admin', 'PUT', ruta, cambios), llamar('admin', 'PUT', ruta, cambios)]);
   assert.deepEqual(ediciones.map(respuesta => respuesta.statusCode), [200, 200], ediciones[0]!.body);
-  assert.equal((await llamar('admin', 'POST', ruta + '/cancelar')).statusCode, 200);
+  assert.equal((await llamar('admin', 'POST', ruta + '/cancelar', { motivo: 'Cambio de sede' })).statusCode, 200);
   assert.equal((await llamar('admin', 'POST', ruta + '/cancelar')).statusCode, 409);
   const { rows } = await pool.query(`select "usuarioId"::text,datos->'detalles' as detalles from "notificacionesCorreo"
     where "cursoId"=$1 and tipo='CAMBIO_SESION' order by "creadoEn"`, [c.id]);
@@ -54,6 +54,11 @@ before(async () => {
 });
 after(async () => {
   await retirarPadron?.();
+  const ids = [...usuarios.values()].map(persona => persona.id);
+  const salas = 'select identificador from reuniones where "creadorIdentificador"=any($1::bigint[])';
+  await pool.query(`delete from "notificacionesReunion" where "reunionIdentificador" in (${salas})`, [ids]);
+  await pool.query(`delete from "participantesReunion" where "reunionIdentificador" in (${salas})`, [ids]);
+  await pool.query('delete from reuniones where "creadorIdentificador"=any($1::bigint[])', [ids]);
   await pool.query('delete from classes where instructor_id=any($1::bigint[])', [[...usuarios.values()].map(p => p.id)]);
   await pool.query('delete from cursos where creador_id=any($1::bigint[])', [[...usuarios.values()].map(p => p.id)]);
   await pool.query('delete from users where id=any($1::bigint[])', [[...usuarios.values()].map(p => p.id)]);
@@ -163,4 +168,67 @@ test('HU-13: las rutas de clases tampoco permiten acceso a sesiones de otro inst
   await llamar('colegiado','POST',`/api/cursos/${cursoId}/inscribirme`);
   assert.equal((await llamar('admin','POST',`/api/clases/${id}/inscritos`,{email:`sesiones-${org}-colegiado@prueba.local`})).statusCode,409,'La inscripción de curso ya añade las sesiones');
   assert.equal((await pool.query('select user_id::text from enrollments where class_id=$1', [id])).rows[0].user_id, usuarios.get('colegiado')!.id);
+});
+
+test('HU-24: el instructor reprograma sin perder asistencia y cancela con aviso y bloqueo de ambos accesos', async () => {
+  const c = await curso('HIBRIDA');
+  const base = '/api/cursos/' + c.id;
+  await llamar('admin', 'POST', base + '/publicar');
+  assert.equal((await llamar('colegiado', 'POST', base + '/inscribirme')).statusCode, 201);
+  const alta = await llamar('admin', 'POST', base + '/sesiones', sesion({ fecha: '2035-05-10', modalidad: 'AMBAS' }));
+  assert.equal(alta.statusCode, 201, alta.body);
+  const { id } = alta.json();
+  const ruta = '/api/clases/' + id;
+  const cambio = ruta + '/reprogramar';
+  const horario = { fecha: '2035-05-11', horaInicio: '11:00', horaFin: '12:00' };
+  const motivo = { motivo: '  Cierre del auditorio  ' };
+  const alumno = usuarios.get('colegiado')!.id;
+  await pool.query('insert into attendances(class_id,user_id,created_by) values($1,$2,$2)', [id, alumno]);
+  for (const actor of ['colegiado', 'otroDocente']) {
+    assert.equal((await llamar(actor, 'POST', cambio, horario)).statusCode, 403);
+    assert.equal((await llamar(actor, 'POST', ruta + '/cancelar', motivo)).statusCode, 403);
+  }
+  for (const cuerpo of [{ motivo: ' ' }, { motivo: 'x'.repeat(501) }, {}]) {
+    assert.equal((await llamar('docente', 'POST', ruta + '/cancelar', cuerpo)).statusCode, 422);
+  }
+  for (const cambioInvalido of [{ instructorId: '2' }, { horaFin: '10:00' }, { fecha: '2035-02-30' }]) {
+    assert.equal((await llamar('docente', 'POST', cambio, { ...horario, ...cambioInvalido })).statusCode, 422);
+  }
+  assert.equal((await llamar('admin', 'POST', base + '/sesiones', sesion({ fecha: horario.fecha }))).statusCode, 201);
+  assert.equal((await llamar('docente', 'POST', cambio, { ...horario, horaInicio: '10:59' })).statusCode, 409);
+  const cambios = await Promise.all(['docente', 'admin'].map(actor => llamar(actor, 'POST', cambio, horario)));
+  for (const respuesta of cambios) {
+    assert.equal(respuesta.statusCode, 200, respuesta.body);
+    assert.equal(respuesta.json().fecha, horario.fecha);
+  }
+  assert.equal((await pool.query('select 1 from attendances where class_id=$1 and user_id=$2', [id, alumno])).rowCount, 1);
+  const pendiente = async () => (await llamar('colegiado', 'GET', '/api/inicio')).json().sesiones.items
+    .some((s: { id: string }) => s.id === id);
+  assert.equal(await pendiente(), true);
+  const sala = (await pool.query(`select identificador, to_char("inicioProgramado" at time zone 'America/Lima','YYYY-MM-DD HH24:MI') as inicio
+    from reuniones where "claseIdentificador"=$1`, [id])).rows[0];
+  assert.equal(sala.inicio, '2035-05-11 11:00');
+  const reunion = '/api/reuniones/' + sala.identificador;
+  assert.equal((await llamar('docente', 'POST', reunion + '/iniciar')).statusCode, 200);
+  const baja = await llamar('docente', 'POST', ruta + '/cancelar', motivo);
+  assert.equal(baja.statusCode, 200, baja.body);
+  assert.equal(baja.json().estado, 'CANCELADA');
+  assert.equal(await pendiente(), false);
+  const inscrito = (await llamar('colegiado', 'GET', '/api/participante/clases')).json().find((s: { id: string }) => s.id === id);
+  assert.equal(inscrito.motivoCancelacion, motivo.motivo.trim());
+  assert.equal((await pool.query(`select 1 from "notificacionesReunion" where "reunionIdentificador"=$1 and estado='pendiente'`, [sala.identificador])).rowCount, 0);
+  assert.equal((await llamar('admin', 'GET', ruta)).json().motivoCancelacion, motivo.motivo.trim());
+  assert.equal((await llamar('docente', 'GET', '/api/instructor/clases')).json().some((s: { id: string }) => s.id === id), false);
+  for (const respuesta of [
+    await llamar('docente', 'GET', ruta + '/qr'), await llamar('docente', 'POST', cambio, horario),
+    await llamar('docente', 'POST', reunion + '/iniciar'), await llamar('colegiado', 'POST', reunion + '/credencial'),
+  ]) {
+    assert.equal(respuesta.statusCode, 409, respuesta.body);
+    assert.match(respuesta.json().message, /cancelada/i);
+  }
+  const avisos = (await pool.query(`select "usuarioId"::text,datos->'detalles' as detalles from "notificacionesCorreo"
+    where "cursoId"=$1 and tipo='CAMBIO_SESION' order by "creadoEn"`, [c.id])).rows;
+  assert.deepEqual(avisos.map(fila => fila.usuarioId), [alumno, alumno]);
+  assert.match(avisos[0].detalles.join(' '), /2035-05-10.*2035-05-11/);
+  assert.match(avisos[1].detalles.join(' '), /Cierre del auditorio/);
 });

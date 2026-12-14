@@ -96,7 +96,7 @@ test('HU36-03/07: editar y cancelar recalculan el curso y sincronizan la sala de
   assert.equal((await llamar('admin', 'PUT', ruta, { ...base, modalidad: 'AMBAS', lugar: 'Aula 3' })).statusCode, 200);
   assert.deepEqual((await reunionesDe(creada.id)).map(r => r.estado), ['cancelada', 'programada']);
   assert.equal(await modalidadDe(id), 'HIBRIDA');
-  assert.equal((await llamar('admin', 'POST', `${ruta}/cancelar`)).statusCode, 200);
+  assert.equal((await llamar('admin', 'POST', `${ruta}/cancelar`, { motivo: 'Cambio de sede' })).statusCode, 200);
   assert.deepEqual((await reunionesDe(creada.id)).map(r => r.estado), ['cancelada', 'cancelada']);
   assert.equal(await modalidadDe(id), 'PRESENCIAL', 'sin sesiones programadas vuelve a la planificada');
 });

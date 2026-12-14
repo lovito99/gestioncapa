@@ -34,7 +34,8 @@ y agremiado (`AGREMIADO`). HU-35 convierte coordinadores a administradores sin c
 | GET | `/clases/:id` | administrador e instructor (solo su clase) | `200 Clase` | 404 `CLASE_NO_EXISTE` |
 | POST | `/clases` `ClaseEntrada` | administrador | `201 Clase` | 422 `VALIDACION` (con `fields`), 409 `CONFLICTO_HORARIO` (con `details.claseId`) |
 | PUT | `/clases/:id` `ClaseEntrada` | administrador | `200 Clase` | igual que el anterior, más 404 |
-| POST | `/clases/:id/cancelar` | administrador | `200 Clase`, con `estado: "CANCELADA"` | 404 |
+| POST | `/clases/:id/reprogramar` `{fecha, horaInicio, horaFin}` | administrador o instructor asignado | `200 Clase` | 403, 404, 409 `CONFLICTO_HORARIO`, `CLASE_CANCELADA` o `CURSO_CERRADO`, 422 `VALIDACION` |
+| POST | `/clases/:id/cancelar` `{motivo}` | administrador o instructor asignado | `200 Clase` con `estado: "CANCELADA"` y `motivoCancelacion` | 403, 404, 409 `CLASE_CANCELADA` o `CURSO_CERRADO`, 422 `VALIDACION` |
 | GET | `/clases/:id/inscritos` | administrador | `200 [{id, nombre, email}]` | 404 |
 | POST | `/clases/:id/inscritos` `{email}` | administrador | `201 Participante` | 422 `VALIDACION` (`fields.email`), 404 `PARTICIPANTE_NO_EXISTE`, 409 `YA_INSCRITO` (con `details.participanteId` y `details.inscritoEn`), 409 `CLASE_CANCELADA` |
 | GET | `/clases/:id/asistencia` | administrador | `200 {inscritos, presentes, ausentes, registros: [{participante, estado: "PRESENTE"/"AUSENTE", horaRegistro}]}` | 404 |
@@ -74,6 +75,17 @@ Las pruebas en `frontend/src/mocks/asistencia.test.ts` (`npm test -w frontend`) 
 - **Anti-duplicado:** la asistencia debe ser única por (clase, participante) con una restricción `UNIQUE` en la base de datos.
 - **Clase cancelada:** no acepta inscripciones (409 `CLASE_CANCELADA`) ni genera QR.
 - **Sesión expirada:** responder 401 en cualquier ruta protegida hace que el frontend cierre la sesión.
+
+### HU-24 · Cambios de sesión
+
+El administrador y el instructor asignado pueden gestionar la sesión desde el curso o desde sus clases. La edición completa por `PUT` sigue reservada al administrador.
+
+- Reprogramar acepta únicamente `fecha` en formato `YYYY-MM-DD`, `horaInicio` y `horaFin` en formato `HH:mm` de Lima. La fecha debe ser posterior al corte configurado. Los horarios contiguos se permiten. La operación conserva el identificador, las inscripciones y la asistencia. Repetir el mismo horario devuelve la sesión sin duplicar el aviso.
+- Cancelar exige un motivo de 1 a 500 caracteres tras recortar espacios. Para clientes anteriores se conserva la petición sin cuerpo del administrador en clases sin curso. Las cancelaciones históricas pueden carecer de motivo.
+- La sesión cancelada sale de la agenda. El inscrito conserva la consulta del motivo en `GET /participante/clases`. Emitir el QR, iniciar la sala u obtener una credencial de ingreso devuelve 409 `CLASE_CANCELADA`. Las salas finalizadas conservan su historial.
+- Cada cambio efectivo encola un correo `CAMBIO_SESION` por agremiado activo inscrito, con acceso vigente cuando hay curso. Incluye el motivo de cancelación o el horario anterior y el nuevo. Los avisos de clases independientes admiten `cursoId: null` y enlazan a Mis clases. El envío depende del procesamiento de la cola de HU-29 y de la configuración SMTP.
+
+Aplicar la migración `0054-cambiosSesion.sql` antes de desplegar la API. Ver [especificación HU-24](esp/sprints/programacion/hu-24/SPEC.md).
 
 ## 5. Diferencias con el backend actual
 
@@ -450,7 +462,7 @@ del certificado; una asistencia QR previa se conserva. Detalle y evidencia:
 | Método/ruta | Cambio |
 | --- | --- |
 | POST /api/cursos/:id/sesiones, POST /api/clases, PUT /api/clases/:id | Campo opcional `modalidad`: `PRESENCIAL`, `VIRTUAL` o `AMBAS` (otro valor → 422). Sin él: `PRESENCIAL` al crear y la actual al editar. `lugar` es obligatorio salvo en `VIRTUAL`, que guarda «Aula virtual». Recalculan la modalidad del curso y sincronizan su sala en la misma transacción |
-| POST /api/clases/:id/cancelar | Recalcula el curso y cancela la sala aún programada |
+| POST /api/clases/:id/cancelar | Recalcula el curso y cancela las salas programadas o iniciadas de la sesión |
 | POST /api/cursos/:id/sesiones | 409 `CURSO_GRABADO` si el curso es grabado |
 | POST /api/cursos, GET /api/catalogo/cursos/pagina | `modalidad` admite `GRABADO` (alta y filtro) |
 | GET /api/cursos/:id | `modalidad` calculada: todas presenciales → `PRESENCIAL`; todas virtuales → `VIRTUAL`; mezcla o «ambas» → `HIBRIDA`; sin sesiones programadas, la elegida al crear. Cada sesión trae `modalidad` y `reunion: {identificador,estado} \| null` (solo para ADMIN, instructor asignado o colegiado con acceso al curso) |
