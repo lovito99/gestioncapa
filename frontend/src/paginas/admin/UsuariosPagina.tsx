@@ -9,12 +9,31 @@ import { Etiqueta } from '@/components/ui/Etiqueta'
 import { Entrada, Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 
-type Persona = { id: string; nombre: string; email: string; dni?: string | null; rol: 'admin' | 'instructor' | 'agremiado'; activo: boolean }
 const nombresRol = { admin: 'Administrador', instructor: 'Instructor', agremiado: 'Agremiado' }
+const estadosPadron = {
+  HABILITADO: 'Habilitado',
+  INHABILITADO: 'Inhabilitado',
+  NO_ENCONTRADO: 'No figura en el padrón',
+  SIN_VINCULO: 'Vínculo sin verificar',
+  SIN_DNI: 'Sin DNI',
+  NO_DISPONIBLE: 'Padrón no disponible',
+}
+type Persona = {
+  id: string
+  nombre: string
+  email: string
+  dniParcial: string | null
+  rol: keyof typeof nombresRol
+  activo: boolean
+  habilitacion: keyof typeof estadosPadron
+}
+const tamanoPagina = 20
+
 export function UsuariosPagina() {
   const cache = useQueryClient()
   const [pagina, cambiarPagina] = useState(1)
   const [buscar, cambiarBuscar] = useState('')
+  const [rol, cambiarRol] = useState('')
   const [editar, cambiarEditar] = useState<Persona | null>(null)
   const [formulario, cambiarFormulario] = useState(false)
   const [guardando, cambiarGuardando] = useState(false)
@@ -25,7 +44,26 @@ export function UsuariosPagina() {
       api.put(`/usuarios/${persona.id}`, { nombre: persona.nombre, rol: persona.rol, activo: !persona.activo, motivo }),
     onSuccess: async () => { cambiarEstadoDe(null); await cache.invalidateQueries({ queryKey: ['usuarios'] }); await cache.invalidateQueries({ queryKey: ['colegiados'] }) },
   })
-  const consulta = useQuery({ queryKey: ['usuarios',pagina,buscar], queryFn: async () => (await api.get<{ items: Persona[]; total: number }>('/usuarios',{ params: { pagina,buscar,tamanoPagina:20 } })).data })
+  const parametros = { pagina, buscar: buscar.trim(), tamanoPagina, rol: rol || undefined }
+  const consulta = useQuery({
+    queryKey: ['usuarios', parametros],
+    queryFn: async ({ signal }) => (await api.get<{ items: Persona[]; total: number }>('/usuarios', { params: parametros, signal })).data,
+    gcTime: 0,
+  })
+  const totalPaginas = consulta.data ? Math.max(1, Math.ceil(consulta.data.total / tamanoPagina)) : undefined
+  // Una edición puede retirar la última coincidencia de la página actual.
+  if (totalPaginas !== undefined && pagina > totalPaginas) cambiarPagina(totalPaginas)
+
+  function irAPagina(destino: number) {
+    cambiarPagina(destino)
+    window.scrollTo(0, 0)
+  }
+
+  function limpiarBusqueda() {
+    cambiarPagina(1)
+    cambiarBuscar('')
+    cambiarRol('')
+  }
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault(); cambiarError(''); cambiarGuardando(true)
     const datos = new FormData(evento.currentTarget)
@@ -33,7 +71,7 @@ export function UsuariosPagina() {
     const email = String(datos.get('email')).trim().toLowerCase()
     const nombre = editar ? String(datos.get('nombre')) : `${String(datos.get('nombres')).trim()} ${String(datos.get('apellidos')).trim()}`
     const cuerpo = { nombre, rol: String(datos.get('rol')), activo: datos.get('activo')==='si', motivo: String(datos.get('motivo')),
-      ...(!editar || email !== editar.email.toLowerCase() ? { email } : {}), ...(dni && dni !== editar?.dni ? { dni } : {}) }
+      ...(!editar || email !== editar.email.toLowerCase() ? { email } : {}), ...(dni ? { dni } : {}) }
     try {
       if (editar) await api.put(`/usuarios/${editar.id}`,cuerpo)
       else await api.post('/usuarios',{ ...cuerpo,password:String(datos.get('password')) })
@@ -55,7 +93,9 @@ export function UsuariosPagina() {
             <Campo etiqueta="Nombres"><Entrada name="nombres" required maxLength={60} /></Campo>
             <Campo etiqueta="Apellidos"><Entrada name="apellidos" required maxLength={59} /></Campo>
           </div>}
-        <Campo etiqueta="DNI"><Entrada name="dni" defaultValue={editar?.dni ?? ''} inputMode="numeric" pattern="[0-9]{8}" maxLength={8} /></Campo>
+        <Campo etiqueta="DNI" ayuda={editar?.dniParcial ? `DNI actual ${editar.dniParcial}. Deja el campo vacío para conservarlo.` : 'Ingresa los 8 dígitos.'}>
+          <Entrada name="dni" autoComplete="off" inputMode="numeric" pattern="[0-9]{8}" maxLength={8} />
+        </Campo>
         <Campo etiqueta="Correo electrónico"><Entrada name="email" type="email" defaultValue={editar?.email} required maxLength={180} /></Campo>
         {!editar && <Campo etiqueta={capacidades.contrasenaTemporal ? 'Contraseña temporal' : 'Contraseña inicial'}
           ayuda={capacidades.contrasenaTemporal ? 'Deberá cambiarla en su primer ingreso.' : 'Mínimo 8 caracteres.'}>
@@ -76,25 +116,50 @@ export function UsuariosPagina() {
 
   const abrir = (persona: Persona | null) => { cambiarEditar(persona); cambiarError(''); cambiarFormulario(true) }
   const accion = 'min-h-10 rounded text-sm font-semibold text-brand hover:underline'
-  const columnas = 'md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_8rem_7rem_10rem]'
+  const columnas = 'lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.5fr)_7rem_7rem_9rem_9rem]'
 
-  return <div className="mx-auto w-full max-w-280 space-y-5 px-4 py-6 wrap-anywhere sm:px-8 sm:py-10">
+  return <div className="mx-auto w-full max-w-300 space-y-5 px-4 py-6 wrap-anywhere sm:px-8 sm:py-10">
     <div>
       <h1 className="font-serif text-2xl font-bold text-ink">Usuarios</h1>
       <p className="mt-1 text-sm text-muted">Crea cuentas, asigna roles y desactiva accesos.</p>
     </div>
-    <Campo etiqueta="Buscar"><Entrada type="search" placeholder="Nombre o correo" value={buscar} onChange={e => { cambiarBuscar(e.target.value); cambiarPagina(1) }} /></Campo>
+    <div className="grid gap-3 sm:grid-cols-[1fr_13rem]">
+      <Campo etiqueta="Buscar" ayuda="Para buscar por DNI, ingresa los 8 dígitos.">
+        <Entrada type="search" placeholder="Nombre, DNI o correo" autoComplete="off" maxLength={180}
+          value={buscar} onChange={e => { cambiarBuscar(e.target.value); cambiarPagina(1) }} />
+      </Campo>
+      <Campo etiqueta="Filtrar por rol">
+        <Selector value={rol} onChange={e => { cambiarRol(e.target.value); cambiarPagina(1) }}>
+          <option value="">Todos los roles</option>
+          {Object.entries(nombresRol).map(([valor, nombre]) => <option key={valor} value={valor}>{nombre}</option>)}
+        </Selector>
+      </Campo>
+    </div>
     {consulta.isPending ? <Cargando /> : consulta.isError ? <ErrorCarga mensaje="No pudimos cargar los usuarios." onReintentar={consulta.refetch} /> : <>
-      {!consulta.data.total ? <p className="text-sm text-muted">No hay usuarios que coincidan con la búsqueda.</p> :
+      {!consulta.data.total ? (
+        <div className="space-y-3 rounded-xl border border-line bg-white p-5 text-sm">
+          <p role="status" className="text-muted">
+            <strong className="block text-ink">No encontramos usuarios que coincidan.</strong>
+            Revisa el nombre, el DNI de 8 dígitos o el correo. También puedes quitar el filtro de rol.
+          </p>
+          <Boton variante="secundario" onClick={limpiarBusqueda}>Limpiar búsqueda</Boton>
+        </div>
+      ) :
         <div className="overflow-hidden rounded-xl border border-line bg-white">
-          <div aria-hidden className={`hidden gap-3 border-b border-line px-4 py-3 text-xs font-medium text-muted uppercase md:grid ${columnas}`}>
-            <span>Nombre</span><span>Correo</span><span>Rol</span><span>Estado</span><span>Acciones</span>
+          <div aria-hidden className={`hidden gap-3 border-b border-line px-4 py-3 text-xs font-medium text-muted uppercase lg:grid ${columnas}`}>
+            <span>Nombre y DNI</span><span>Correo</span><span>Rol</span><span>Estado</span><span>Habilitación</span><span>Acciones</span>
           </div>
-          <ul className="divide-y divide-line">{consulta.data.items.map(p => <li key={p.id} className={`grid gap-x-3 gap-y-1 px-4 py-3 text-sm md:items-center ${columnas}`}>
-            <span className="font-semibold text-ink md:font-normal">{p.nombre}</span>
+          <ul className="divide-y divide-line">{consulta.data.items.map(p => <li key={p.id} className={`grid gap-x-3 gap-y-1 px-4 py-3 text-sm lg:items-center ${columnas}`}>
+            <span className="font-semibold text-ink">
+              {p.nombre}
+              <span className="block text-xs font-normal text-muted">DNI {p.dniParcial ?? 'no registrado'}</span>
+            </span>
             <span className="text-muted">{p.email}</span>
             <span className="text-muted">{nombresRol[p.rol]}</span>
             <span><Etiqueta tono={p.activo ? 'exito' : 'neutro'}>{p.activo ? 'Activo' : 'Desactivado'}</Etiqueta></span>
+            <span className={p.habilitacion === 'INHABILITADO' ? 'text-danger-strong' : 'text-muted'}>
+              <span className="lg:sr-only">Habilitación · </span>{estadosPadron[p.habilitacion]}
+            </span>
             <span className="flex gap-4">
               <button type="button" className={accion} aria-label={`Editar ${p.nombre}`} onClick={() => abrir(p)}>Editar</button>
               <button type="button" className={accion} aria-label={`${p.activo ? 'Desactivar' : 'Activar'} ${p.nombre}`}
@@ -103,11 +168,11 @@ export function UsuariosPagina() {
           </li>)}</ul>
         </div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 text-sm">
-          <Boton variante="secundario" disabled={pagina===1} onClick={() => cambiarPagina(pagina-1)}>Anterior</Boton>
-          <span>Página {pagina}</span>
-          <Boton variante="secundario" disabled={pagina*20>=consulta.data.total} onClick={() => cambiarPagina(pagina+1)}>Siguiente</Boton>
-        </div>
+        {consulta.data.total > 0 && <div className="flex flex-wrap items-center gap-3 text-sm">
+          <Boton variante="secundario" disabled={pagina === 1} onClick={() => irAPagina(pagina - 1)}>Anterior</Boton>
+          <span>Página {pagina} de {totalPaginas}</span>
+          <Boton variante="secundario" disabled={pagina * tamanoPagina >= consulta.data.total} onClick={() => irAPagina(pagina + 1)}>Siguiente</Boton>
+        </div>}
         <Boton onClick={() => abrir(null)}>Nuevo usuario</Boton>
       </div>
     </>}

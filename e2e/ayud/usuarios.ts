@@ -31,3 +31,41 @@ export async function flujoUsuarios(page: Page, cuenta: Parameters<typeof entrar
   await expect(fila).toContainText(/Instructor\s*Activo/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 }
+
+export async function buscarColegiado(page: Page, cuenta: Parameters<typeof entrar>[1], dni: string) {
+  await entrar(page, cuenta)
+  await irPorMenu(page, 'Usuarios')
+  const buscar = page.getByRole('searchbox', { name: 'Buscar' })
+  const rol = page.getByRole('combobox', { name: 'Filtrar por rol' })
+  await rol.selectOption('agremiado')
+  const correo = 'maria.quispe@demo.cpppregion-cusco.com'
+  const fila = page.getByRole('listitem').filter({ hasText: correo })
+  await buscar.fill('QUISPE')
+  await expect(fila).toBeVisible()
+  await expect(page.getByText('lucia.paredes@cpppregion-cusco.com')).toHaveCount(0)
+  await buscar.fill('MARIA.QUISPE@DEMO')
+  await expect(fila).toContainText(/Agremiado\s*Activo/)
+  const peticion = page.waitForResponse(respuesta => {
+    const url = new URL(respuesta.url())
+    return url.pathname === '/api/usuarios' && url.searchParams.get('buscar') === dni
+  })
+  await buscar.fill(dni)
+  const respuesta = await peticion
+  expect(respuesta.status()).toBe(200)
+  expect(await respuesta.text()).not.toContain(dni)
+  await expect(fila).toContainText('•••• ' + dni.slice(-4))
+  await expect(fila).toContainText('Habilitado')
+  await expect(fila).not.toContainText(dni)
+  await fila.getByRole('button', { name: /^Editar / }).click()
+  await expect(page.getByLabel('DNI', { exact: true })).toHaveValue('')
+  await page.getByLabel('Motivo del cambio').fill('Comprobar conservación del DNI')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(fila).toContainText('Habilitado')
+  await buscar.fill('sin-coincidencias-hu27')
+  await expect(page.getByRole('status')).toContainText('Revisa')
+  await page.getByRole('button', { name: 'Limpiar búsqueda' }).click()
+  await expect(buscar).toHaveValue('')
+  await expect(rol).toHaveValue('')
+  await expect(page.getByRole('button', { name: /^Editar / }).first()).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+}

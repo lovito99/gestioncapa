@@ -1,3 +1,4 @@
+import { padronVigente } from "./padron.js";
 import { verificaciones, pendientesDeCurso } from "./verificacionesRepository.js";
 import type { PoolClient } from "pg";
 import { pool, type Consultor } from "../../shared/database.js";
@@ -37,9 +38,6 @@ export type InscripcionesRepository = {
   afiliacion(dni: string, usuarioId: number): Promise<Afiliacion | undefined>;
   dniDe(usuarioId: number): Promise<string | null>;
 };
-
-const padronVigente = `r.id=1 and r."validadoEn"<=statement_timestamp()
-  and r."vigenteHasta">statement_timestamp() and exists(select 1 from "padronCppp")`;
 
 export async function consultarAfiliacion(conexion: Consultor, dni: string, usuarioId: number) {
   return (await conexion.query<Afiliacion>(
