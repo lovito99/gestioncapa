@@ -17,16 +17,20 @@ export type Curso = {
   estadoInscripcion?: "EN_CURSO" | "TERMINADO" | "PENDIENTE_PAGO" | "CANCELADA" | null;
   cupos: number; tipoCertificado: string; notaMinima: number; estado: "BORRADOR" | "PUBLICADO" | "CERRADO";
   portadaUrl?: string | null; portadaFuentes?: { url: string; ancho: number }[];
+  requisitosConfigurados?: boolean; requisitoAsistencia?: number;
+  estadoConvocatoria?: 'PENDIENTE' | 'CONFIRMADA' | 'POSTERGADA' | 'CANCELADA';
+  cupoMinimo?: number | null; fechaCorte?: string | null;
 };
 
 /** Condiciones del curso que decide una inscripción, leídas con el curso bloqueado. */
-export type OfertaCurso = Pick<Curso, "estado" | "cupos" | "costo" | "precioGeneral" | "modalidadCobro" | "plazoPagoMinutos" | "versionCobro">;
+export type OfertaCurso = Pick<Curso, "estado" | "cupos" | "costo" | "precioGeneral" | "modalidadCobro" | "plazoPagoMinutos" | "versionCobro" | "estadoConvocatoria"> & { previoPendiente?: string | null };
 
 export type NuevoCurso = {
   titulo: string; descripcion: string; instructorId: string; categoria: string;
   fechaInicio: string | null; fechaFin: string | null; horasLectivas: number; modalidad: ModalidadCurso;
   costo: number; cupos: number; tipoCertificado: "PARTICIPACION" | "APROBACION"; notaMinima: number;
   modulos: { titulo: string }[]; modalidadCobro: ModalidadCobro | null; precioGeneral?: number | undefined; plazoPagoMinutos: number | null;
+  cupoMinimo?: number | null; fechaCorte?: string | null;
 };
 
 export type NuevoMaterial =

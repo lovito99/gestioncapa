@@ -21,6 +21,7 @@ test('REA-02: el login real cumple el contrato del frontend', async ({ request }
 
 test('REA-03: el administrador entra por el navegador al backend real', async ({ page }) => {
   await entrar(page, cuentaReal)
+  await page.getByRole('link', { name: 'Estado del sistema', exact: true }).click()
   await expect(page.getByText('Funcionando', { exact: true })).toHaveCount(3)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Estado del sistema' })).toBeVisible()
@@ -39,7 +40,7 @@ test('REA-04: las credenciales inválidas tienen un error comprensible', async (
   expect(await respuesta.json()).toMatchObject({ code: 'CREDENCIALES_INVALIDAS', message: expect.any(String) })
   await page.goto(rutas.login)
   await completarAcceso(page, datos)
-  await expect(page.getByRole('alert')).toContainText('Correo o contraseña incorrectos')
+  await expect(page.getByRole('alert')).toContainText('El correo o la contraseña no son correctos')
   await expect(page).toHaveURL(rutas.login)
 })
 

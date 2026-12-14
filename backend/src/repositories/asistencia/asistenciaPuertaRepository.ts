@@ -23,7 +23,8 @@ type AccesoPuerta = SesionPuerta & {
 async function accesoDePuerta(consultor: Consultor, claseId: number, usuarioId: number) {
   return (await consultor.query<AccesoPuerta>(
     `select ${camposSesion}, c.instructor_id::text as "instructorId", c.estado,
-       c.modalidad='VIRTUAL' as virtual, coalesce(k.estado='CERRADO',false) as "cursoCerrado",
+       c.modalidad='VIRTUAL' as virtual,
+       coalesce(k.estado='CERRADO' or k."estadoConvocatoria" in ('POSTERGADA','CANCELADA'),false) as "cursoCerrado",
        exists(select 1 from users o where o.id=$2 and o.active and
          (o.role='admin' or (o.role='instructor' and
            o.id=coalesce(c."encargadoAsistenciaId",c.instructor_id)))) as operador
@@ -36,7 +37,8 @@ async function sesionesDelegadas(usuarioId: number) {
     `select ${camposSesion}
      from classes c left join cursos k on k.id=c.curso_id
      where c."encargadoAsistenciaId"=$1 and c.instructor_id<>$1 and c.estado='PROGRAMADA'
-       and c.modalidad in ('PRESENCIAL','AMBAS') and (k.id is null or k.estado<>'CERRADO')
+       and c.modalidad in ('PRESENCIAL','AMBAS')
+       and (k.id is null or (k.estado<>'CERRADO' and k."estadoConvocatoria" not in ('POSTERGADA','CANCELADA')))
      order by c.fecha,c.hora_inicio,c.id`, [usuarioId]
   )).rows;
 }

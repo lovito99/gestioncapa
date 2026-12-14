@@ -21,7 +21,7 @@ export async function credencialDe(usuarioId: number) {
       from enrollments e join classes s on s.id=e.class_id left join cursos c on c.id=s.curso_id
       where e.user_id=$1 and s.estado='PROGRAMADA' and s.modalidad in ('PRESENCIAL','AMBAS')
         and s.fecha+s.hora_inicio >= statement_timestamp() at time zone 'America/Lima'
-        and (s.curso_id is null or (c.estado<>'CERRADO' and "tieneAccesoCurso"(s.curso_id,$1)))
+        and (s.curso_id is null or (c.estado<>'CERRADO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and "tieneAccesoCurso"(s.curso_id,$1)))
       order by s.fecha,s.hora_inicio,s.id limit 1`, [usuarioId])
   ]);
   return {

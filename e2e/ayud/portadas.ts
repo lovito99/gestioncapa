@@ -148,9 +148,11 @@ export async function flujoPortadaCatalogo(page: Page, real: boolean, cursos: Re
   await expect.poll(estilo).not.toBe(reposo)
   await page.mouse.up()
   await expect(page).toHaveURL(`/cursos/${cursos.conImagen.id}`)
-  const grande = page.getByRole('img', { name: cursos.conImagen.titulo, exact: true })
+  const detalle = page.getByRole('main')
+  await expect(detalle.getByRole('heading', { level: 1, name: cursos.conImagen.titulo, exact: true })).toBeVisible()
+  const grande = detalle.getByRole('img', { name: cursos.conImagen.titulo, exact: true })
   await expect(grande).toBeVisible()
-  expect((await grande.boundingBox())!.width).toBeGreaterThan(300)
+  await expect.poll(async () => (await grande.boundingBox({ timeout: 1000 }))?.width ?? 0).toBeGreaterThan(300)
   if (real) await expect.poll(() => grande.evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(/\/grande$/)
 
   if (!real) return

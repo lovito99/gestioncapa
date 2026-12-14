@@ -23,14 +23,16 @@ function repositorioFalso(filas: Fila[]) {
     },
     crear: async ({ hash, ...datos }) => {
       if (correoOcupado(datos.email)) return null;
-      const fila = { ...datos, hash, id: String(usuarios.length + 100) };
+      const fila = { ...datos, dni: datos.dni ?? null, hash, id: String(usuarios.length + 100) };
       usuarios.push(fila);
       return publico(fila);
     },
-    actualizar: async (id, datos) => {
-      if (correoOcupado(datos.email, String(id))) return null;
+    actualizar: async (id, { email, dni, ...datos }) => {
+      if (email && correoOcupado(email, String(id))) return null;
       const fila = usuarios.find((u) => u.id === String(id))!;
       Object.assign(fila, datos);
+      if (email) fila.email = email;
+      if (dni) fila.dni = dni;
       return publico(fila);
     },
     auditar: async (registro) => { auditorias.push(registro); }
@@ -74,7 +76,8 @@ describe("T-26 usuarios: alta", () => {
   test("guarda la clave cifrada, no la devuelve y audita el rol nuevo", async () => {
     const falso = repositorioFalso(base());
     const usuario = await servicio(falso.repositorio).crear(alta, 1);
-    assert.deepEqual(Object.keys(usuario).sort(), ["activo", "email", "id", "nombre", "rol"]);
+    assert.deepEqual(Object.keys(usuario).sort(), ["activo", "dni", "email", "id", "nombre", "rol"]);
+    assert.equal(usuario.dni, null);
     assert.equal(falso.usuarios().find((u) => u.id === usuario.id)!.hash, "cifrada:abcdefgh");
     assert.deepEqual(falso.auditorias(), [{ usuarioId: usuario.id, actorId: 1, nuevo: "instructor", motivo: "Alta" }]);
   });

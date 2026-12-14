@@ -1,5 +1,7 @@
 import { handlersUsuarios } from './usuarios'
 import { estadoLegalDemo, handlersLegales, registrarAceptacionDemo, rechazoLegalDemo, revisionLegalDemo } from './legal'
+import { handlersCuenta } from './cuenta'
+import { panelInicioDemo } from './inicio'
 import { esquemaRegistro } from '@/lib/registro'
 import { handlersHistorial } from './historial'
 import { handlersCertificados } from './certificados'
@@ -168,6 +170,7 @@ function guardar(entrada: ClaseEntrada, id?: string) {
 
 export const handlers = [
   ...handlersLegales,
+  ...handlersCuenta,
   ...handlersUsuarios,
   ...handlersCursos,
   ...handlersHistorial,
@@ -247,6 +250,12 @@ export const handlers = [
     if (!usuario) return noAutenticado()
     const { password: _omitida, ...publico } = usuario
     return HttpResponse.json({ usuario: publico, consentimiento: estadoLegalDemo(usuario.id, usuario.rol) }, { headers: { 'Cache-Control': 'private, no-store' } })
+  }),
+
+  http.get(`${API}/inicio`, ({ request }) => {
+    const usuario = usuarioDe(request)
+    if (!usuario) return noAutenticado()
+    return HttpResponse.json(panelInicioDemo(usuario), { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 
   // ---------- Catálogos ----------

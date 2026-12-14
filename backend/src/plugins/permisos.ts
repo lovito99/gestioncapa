@@ -8,6 +8,7 @@ export type Permiso = {
   acceso: "publico" | "autenticado" | "revocarSesion" | Rol[];
   /** Acción que crea, modifica o registra datos de negocio. */
   critica?: boolean;
+  permiteConsentimientoPendiente?: boolean;
 };
 
 const rolesGestionClases: Rol[] = ["ADMIN"];
@@ -18,6 +19,20 @@ const rolesGestionClases: Rol[] = ["ADMIN"];
  * de lo contrario el servidor no arranca.
  */
 export const permisos: Permiso[] = [
+  { metodo: 'GET', ruta: '/api/admin/cursos/:id/convocatoria', acceso: ['ADMIN'] },
+  { metodo: 'PUT', ruta: '/api/admin/cursos/:id/convocatoria', acceso: ['ADMIN'], critica: true },
+  { metodo: 'POST', ruta: '/api/admin/cursos/:id/convocatoria/decidir', acceso: ['ADMIN'], critica: true },
+  { metodo: 'GET', ruta: '/api/admin/convocatorias', acceso: ['ADMIN'] },
+  { metodo: 'GET', ruta: '/api/cursos/:id/mi-convocatoria', acceso: ['AGREMIADO'] },
+  { metodo: 'POST', ruta: '/api/pagos/:id/opcion-cancelacion', acceso: ['AGREMIADO'], critica: true },
+  { metodo: 'PATCH', ruta: '/api/admin/pagos/:id/opcion-cancelacion', acceso: ['ADMIN'], critica: true },
+  { metodo: 'GET', ruta: '/api/cursos/:id/requisitos/configuracion', acceso: ['INSTRUCTOR'] },
+  { metodo: 'PUT', ruta: '/api/cursos/:id/requisitos/configuracion', acceso: ['INSTRUCTOR'], critica: true },
+  { metodo: 'GET', ruta: '/api/cursos/:id/requisitos', acceso: ['AGREMIADO'] },
+  { metodo: "GET", ruta: "/api/inicio", acceso: ["ADMIN", "INSTRUCTOR", "AGREMIADO"] },
+  { metodo: "GET", ruta: "/api/admin/reportes/cursos/:id", acceso: ["ADMIN"] },
+  { metodo: "GET", ruta: "/api/admin/reportes/indicadores", acceso: ["ADMIN"] },
+  { metodo: "GET", ruta: "/api/admin/reportes/exportar/:formato", acceso: ["ADMIN"] },
   { metodo: 'GET', ruta: '/api/cursos/:id/lecciones', acceso: ['INSTRUCTOR', 'AGREMIADO'] },
   { metodo: 'POST', ruta: '/api/cursos/:id/lecciones', acceso: ['INSTRUCTOR'], critica: true },
   { metodo: 'PUT', ruta: '/api/cursos/:id/lecciones/orden', acceso: ['INSTRUCTOR'], critica: true },
@@ -67,6 +82,7 @@ export const permisos: Permiso[] = [
   { metodo: "GET", ruta: "/api/legal/versiones/:revision", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/consentimientos", acceso: ["AGREMIADO", "INSTRUCTOR"] },
   { metodo: "GET", ruta: "/api/publico/cursos", acceso: "publico" },
+  { metodo: "GET", ruta: "/api/publico/cursos/vigentes", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/:id", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/:id/compartir", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/:id/portada/:version/:variante", acceso: "publico" },
@@ -106,6 +122,12 @@ export const permisos: Permiso[] = [
   { metodo: "GET", ruta: "/health", acceso: "publico" },
   { metodo: "GET", ruta: "/api/health", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/login", acceso: "publico" },
+  { metodo: "POST", ruta: "/api/auth/recuperar", acceso: "publico" },
+  { metodo: "POST", ruta: "/api/auth/recuperar/confirmar", acceso: "publico" },
+  { metodo: "GET", ruta: "/api/perfil", acceso: "autenticado" },
+  { metodo: "PATCH", ruta: "/api/perfil", acceso: "autenticado", critica: true },
+  { metodo: "POST", ruta: "/api/perfil/correo", acceso: "autenticado" },
+  { metodo: "POST", ruta: "/api/perfil/correo/confirmar", acceso: "publico", critica: true },
   { metodo: "POST", ruta: "/api/auth/logout", acceso: "revocarSesion" },
   { metodo: "GET", ruta: "/api/auth/google/estado", acceso: "publico" },
   { metodo: "GET", ruta: "/api/auth/google/callback", acceso: "publico" },
@@ -116,7 +138,9 @@ export const permisos: Permiso[] = [
   { metodo: "POST", ruta: "/api/auth/google/enviar-codigo", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/google/verificar-correo", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/google/cancelar", acceso: "publico" },
-  { metodo: "GET", ruta: "/api/auth/me", acceso: "autenticado" },
+  { metodo: "GET", ruta: "/api/auth/me", acceso: "autenticado", permiteConsentimientoPendiente: true },
+  { metodo: "GET", ruta: "/api/publico/terminos", acceso: "publico" },
+  { metodo: "POST", ruta: "/api/auth/consentimiento", acceso: ["AGREMIADO"], permiteConsentimientoPendiente: true, critica: true },
 
   { metodo: "GET", ruta: "/api/instructores", acceso: rolesGestionClases },
   { metodo: "GET", ruta: "/api/clases", acceso: rolesGestionClases },

@@ -2,6 +2,7 @@
 export const rutas = {
   inicio: '/',
   login: '/login',
+  panel: '/inicio',
   admin: '/admin',
   clases: '/admin/clases',
   nueva: '/admin/clases/nueva',

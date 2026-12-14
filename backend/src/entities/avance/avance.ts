@@ -7,6 +7,7 @@ export type CursoAvance = {
   estado: 'BORRADOR' | 'PUBLICADO' | 'CERRADO';
   instructorId: string;
   medido: boolean;
+  porcentajeVideo?: number;
 };
 
 export type MaterialAvance = {
@@ -95,6 +96,6 @@ export function intervaloAcreditable(
   return limite;
 }
 
-export function alcanzaUmbral(vistoMs: number, duracionMs: number) {
-  return vistoMs * 10 >= duracionMs * 9;
+export function alcanzaUmbral(vistoMs: number, duracionMs: number, porcentaje = 90) {
+  return vistoMs * 100 >= duracionMs * porcentaje;
 }

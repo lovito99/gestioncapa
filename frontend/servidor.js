@@ -4,7 +4,7 @@ import { request as solicitarHttps } from 'node:https'
 import path from 'node:path'
 import { servirVistaCurso } from './vistaCurso.js'
 
-export function crearServidorFrontend({ carpetaDist, backendUrl }) {
+export function crearServidorFrontend({ carpetaDist, backendUrl, proxyApi = true }) {
   const app = express()
   const destino = new URL(backendUrl)
   if (!['http:', 'https:'].includes(destino.protocol)) {
@@ -13,6 +13,9 @@ export function crearServidorFrontend({ carpetaDist, backendUrl }) {
 
   // Conserva /api, el cuerpo y las cabeceras antes de servir las páginas de React.
   app.use('/api', (request, response) => {
+    if (!proxyApi) {
+      return response.status(404).json({ code: 'RUTA_NO_EXISTE', message: 'La ruta solicitada no existe.' })
+    }
     const solicitar = destino.protocol === 'https:' ? solicitarHttps : solicitarHttp
     const solicitud = solicitar(new URL(request.originalUrl, destino), {
       method: request.method,

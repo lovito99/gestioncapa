@@ -20,7 +20,7 @@ export function CertificadosAdminPagina() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold text-ink">Certificados</h1>
-          <p className="text-sm text-muted">Evalúa por inscripción los cursos grabados de aprobación. Los cursos con sesiones se certifican al cerrarlos.</p>
+          <p className="text-sm text-muted">Evalúa las inscripciones de cursos grabados. Los cursos con sesiones se certifican al cerrarlos.</p>
         </div>
         <Link to="/verificar" className={enlace}>
           Verificar un certificado
@@ -45,7 +45,7 @@ export function CertificadosAdminPagina() {
                     Ver certificados
                   </Link>
                 ) : c.estado === 'PUBLICADO' ? (
-                  c.modalidad === 'GRABADO' && c.tipoCertificado === 'APROBACION' ? (
+                  c.modalidad === 'GRABADO' && (c.tipoCertificado === 'APROBACION' || c.requisitosConfigurados) ? (
                     <Link to={`/admin/cursos/${c.id}/certificados`} className={enlace}>Evaluar inscritos</Link>
                   ) : (
                     <Link to={`/admin/cursos/${c.id}/cerrar`} className={enlace}>Cerrar curso</Link>

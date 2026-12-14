@@ -1,9 +1,11 @@
 import type { Pool } from "pg";
 import { esViolacionUnica, type Consultor } from "../../shared/database.js";
 import { conTransaccion } from "../../shared/transaccion.js";
+import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import type { Rol, Usuario } from "../../entities/usuarios/usuario.js";
 
-type DatosUsuario = { nombre: string; email: string; rol: Rol; activo: boolean };
+type DatosUsuario = { nombre: string; email: string; dni?: string | undefined; rol: Rol; activo: boolean };
+type DatosEdicionUsuario = Omit<DatosUsuario, "email"> & { email?: string | undefined };
 type Auditoria = { usuarioId: string; actorId: number; anterior?: string; nuevo: string; motivo: string };
 
 /** Operaciones disponibles dentro de la transacción de gestión de usuarios. */
@@ -15,7 +17,7 @@ export type UsuariosTransaccion = {
   /** Devuelve null si el correo ya pertenece a otra cuenta; la transacción debe abandonarse. */
   crear(datos: DatosUsuario & { hash: string }): Promise<Usuario | null>;
   /** Devuelve null si el correo ya pertenece a otra cuenta; la transacción debe abandonarse. */
-  actualizar(id: number, datos: DatosUsuario): Promise<Usuario | null>;
+  actualizar(id: number, datos: DatosEdicionUsuario): Promise<Usuario | null>;
   auditar(registro: Auditoria): Promise<void>;
 };
 
@@ -24,7 +26,7 @@ export type UsuariosRepository = {
   enTransaccion<T>(trabajo: (tx: UsuariosTransaccion) => Promise<T>): Promise<T>;
 };
 
-const columnas = "id::text,name as nombre,email,role as rol,active as activo";
+const columnas = "id::text,name as nombre,email,dni,role as rol,active as activo";
 // Bloqueo consultivo compartido por todas las operaciones de gestión de usuarios.
 const claveGestion = 351426;
 
@@ -32,6 +34,9 @@ async function siCorreoLibre(consulta: Promise<{ rows: Usuario[] }>) {
   try {
     return (await consulta).rows[0] ?? null;
   } catch (error) {
+    if (esViolacionUnica(error) && (error as { constraint?: string }).constraint === "usersDniUnico") {
+      throw new ErrorAplicacion(409, "DNI_REGISTRADO", "Ese DNI ya está asociado a otra cuenta.");
+    }
     if (esViolacionUnica(error)) return null;
     throw error;
   }
@@ -48,13 +53,14 @@ function transaccion(cliente: Consultor): UsuariosTransaccion {
     async bloquearUsuario(id) {
       return (await cliente.query<{ rol: string; activo: boolean }>("select role as rol,active as activo from users where id=$1 for update", [id])).rows[0] ?? null;
     },
-    crear({ nombre, email, hash, rol, activo }) {
-      return siCorreoLibre(cliente.query<Usuario>(`insert into users(name,email,password_hash,role,active) values($1,$2,$3,$4,$5) returning ${columnas}`,
-        [nombre, email, hash, rol, activo]));
+    crear({ nombre, email, hash, rol, activo, dni }) {
+      return siCorreoLibre(cliente.query<Usuario>(`insert into users(name,email,password_hash,role,active,dni) values($1,$2,$3,$4,$5,$6) returning ${columnas}`,
+        [nombre, email, hash, rol, activo, dni ?? null]));
     },
-    actualizar(id, { nombre, email, rol, activo }) {
-      return siCorreoLibre(cliente.query<Usuario>(`update users set name=$2,email=$3,role=$4,active=$5,updated_at=now() where id=$1 returning ${columnas}`,
-        [id, nombre, email, rol, activo]));
+    actualizar(id, { nombre, email, rol, activo, dni }) {
+      return siCorreoLibre(cliente.query<Usuario>(`update users set name=$2,email=coalesce($3::varchar,email),role=$4,active=$5,dni=coalesce($6,dni),
+        "versionSesion"="versionSesion"+case when lower(email)<>$3::varchar then 1 else 0 end, updated_at=now()
+        where id=$1 returning ${columnas}`, [id, nombre, email ?? null, rol, activo, dni ?? null]));
     },
     async auditar({ usuarioId, actorId, anterior, nuevo, motivo }) {
       await cliente.query(`insert into "auditoriaRoles"("usuarioId","actorId",anterior,nuevo,motivo) values($1,$2,$3,$4,$5)`,

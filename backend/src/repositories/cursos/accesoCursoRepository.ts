@@ -3,7 +3,7 @@ import { pool, type Consultor } from "../../shared/database.js";
 /** Administrador, instructor asignado o agremiado con acceso vigente al curso. */
 export async function puedeAccederContenido(cursoId: string, usuario: { id: number | string }, cliente: Consultor = pool) {
   const fila = (await cliente.query<{ acceso: boolean }>(`select (u.role='admin' or (u.role='instructor' and c.instructor_id=u.id)
-    or (u.role='agremiado' and "tieneAccesoCurso"(c.id,u.id))) as acceso from cursos c
+    or (u.role='agremiado' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and "tieneAccesoCurso"(c.id,u.id))) as acceso from cursos c
     join users u on u.id=$2 and u.active where c.id=$1`, [cursoId, usuario.id])).rows[0];
   return fila?.acceso === true;
 }

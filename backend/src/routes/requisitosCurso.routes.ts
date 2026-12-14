@@ -1,0 +1,18 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { z } from 'zod';
+import { idCurso } from '../dto/cursos/cursoDto.js';
+import { avanceRequisitos, configuracionRequisitos, guardarRequisitos } from '../repositories/cursos/requisitosCursoRepository.js';
+
+const entrada = z.strictObject({ porcentaje: z.int().min(1).max(90), notaMinima: z.number().min(0).max(20).nullable(),
+  documentos: z.boolean(), previoId: idCurso.nullable() });
+
+export const registrarRequisitosCurso: FastifyPluginAsync = async app => {
+  type Curso = { Params: { id: string } };
+  app.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'private, no-store'); });
+  app.get<Curso>('/api/cursos/:id/requisitos/configuracion', solicitud =>
+    configuracionRequisitos(idCurso.parse(solicitud.params.id), solicitud.usuario!.id));
+  app.put<Curso>('/api/cursos/:id/requisitos/configuracion', { bodyLimit: 2048 }, solicitud =>
+    guardarRequisitos(idCurso.parse(solicitud.params.id), solicitud.usuario!.id, entrada.parse(solicitud.body)));
+  app.get<Curso>('/api/cursos/:id/requisitos', solicitud =>
+    avanceRequisitos(idCurso.parse(solicitud.params.id), solicitud.usuario!.id));
+};

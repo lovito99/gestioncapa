@@ -5,9 +5,9 @@ import { completarAcceso, entrar } from '../../ayud/sesion'
 
 /** Acción visible que identifica a cada rol; ninguna debe aparecer a los demás. */
 const opciones = {
-  instr: { rol: 'link', nombre: 'Mostrar QR' },
+  instr: { rol: 'link', nombre: 'Mis clases' },
   part: { rol: 'link', nombre: 'Historial' },
-  admin: { rol: 'heading', nombre: 'Estado del sistema' },
+  admin: { rol: 'link', nombre: 'Estado del sistema' },
 } as const
 
 for (const rol of Object.keys(opciones) as (keyof typeof opciones)[]) {

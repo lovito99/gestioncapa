@@ -75,5 +75,6 @@ test('NAV-02: el participante usa el menú del agremiado y conserva sus permisos
   await expect(page).toHaveURL(/\/participante\/clases\/c-3\/escanear$/)
   await expect(menu.getByRole('link', { name: 'Clases', exact: true })).toHaveCount(0)
   await page.goto('/admin/clases')
-  await expect(page).toHaveURL('/participante/clases')
+  await expect(page).toHaveURL(cuentas.part.inicio)
+  await expect(page.getByRole('heading', { name: cuentas.part.titulo, exact: true })).toBeVisible()
 })

@@ -4,6 +4,12 @@ Aplica las [instrucciones del repositorio](../../../../AGENTS.md) y usa
 [sprint.yml](sprint.yml) para ubicar la historia activa. Conserva el número del
 sprint sin asignar hasta que el equipo lo confirme.
 
+## HU-44
+
+- Consulta [especificación](hu-44/SPEC.md), [plan](hu-44/plan.md) y
+  [seguimiento](hu-44/todo.md). Usa la evidencia de HU-17 y HU-19 y verifica
+  el acceso por titular, la emisión de HU-20 y la retención de HU-53.
+
 ## HU-19
 
 - **Especificación y búsqueda.** Consulta [la especificación](hu-19/SPEC.md) y

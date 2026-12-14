@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { anulacionEntrada, cierreEntrada, correccionEntrada, esIdCurso, evaluacionInscripcionEntrada, excepcionEntrada, normalizarCodigo } from '../../dto/certificados/certificadoDto.js';
+import { anulacionEntrada, cierreEntrada, codigoCertificado, correccionEntrada, evaluacionInscripcionEntrada, excepcionEntrada } from '../../dto/certificados/certificadoDto.js';
+import { idCurso } from '../../dto/cursos/cursoDto.js';
 import type { CertificadosService } from '../../services/certificados/certificadosService.js';
 import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
 
@@ -7,9 +8,15 @@ type ConId = FastifyRequest<{ Params: { id: string } }>;
 type ConCodigo = FastifyRequest<{ Params: { codigo: string } }>;
 
 function validarId(id: string) {
-  if (!esIdCurso(id)) throw new ErrorAplicacion(404, 'CURSO_NO_EXISTE', 'El curso no existe.');
+  if (!idCurso.safeParse(id).success) throw new ErrorAplicacion(404, 'CURSO_NO_EXISTE', 'El curso no existe.');
 }
-const codigoDe = (request: ConCodigo) => normalizarCodigo(request.params.codigo);
+
+function codigoDe(request: ConCodigo, publico = false) {
+  const resultado = codigoCertificado.safeParse(request.params.codigo);
+  if (!resultado.success) throw new ErrorAplicacion(404, 'CERTIFICADO_NO_EXISTE',
+    publico ? 'No encontramos un certificado con ese código.' : 'No encontramos ese certificado.');
+  return resultado.data;
+}
 
 export function certificadosController(servicio: CertificadosService): FastifyPluginAsync {
   return async (app) => {
@@ -37,7 +44,7 @@ export function certificadosController(servicio: CertificadosService): FastifyPl
       return reply.code(201).send({ codigo: certificado.codigo, retenida: certificado.retenida, ...('pagoId' in certificado ? { pagoId: certificado.pagoId } : {}) });
     });
 
-    app.get('/api/certificados/:codigo', async (request: ConCodigo) => servicio.verificar(codigoDe(request)));
+    app.get('/api/certificados/:codigo', async (request: ConCodigo) => servicio.verificar(codigoDe(request, true)));
 
     for (const archivo of [false, true]) app.get(`/api/certificados/:codigo/${archivo ? 'archivo' : 'documento'}`, async (request: ConCodigo, reply) => {
       const certificado = await servicio.documento(codigoDe(request), request.usuario!, archivo);

@@ -6,8 +6,8 @@ import { z } from "zod";
  */
 const marcaTiempo = z.number().int().positive().max(32503680000);
 
-export const esquemaEventoOcupante = z.object({
-  room_name: z.string().min(1).max(200),
+export const esquemaEventoSala = z.object({ room_name: z.string().min(1).max(200) });
+export const esquemaEventoOcupante = esquemaEventoSala.extend({
   occupant: z.object({
     id: z.string().regex(/^\d{1,15}$/).optional(),
     occupant_jid: z.string().min(3).max(320),

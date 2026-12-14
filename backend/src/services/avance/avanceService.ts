@@ -55,7 +55,7 @@ export function crearAvanceService(repositorio: typeof Avance) {
     if (!unidad.duracionMs || (curso.modalidad === 'GRABADO' && !curso.medido)) {
       throw new ErrorAplicacion(409, 'VIDEO_SIN_MEDICION', 'Esta lección aún no está preparada para guardar avance.');
     }
-    return { unidad, duracionMs: unidad.duracionMs };
+    return { unidad, duracionMs: unidad.duracionMs, porcentaje: curso.porcentajeVideo };
   }
 
   return {
@@ -97,6 +97,7 @@ export function crearAvanceService(repositorio: typeof Avance) {
         const unidades = await repositorio.listarMateriales(cliente, cursoId);
         const salidaPrevia = await repositorio.videosSalidaPrevia(cliente, cursoId);
         return { titulo: curso.titulo, modalidad: curso.modalidad, estado: curso.estado, medido: curso.medido,
+          documentosEditables: curso.porcentajeVideo !== undefined && !(await repositorio.requisitosFijos(cliente, cursoId)),
           unidades, leccionesSalida: salidaPrevia.map(leccion => leccion.id) };
       });
     },
@@ -107,7 +108,8 @@ export function crearAvanceService(repositorio: typeof Avance) {
         if (curso.instructorId !== String(actor.id)) throw sinAcceso();
         const unidad = await unidadExistente(cliente, cursoId, materialId);
         if (unidad.obligatorio === datos.obligatorio && unidad.duracionMs === datos.duracionMs) return unidad;
-        if (curso.medido || curso.estado === 'CERRADO') {
+        const documentoEditable = unidad.tipo === 'PDF' && curso.porcentajeVideo !== undefined && !(await repositorio.requisitosFijos(cliente, cursoId));
+        if (curso.estado === 'CERRADO' || (curso.medido && !documentoEditable)) {
           throw new ErrorAplicacion(409, 'CONTENIDO_FIJO', 'La preparación de este curso ya está fija.');
         }
         if ((unidad.tipo === 'VIDEO' && datos.obligatorio && datos.duracionMs === null) ||
@@ -154,7 +156,7 @@ export function crearAvanceService(repositorio: typeof Avance) {
     reportar(cursoId: string, materialId: string, actor: Actor, reporte: ReporteReproduccion) {
       return repositorio.transaccion(async cliente => {
         const usuarioId = String(actor.id);
-        const { unidad, duracionMs } = await videoDelColegiado(cliente, cursoId, materialId, usuarioId);
+        const { unidad, duracionMs, porcentaje } = await videoDelColegiado(cliente, cursoId, materialId, usuarioId);
         const sesion = await repositorio.buscarSesion(cliente, cursoId, usuarioId, unidad, reporte.sesionId);
         if (!sesion || sesion.desdeReporteMs > 30000) {
           throw new ErrorAplicacion(409, 'SESION_REPRODUCCION_CERRADA', 'Vuelve a iniciar la reproducción para guardar avance.');
@@ -170,7 +172,7 @@ export function crearAvanceService(repositorio: typeof Avance) {
         }
         return repositorio.guardarReproduccion(cliente, cursoId, usuarioId, unidad, {
           sesionId: reporte.sesionId, secuencia: reporte.secuencia, posicionMs: reporte.posicionMs,
-          vistoMs, completa: alcanzaUmbral(vistoMs, duracionMs)
+          vistoMs, completa: alcanzaUmbral(vistoMs, duracionMs, porcentaje)
         });
       });
     }

@@ -3,6 +3,7 @@ import { EfectivoPagina } from '@/paginas/pagos/EfectivoPagina'
 import { BandejaPagosPagina } from '@/paginas/pagos/BandejaPagosPagina'
 import { CorreosPagina } from '@/paginas/notificaciones/CorreosPagina'
 import { RecuperarPagina } from '@/paginas/RecuperarPagina'
+import { ConfirmarCorreoPagina, PerfilPagina } from '@/paginas/PerfilPagina'
 import { HistorialPagina, HistorialesAdminPagina } from '@/paginas/historial/HistorialPagina'
 import { CatalogoPagina, CursosPagina } from '@/paginas/cursos/CursosPagina'
 import { CursoFormPagina } from '@/paginas/cursos/CursoFormPagina'
@@ -27,6 +28,8 @@ import { DetalleClasePagina } from '@/paginas/coordinador/DetalleClasePagina'
 import { MisClasesPagina } from '@/paginas/instructor/MisClasesPagina'
 import { QrAsistenciaPagina } from '@/paginas/instructor/QrAsistenciaPagina'
 import { LoginPagina } from '@/paginas/LoginPagina'
+import { InicioPagina } from '@/paginas/InicioPagina'
+import { PortadaPagina } from '@/paginas/PortadaPagina'
 import { NoEncontradaPagina } from '@/paginas/NoEncontradaPagina'
 import { RegistroPagina } from '@/paginas/RegistroPagina'
 import { CertificadoPagina } from '@/paginas/certificados/CertificadoPagina'
@@ -41,13 +44,8 @@ import { PagarCursoPagina } from '@/paginas/pagos/PagarCursoPagina'
 import { PuertaPagina } from '@/paginas/asistenciaPuerta/PuertaPagina'
 import { AccesoGooglePagina } from '@/paginas/AccesoGooglePagina'
 import { SinPermisoPagina } from '@/paginas/SinPermisoPagina'
-import { TextoLegalPagina } from '@/paginas/legal/TextoLegalPagina'
-import { AceptarCondicionesPagina } from '@/paginas/legal/AceptarCondicionesPagina'
 
 export const router = createBrowserRouter([
-  { path: '/terminos', element: <TextoLegalPagina tipo="terminos" /> },
-  { path: '/privacidad', element: <TextoLegalPagina tipo="privacidad" /> },
-  { path: '/aceptar-condiciones', element: <AceptarCondicionesPagina /> },
   { path: '/', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
   { path: '/capacitaciones', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
   { path: '/capacitaciones/:id', element: <PaginaPublica><PaginaPublicaCursoPagina /></PaginaPublica> },
@@ -56,7 +54,10 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPagina /> },
   { path: '/login/google', element: <AccesoGooglePagina /> },
   { path: '/registro', element: <RegistroPagina /> },
+  { path: '/terminos/:version?', element: <TerminosPagina /> },
+  { path: '/consentimiento', element: <ConsentimientoPagina /> },
   { path: '/recuperar', element: <RecuperarPagina /> },
+  { path: '/confirmar-correo', element: <ConfirmarCorreoPagina /> },
   // Públicas: el QR del certificado lleva aquí sin pedir sesión
   { path: '/verificar', element: <VerificarCertificadoPagina /> },
   { path: '/verificar/:codigo', element: <VerificarCertificadoPagina /> },
@@ -68,6 +69,10 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="clases" replace /> },
       { element: <PaginaConEncabezado />, children: [{ path: 'clases', element: <MisClasesPagina /> }, { path: 'clases/:id/asistencia', element: <AsistenciaPagina /> }, { path: 'clases/:id/puerta', element: <PuertaPagina /> }] },
       { element: <PaginaConEncabezado />, children: [{
+        path: 'cursos/:id/requisitos',
+        hydrateFallbackElement: <Cargando texto="Cargando requisitos…" />,
+        lazy: async () => ({ Component: (await import('@/paginas/cursos/ConfiguracionRequisitosPagina')).ConfiguracionRequisitosPagina }),
+      }, {
         path: 'cursos/:id/evaluaciones',
         hydrateFallbackElement: <Cargando texto="Cargando página…" />,
         lazy: async () => ({ Component: (await import('@/paginas/cursos/evaluaciones/GestionEvaluacionesPagina')).GestionEvaluacionesPagina }),
@@ -137,7 +142,15 @@ export const router = createBrowserRouter([
         element: <PaginaConEncabezado />,
         children: [
           { index: true, element: <AdminPagina /> },
+          { path: 'convocatorias', hydrateFallbackElement: <Cargando />,
+            lazy: async () => ({ Component: (await import('@/paginas/admin/ConvocatoriasPagina')).ConvocatoriasPagina }) },
+          { path: 'cursos/:id/convocatoria', hydrateFallbackElement: <Cargando />,
+            lazy: async () => ({ Component: (await import('@/paginas/cursos/ConvocatoriaPagina')).ConvocatoriaPagina }) },
           { path: 'historial', element: <HistorialesAdminPagina /> },
+          { path: 'reportes',
+            hydrateFallbackElement: <Cargando texto="Cargando reportes…" />,
+            lazy: async () => ({ Component: (await import('@/paginas/admin/ReportesPagina')).ReportesPagina }),
+          },
           { path: 'usuarios', element: <UsuariosPagina /> },
           { path: 'cursos/nuevo', element: <CursoFormPagina /> },
           { path: 'cursos/:id/editar', element: <CursoFormPagina /> },
@@ -175,9 +188,11 @@ export const router = createBrowserRouter([
   },
   { element: <RutaProtegida />, children: [
     { element: <PaginaConEncabezado />, children: [
+      { path: '/inicio', element: <InicioPagina /> },
       { path: '/reuniones', element: <ReunionesPagina /> },
       { path: '/catalogo', element: <CursosPagina catalogo /> },
       { path: '/historial', element: <HistorialPagina /> },
+      { path: '/perfil', element: <PerfilPagina /> },
       { path: '/historial/:usuarioId', element: <HistorialPagina /> },
       { path: '/cursos', element: <CursosPagina /> },
       { path: '/cursos/:id', element: <DetalleCursoPagina /> },

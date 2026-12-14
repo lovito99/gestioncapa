@@ -39,6 +39,11 @@
     "bd:seed": "npm run seed",
     "bd:seed:reuniones": "npm run seed:reuniones"
   },
+  "overrides": {
+    "happy-dom": {
+      "ws": "^8.23.0"
+    }
+  },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "concurrently": "^9.2.5"

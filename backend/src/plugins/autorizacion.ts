@@ -17,11 +17,12 @@ export type ControlesAcceso = {
 };
 
 /** Debe devolver null si el usuario no existe o está inactivo. */
-export type BuscarUsuario = (id: number) => Promise<UsuarioAutenticado | null>;
+export type BuscarUsuario = (id: number) => Promise<(UsuarioAutenticado & { versionSesion?: number | undefined }) | null>;
 
 declare module "fastify" {
   interface FastifyRequest {
     usuario?: UsuarioAutenticado;
+    versionSesion?: number;
     expiracionParaRevocar?: number;
   }
 }
@@ -53,12 +54,14 @@ export function crearGuard(buscarUsuario: BuscarUsuario, controles: ControlesAcc
     async function guard(request: FastifyRequest, reply: FastifyReply) {
       let id: number;
       let metodo: string | undefined;
+      let version: number;
 
       try {
         // Rechaza token ausente, expirado o con otra firma.
-        const payload = await request.jwtVerify<{ sub: string; metodo?: string }>();
+        const payload = await request.jwtVerify<{ sub: string; metodo?: string; versionSesion?: number }>();
         id = Number(payload.sub);
         metodo = payload.metodo;
+        version = payload.versionSesion ?? 0;
       } catch {
         return noAutenticado(reply);
       }
@@ -67,7 +70,7 @@ export function crearGuard(buscarUsuario: BuscarUsuario, controles: ControlesAcc
       if (controles.tokenRevocado && await controles.tokenRevocado(token)) return noAutenticado(reply);
       const usuario = Number.isInteger(id) ? await buscarUsuario(id) : null;
 
-      if (!usuario || (metodo === "google" && usuario.role !== "agremiado")) {
+      if (!usuario || version !== (usuario.versionSesion ?? 0) || (metodo === "google" && usuario.role !== "agremiado")) {
         return noAutenticado(reply);
       }
 
@@ -82,7 +85,9 @@ export function crearGuard(buscarUsuario: BuscarUsuario, controles: ControlesAcc
         });
       }
 
-      request.usuario = usuario;
+      const { id: usuarioId, email, name, role } = usuario;
+      request.usuario = { id: usuarioId, email, name, role };
+      request.versionSesion = version;
       const excepcion = (request.method === "GET" || request.method === "HEAD") && request.routeOptions.url === "/api/auth/me"
         || request.method === "POST" && request.routeOptions.url === "/api/auth/consentimientos";
       if (!excepcion && controles.exigirConsentimiento) await controles.exigirConsentimiento(usuario);

@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { IdentidadGoogle, IntentoGoogle, ReferenciaGoogle } from "../../entities/auth/identidadGoogle.js";
-import type { NuevoDocente, PublicUser } from "../../entities/auth/usuarioPublico.js";
+import type { NuevoDocente, UsuarioParaSesion } from "../../entities/auth/usuarioPublico.js";
 import type { GoogleOidc } from "../../providers/auth/googleOidc.js";
 import type { IdentidadesGoogleRepository } from "../../repositories/auth/identidadesGoogleRepository.js";
 import type { IntentosGoogleRepository } from "../../repositories/auth/intentosGoogleRepository.js";
@@ -22,7 +22,7 @@ type Params = {
 
 type IdentidadPendiente = Extract<IntentoGoogle, { fase: "identidad" }>;
 type PasoGoogle =
-  | { paso: "sesion"; curso: string | null; usuario: PublicUser }
+  | { paso: "sesion"; curso: string | null; usuario: UsuarioParaSesion }
   | { paso: "vincular" | "registro"; curso: string | null; correo: string }
   | { paso: "verificarCorreo"; curso: string | null; codigoEnviado: boolean }
   | { paso: "pendiente"; curso: string | null };
@@ -63,8 +63,8 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
     const vinculada = await cuentas.vinculada(estado.identidad);
     if (vinculada) {
       if (!vinculada.active || vinculada.role !== "agremiado") throw cuentaNoDisponible();
-      const { id, name, email, role } = vinculada;
-      return { paso: "sesion", curso: estado.curso, usuario: { id, name, email, role } };
+      const { id, name, email, role, versionSesion } = vinculada;
+      return { paso: "sesion", curso: estado.curso, usuario: { id, name, email, role, versionSesion } };
     }
     if (!estado.correoConfirmado) return { paso: "verificarCorreo", curso: estado.curso, codigoEnviado: (estado.codigo?.vence ?? 0) > Date.now() };
 
@@ -81,12 +81,12 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
 
   /** La primera transición decide entre confirmar y cancelar, antes de escribir en PostgreSQL. */
   async function completar(ref: ReferenciaGoogle, anterior: string, datos: IdentidadPendiente,
-    operacion: (limite: number) => Promise<PublicUser | null>, venceIdentidad?: number): Promise<PasoGoogle> {
+    operacion: (limite: number) => Promise<UsuarioParaSesion | null>, venceIdentidad?: number): Promise<PasoGoogle> {
     const confirmando = { fase: "finalizando", curso: datos.curso } as const;
     const valor = intentos.valor(ref, confirmando);
     const limite = Date.now() + 20000;
     await cambiar(ref, anterior, confirmando);
-    let usuario: PublicUser | null;
+    let usuario: UsuarioParaSesion | null;
     try {
       usuario = await operacion(limite);
     } catch (error) {
@@ -116,11 +116,14 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
 
     async recibir(ref: ReferenciaGoogle, codigo: string | null, cancelado: boolean) {
       const actual = await intentos.leer(ref);
-      if (!actual) return false;
-      if (actual.datos.fase !== "oauth") return true;
+      if (!actual) return { recibido: false, fallo: true };
+      if (actual.datos.fase !== "oauth") return { recibido: true, fallo: actual.datos.fase === "error" };
       const { curso, nonce, verificador } = actual.datos;
       const procesando = { fase: "procesando", curso } as const;
-      if (!await intentos.cambiar(ref, actual.valor, procesando)) return Boolean(await intentos.leer(ref));
+      if (!await intentos.cambiar(ref, actual.valor, procesando)) {
+        const vigente = await intentos.leer(ref);
+        return { recibido: Boolean(vigente), fallo: !vigente || vigente.datos.fase === "error" };
+      }
       let resultado: IntentoGoogle;
       if (codigo) {
         try {
@@ -130,7 +133,8 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
           resultado = { fase: "error", curso, motivo: "proveedor" };
         }
       } else resultado = { fase: "error", curso, motivo: cancelado ? "cancelado" : "proveedor" };
-      return intentos.cambiar(ref, intentos.valor(ref, procesando), resultado);
+      const recibido = await intentos.cambiar(ref, intentos.valor(ref, procesando), resultado);
+      return { recibido, fallo: resultado.fase === "error" };
     },
 
     async continuar(ref: ReferenciaGoogle): Promise<PasoGoogle> {

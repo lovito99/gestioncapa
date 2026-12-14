@@ -133,6 +133,11 @@ modalidad, costo, cupos, cupos disponibles, categoría y fechas. Solo publica
 cursos publicados del CPPP con fecha final vigente o por confirmar.
 No incluye módulos, materiales, inscritos ni identificadores internos de personas.
 
+HU-56 ofrece `GET /api/publico/cursos/vigentes`, con datos limitados a las tarjetas
+para la web del CPPP, paginación y enlaces absolutos. La consulta entre orígenes
+usa `webCpppOrigen` y se realiza sin credenciales. Consulta la
+[guía de integración y ejemplo HTML](esp/cursosWebCppp.md).
+
 `POST /api/auth/logout` invalida el token utilizado hasta su expiración. Los
 siguientes accesos protegidos con ese token devuelven 401. Otros tokens del mismo
 usuario continúan válidos. Cinco fallos de login en 15 minutos bloquean otros
@@ -205,7 +210,6 @@ Roles del contrato: `ADMIN`, `INSTRUCTOR`, `AGREMIADO`; en la base: `admin`,
 `pagina`, `tamanoPagina` (máximo 50) y `buscar` por nombre/correo. Devuelve
 `{ items: [{ id, nombre, email, rol, activo }], total, pagina, tamanoPagina }`.
 
-<<<<<<< Updated upstream
 `POST /usuarios` crea una cuenta con `{ nombre, email, rol, activo, password,
 motivo }`; `PUT /usuarios/:id` actualiza los mismos campos sin `password`. El rol
 se envía en minúsculas. Ambos requieren motivo y registran actor y fecha en
@@ -215,7 +219,6 @@ administrativo ni desactivarla. Agremiados e instructores reciben 403.
 
 La lista de asistencia de sesión admite al administrador y al instructor
 asignado. El instructor ajeno recibe 403, incluso en sesiones sin curso.
-=======
 La emisión de constancias presenciales gratuitas, el PDF privado y la verificación
 pública tienen backend persistente. Véase [HU-20](esp/certificados.md).
 La consulta pública del código excluye DNI, nota y motivos. El documento completo
@@ -228,7 +231,6 @@ El historial devuelve `horasAcumuladas: { total, porAnio: [{ anio, horas }] }` y
 documento (o las horas del curso para certificados históricos sin instantánea).
 El año de emisión corresponde a `America/Lima`. El filtro anual se aplica en la
 interfaz; el PDF contiene el total y todos los años. Ver [HU-34](esp/horasAcumuladas.md).
->>>>>>> Stashed changes
 # HU-53 — Cobro de cursos
 
 La creación y las respuestas comerciales añaden `modalidadCobro`
@@ -785,3 +787,95 @@ idéntica del paquete vigente es idempotente. Sin texto aprobado no activar esta
 en producción: los accesos afectados fallan cerrado sin paquete disponible.
 
 [Especificación y evidencias HU-57](esp/sprints/acceso/hu-57/SPEC.md).
+## HU-23 — Reportes de capacitación
+
+Rutas exclusivas de **ADMIN**, con respuesta privada y sin caché. Las fechas
+`desde` y `hasta` son inclusivas, en formato `YYYY-MM-DD` y con hora de Lima.
+Cada extremo puede omitirse.
+
+| Método y ruta | Consulta | Resultado |
+| --- | --- | --- |
+| `GET /api/admin/reportes/indicadores` | Fechas y `cursoId` opcional | Horas dictadas, certificados válidos, asistencias registradas, oportunidades y porcentaje. |
+| `GET /api/admin/reportes/cursos/:id` | Fechas, `pagina` y `limite` | Curso, totales filtrados y detalle por participante ordenado por nombre e ID. |
+| `GET /api/admin/reportes/exportar/:formato` | Fechas y `cursoId` opcional | PDF o Excel `xlsx` con el filtro aplicado. Sin curso, exporta los indicadores generales. |
+
+La página empieza en 1 y tiene 25 filas por defecto, con un máximo de 100.
+Las descargas incluyen hasta 10 000 filas y omiten la paginación de pantalla.
+El cliente recibe el DNI enmascarado en todos los formatos y los importes en
+céntimos en JSON. Los filtros inválidos devuelven 422 y un curso inexistente
+devuelve 404. Véanse las [reglas de cálculo y fechas](esp/sprints/reportes/hu-23/SPEC.md).
+
+## HU-28 — Recuperación y perfil
+
+| Método y ruta | Acceso | Entrada y resultado |
+| --- | --- | --- |
+| `POST /api/auth/recuperar` | Público | `email`. Responde 202 con cuerpo vacío. Envía el enlace a una cuenta activa recuperable si el SMTP está disponible. |
+| `POST /api/auth/recuperar/confirmar` | Público | `token`, `password`. Devuelve el ID del titular e invalida las sesiones previas. |
+| `GET /api/perfil` | Autenticado | Nombre, DNI, correo, celular e indicador de contraseña local del titular. |
+| `PATCH /api/perfil` | Autenticado | `celular` de nueve dígitos que empieza con 9. Devuelve el perfil actualizado. |
+| `POST /api/perfil/correo` | Autenticado | `email` nuevo y `password` actual si la cuenta tiene contraseña. Responde 202. |
+| `POST /api/perfil/correo/confirmar` | Público | `token` del buzón nuevo. Devuelve el ID del titular e invalida las sesiones previas. |
+
+El servidor almacena una huella por enlace. Los enlaces vencen en 30 minutos,
+se consumen por POST y viajan en el fragmento de la URL. El usuario confirma la
+operación en la pantalla. La consola administrativa conserva la edición de
+nombre y acepta un `dni` válido en altas y ediciones. En una edición, omitir
+`email` o `dni` conserva su valor actual.
+
+Para habilitar el correo en el entorno de destino se usa la [configuración de
+SMTP de GestionCapa](esp/sprints/acceso/hu-28/SPEC.md) y se aplica previamente
+la migración `0049-recuperacionYPerfil.sql`.
+
+## HU-12 — Panel de inicio por rol
+
+`GET /api/inicio` requiere una sesión válida. El rol y el identificador se
+obtienen de la cuenta autenticada. La petición carece de filtros. Si la sesión
+es válida, devuelve `200` con `Cache-Control: private, no-store`.
+
+| `rol` | Bloques de la respuesta |
+| --- | --- |
+| `AGREMIADO` | `cursos`, `sesiones`, `pagos`, `certificados` |
+| `INSTRUCTOR` | `sesiones`, con `inscritos` y `participantes` por sesión |
+| `ADMIN` | `cursos`, `inscripcionesHoy`, `pagos`, `sesiones` |
+
+Cada bloque contiene `total` e `items`. El resumen devuelve hasta ocho filas
+por bloque y hasta diez nombres por sesión. `inscripcionesHoy.total` cuenta
+inscripciones y sus filas las agrupan por curso. Las fechas y horas de sesión
+usan el calendario de Lima y los pagos se expresan en céntimos. Véase la
+[especificación del panel](esp/sprints/acceso/hu-12/SPEC.md).
+
+## HU-44 — Requisitos para completar un curso
+
+| Método y ruta | Acceso | Contrato |
+| --- | --- | --- |
+| `GET /api/cursos/:id/requisitos/configuracion` | Instructor asignado | Política guardada, modalidad, PDF obligatorios, nota del examen oficial publicado, cursos previos disponibles y estado de edición. |
+| `PUT /api/cursos/:id/requisitos/configuracion` | Instructor asignado | `porcentaje` entero de 1 a 90, `notaMinima` de 0 a 20 o `null` para prescindir del examen, `documentos` booleano y `previoId` de la misma oferta o `null`. |
+| `GET /api/cursos/:id/requisitos` | Agremiado | Requisito de inscripción del titular, avance académico de su inscripción vigente y cursos siguientes publicados. |
+
+Una nueva inscripción con un curso previo pendiente responde `409 CURSO_PREVIO_PENDIENTE`.
+La emisión usa los requisitos de la inscripción y mantiene la retención por
+pago cuando corresponda. El curso anterior se considera completado por mérito
+académico aunque su certificado esté retenido. El despliegue aplica primero la
+migración `0050-requisitosCurso.sql`. [Especificación de HU-44](esp/sprints/aprendizaje/hu-44/SPEC.md)
+
+## HU-42 — Convocatorias y pagos ante cancelaciones
+
+La creación del curso acepta `cupoMinimo` y `fechaCorte` opcionales. Si se
+omite el corte, se calcula tres días antes de la primera sesión programada
+o del inicio previsto. Los grabados están exentos. El corte usa la fecha de
+Lima y solo cuenta inscripciones confirmadas con acceso vigente.
+
+| Método y ruta | Acceso | Resultado |
+| --- | --- | --- |
+| `GET /api/admin/cursos/:id/convocatoria` | Admin | Estado, inscritos confirmados, corte, motivo y versión. |
+| `PUT /api/admin/cursos/:id/convocatoria` | Admin | Actualiza mínimo y corte con la versión vigente. |
+| `POST /api/admin/cursos/:id/convocatoria/decidir` | Admin | `decision` y `version`. Postergar o cancelar exige `motivo`. |
+| `GET /api/admin/convocatorias` | Admin | Avisos de corte y solicitudes de pagos cancelados. |
+| `GET /api/cursos/:id/mi-convocatoria` | Titular | Estado, motivo, pagos confirmados y opciones para el titular. |
+| `POST /api/pagos/:id/opcion-cancelacion` | Titular | `DEVOLUCION` o `TRASLADO` con `destinoId`. Registra una solicitud por pago. |
+| `PATCH /api/admin/pagos/:id/opcion-cancelacion` | Admin | Marca `ATENDIDA` o `RECHAZADA` con una referencia o motivo en `resolucion`. |
+
+El proceso periódico encola el aviso de corte. Las decisiones y sus mensajes
+se guardan en la misma transacción. Las solicitudes conservan el pago de
+origen para su atención administrativa. En destino se aplica primero la
+migración `0051-convocatorias.sql`. [Especificación de HU-42](esp/sprints/programacion/hu-42/SPEC.md)

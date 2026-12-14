@@ -1,0 +1,35 @@
+import { http, HttpResponse } from 'msw'
+import { z } from 'zod'
+import { usuarios } from './datos'
+
+const api = import.meta.env.VITE_API_URL ?? '/api'
+const sinSesion = () => HttpResponse.json({ code: 'NO_AUTENTICADO', message: 'Vuelve a iniciar sesión.' }, { status: 401 })
+const sinCorreo = () => HttpResponse.json({
+  code: 'CORREO_NO_DISPONIBLE',
+  message: 'El envío de enlaces está disponible al usar el servidor real.'
+}, { status: 503 })
+const usuarioDe = (request: Request) => usuarios.find(usuario =>
+  usuario.activo !== false && request.headers.get('Authorization') === `Bearer demo-${usuario.id}`)
+const datosDe = (usuario: typeof usuarios[number]) => ({
+  nombre: usuario.nombre, dni: usuario.dni ?? null, email: usuario.email, celular: usuario.celular ?? null, tieneContrasena: true
+})
+const telefono = z.strictObject({ celular: z.string().regex(/^9\d{8}$/) })
+
+export const handlersCuenta = [
+  http.post(`${api}/auth/recuperar`, sinCorreo),
+  http.post(`${api}/auth/recuperar/confirmar`, sinCorreo),
+  http.get(`${api}/perfil`, ({ request }) => {
+    const usuario = usuarioDe(request)
+    return usuario ? HttpResponse.json(datosDe(usuario)) : sinSesion()
+  }),
+  http.patch(`${api}/perfil`, async ({ request }) => {
+    const usuario = usuarioDe(request)
+    if (!usuario) return sinSesion()
+    const entrada = telefono.safeParse(await request.json())
+    if (!entrada.success) return HttpResponse.json({ code: 'VALIDACION', message: 'Revisa tu número de celular.' }, { status: 422 })
+    usuario.celular = entrada.data.celular
+    return HttpResponse.json(datosDe(usuario))
+  }),
+  http.post(`${api}/perfil/correo`, ({ request }) => usuarioDe(request) ? sinCorreo() : sinSesion()),
+  http.post(`${api}/perfil/correo/confirmar`, sinCorreo),
+]

@@ -20,16 +20,18 @@ function esFechaReal(fecha: string) {
   return !Number.isNaN(fechaUtc.getTime()) && fechaUtc.toISOString().startsWith(fecha);
 }
 
+export const idInstructorClase = z.preprocess(
+  (valor) => typeof valor === "number" ? String(valor) : valor,
+  textoObligatorio("Selecciona un instructor")
+    .pipe(z.string().regex(/^\d{1,15}$/, "El instructor seleccionado no existe"))
+    .refine((valor) => Number(valor) > 0, "El instructor seleccionado no existe")
+    .transform(Number)
+);
+
 const esquemaClase = z.object({
   nombre: textoObligatorio("Ingresa el nombre de la clase")
     .pipe(z.string().max(largoMaximo, `El nombre admite hasta ${largoMaximo} caracteres`)),
-  instructorId: z.preprocess(
-    (valor) => typeof valor === "number" ? String(valor) : valor,
-    textoObligatorio("Selecciona un instructor")
-      .pipe(z.string().regex(/^\d{1,15}$/, "El instructor seleccionado no existe"))
-      .refine((valor) => Number(valor) > 0, "El instructor seleccionado no existe")
-      .transform(Number)
-  ),
+  instructorId: idInstructorClase,
   fecha: textoObligatorio("Ingresa la fecha de la clase")
     .pipe(z.string().regex(formatoFecha, "Ingresa una fecha válida (AAAA-MM-DD)"))
     .refine(esFechaReal, "Ingresa una fecha válida (AAAA-MM-DD)"),
@@ -80,7 +82,9 @@ export const esquemaInscripcion = z.object({
 });
 
 /** Id de la URL; null si no es un entero positivo (se responde 404, no 500). */
+const idClase = z.string().regex(/^\d{1,15}$/).transform(Number).pipe(z.number().positive());
+
 export function leerIdClase(valor: string) {
-  const id = Number(valor);
-  return /^\d{1,15}$/.test(valor) && id > 0 ? id : null;
+  const resultado = idClase.safeParse(valor);
+  return resultado.success ? resultado.data : null;
 }

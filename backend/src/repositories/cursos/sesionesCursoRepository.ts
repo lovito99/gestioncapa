@@ -28,10 +28,12 @@ export async function programarSesion(cursoId: string, datos: DatosClase, actorI
     return { encargadoNoValido: true } as const;
   }
   return conInstructorBloqueado(datos.instructorId, async cliente => {
-    const curso = await cliente.query(`select c.id from cursos c join users u on u.id=c.instructor_id
-      where c.id=$1 and c.estado<>'CERRADO' and c.instructor_id=$2
-      and u.active and u.role='instructor' for share of c`, [cursoId, datos.instructorId]);
+    const curso = await cliente.query<{ corteValido: boolean }>(`select c."fechaCorte" is null or c."fechaCorte" < $3::date as "corteValido"
+      from cursos c join users u on u.id=c.instructor_id
+      where c.id=$1 and c.estado<>'CERRADO' and c."estadoConvocatoria"<>'CANCELADA' and c.instructor_id=$2
+      and u.active and u.role='instructor' for share of c`, [cursoId, datos.instructorId, datos.fecha]);
     if (!curso.rowCount) return { noDisponible: true } as const;
+    if (!curso.rows[0]!.corteValido) return { corteInvalido: true } as const;
     const conflicto = await buscarConflicto(datos, cliente);
     if (conflicto) return { conflicto } as const;
     const id = await insertarClase(datos, cliente, cursoId);
@@ -46,10 +48,11 @@ export async function programarSesion(cursoId: string, datos: DatosClase, actorI
 
 /** Cuenta sesiones, no horas ni inscripciones. HU-20 debe comprobar además la nota. */
 export async function asistenciaCurso(cursoId: string, usuarioId: number) {
-  const fila = (await pool.query<{ totalSesiones: number; presentes: number }>(`select count(*)::int as "totalSesiones",
+  const fila = (await pool.query<{ totalSesiones: number; presentes: number; requisitoAsistencia: number }>(`select count(*)::int as "totalSesiones",
+    coalesce((select porcentaje from "requisitosCurso" where "cursoId"=$1),80) as "requisitoAsistencia",
     count(a.id)::int as presentes from classes c
     left join attendances a on a.class_id=c.id and a.user_id=$2
     where c.curso_id=$1 and c.estado='PROGRAMADA'`, [cursoId, usuarioId])).rows[0]!;
   return { ...fila, porcentaje: fila.totalSesiones ? fila.presentes * 100 / fila.totalSesiones : 0,
-    requisitoAsistencia: 80, cumpleAsistencia: fila.totalSesiones > 0 && fila.presentes * 100 >= fila.totalSesiones * 80 };
+    cumpleAsistencia: fila.totalSesiones > 0 && fila.presentes * 100 >= fila.totalSesiones * fila.requisitoAsistencia };
 }

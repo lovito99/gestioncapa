@@ -1,0 +1,36 @@
+\babel@toc {spanish}{}\relax 
+\contentsline {section}{\numberline {1}Objetivo}{2}{section.1}%
+\contentsline {paragraph}{Alcance de esta versión.}{2}{section*.2}%
+\contentsline {paragraph}{Adaptación del caso.}{2}{section*.3}%
+\contentsline {section}{\numberline {2}Fundamento teórico}{2}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Administración de riesgos}{2}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Riesgos técnicos, operativos y organizacionales}{2}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Probabilidad e impacto}{2}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Estrategias de respuesta}{2}{subsection.2.4}%
+\contentsline {section}{\numberline {3}Herramientas}{3}{section.3}%
+\contentsline {section}{\numberline {4}Actividades}{3}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Parte 1: Identificación de riesgos}{3}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Parte 2: Construcción de la matriz}{3}{subsection.4.2}%
+\contentsline {subsubsection}{\numberline {4.2.1}Priorización y respuesta}{6}{subsubsection.4.2.1}%
+\contentsline {subsubsection}{\numberline {4.2.2}Seguimiento en Jira y Git}{6}{subsubsection.4.2.2}%
+\contentsline {subsection}{\numberline {4.3}Parte 3: Impactos sociales, económicos y ambientales}{6}{subsection.4.3}%
+\contentsline {subsubsection}{\numberline {4.3.1}A. Impacto social}{6}{subsubsection.4.3.1}%
+\contentsline {paragraph}{1. Problema que contribuye a solucionar.}{6}{section*.4}%
+\contentsline {paragraph}{2. Grupos que se beneficiarían directamente.}{6}{section*.5}%
+\contentsline {paragraph}{3. Grupos con dificultades de uso.}{6}{section*.6}%
+\contentsline {paragraph}{4. Participación de los usuarios.}{6}{section*.7}%
+\contentsline {paragraph}{5. Consecuencias de un funcionamiento incorrecto.}{7}{section*.8}%
+\contentsline {subsubsection}{\numberline {4.3.2}B. Impacto económico}{7}{subsubsection.4.3.2}%
+\contentsline {paragraph}{1. Procesos que podrían ser más eficientes.}{7}{section*.9}%
+\contentsline {paragraph}{2. Posible reducción de costos.}{7}{section*.10}%
+\contentsline {paragraph}{3. Costos adicionales.}{7}{section*.11}%
+\contentsline {paragraph}{4. Mejor uso de los recursos institucionales.}{7}{section*.12}%
+\contentsline {subsubsection}{\numberline {4.3.3}C. Impacto ambiental}{7}{subsubsection.4.3.3}%
+\contentsline {paragraph}{1. Uso de recursos y documentos.}{7}{section*.13}%
+\contentsline {paragraph}{2. Desplazamientos y acumulación de materiales.}{7}{section*.14}%
+\contentsline {paragraph}{3. Recorridos innecesarios.}{7}{section*.15}%
+\contentsline {paragraph}{4. Indicadores para evaluar el beneficio ambiental.}{8}{section*.16}%
+\contentsline {section}{\numberline {5}Entregable}{8}{section.5}%
+\contentsline {section}{\numberline {6}Trabajo extra: refinamiento y riesgos éticos y legales}{10}{section.6}%
+\contentsline {section}{\numberline {7}Conclusiones}{10}{section.7}%
+\contentsline {section}{\numberline {8}Enlaces y fuentes del proyecto}{10}{section.8}%

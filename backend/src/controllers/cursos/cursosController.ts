@@ -5,7 +5,7 @@ type ConId = FastifyRequest<{ Params: { id: string; moduloId?: string; materialI
 type ConPortada = FastifyRequest<{ Params: { id: string; version: string; variante: string } }>;
 
 /** `limiteCuerpoPortada` admite la portada en base64 dentro del JSON. */
-export function cursosController(servicio: CursosService, opciones: { limiteCuerpoPortada: number }): FastifyPluginAsync {
+export function cursosController(servicio: CursosService, opciones: { limiteCuerpoPortada: number; origenWebCppp?: string }): FastifyPluginAsync {
   return async (app) => {
     app.put("/api/cursos/:id/portada", { bodyLimit: opciones.limiteCuerpoPortada }, async (request: ConId) => {
       const resultado = await servicio.guardarPortada(request.params.id, request.body);
@@ -29,7 +29,8 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       const { id, version, variante } = request.params;
       const { archivo, tipo, etiqueta } = await servicio.portadaPublica(id, version, variante);
       // La URL cambia con cada versión; aun así se revalida para no servir un curso que dejó de estar publicado.
-      reply.header("Cache-Control", "public, no-cache").header("ETag", etiqueta).header("X-Content-Type-Options", "nosniff");
+      reply.header("Cache-Control", "public, no-cache").header("ETag", etiqueta)
+        .header("X-Content-Type-Options", "nosniff").header("Cross-Origin-Resource-Policy", "cross-origin");
       if (request.headers["if-none-match"] === etiqueta) return reply.code(304).send();
       return reply.type(tipo).send(archivo);
     });
@@ -39,6 +40,14 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
     app.get("/api/publico/cursos", async (request, reply) => {
       reply.header("Cache-Control", "no-store");
       return servicio.catalogoPublico(request.query);
+    });
+
+    app.get("/api/publico/cursos/vigentes", { config: { cors: false } }, async (request, reply) => {
+      reply.header("Cache-Control", "no-store").header("Vary", "Origin");
+      if (opciones.origenWebCppp && request.headers.origin === opciones.origenWebCppp) {
+        reply.header("Access-Control-Allow-Origin", opciones.origenWebCppp);
+      }
+      return servicio.cursosVigentesParaWeb(request.query);
     });
 
     app.get("/api/publico/cursos/:id", async (request: ConId, reply) => {

@@ -20,8 +20,7 @@ Decisiones:
   valores por defecto seguros (`PORT`, `HOST`, `LOG_LEVEL`, `TZ`…).
 - Un **valor de ejemplo** es un marcador que contiene `CAMBIA` (sin distinguir
   mayúsculas), como los de `backend/.env.example`. Se rechaza en cualquier
-  entorno. Las credenciales locales de Postgres y Redis no son marcadores: son
-  los valores reales del `docker-compose.yml` de desarrollo.
+  entorno. Compose lee las credenciales locales generadas en `backend/.env`.
 - Una variable vacía (`JWT_SECRET=`) cuenta como ausente.
 - Los usuarios demo (coordinador, instructor y participantes, clave `demo123`)
   solo se siembran fuera de `production`. En producción el seed crea únicamente
@@ -82,14 +81,14 @@ Característica: Configuración validada al arrancar
     Dado un integrante sin backend/.env
     Cuando ejecuta "npm run env:init"
     Entonces se crea backend/.env a partir de .env.example
-    Y JWT_SECRET y ADMIN_PASSWORD reciben valores aleatorios válidos
+    Y se generan secretos independientes para PostgreSQL, Redis, JWT, QR y el administrador
     Y si backend/.env ya existía no se sobrescribe
 
 Característica: Entorno local reproducible
 
   Escenario: AMB-01 Servicios con Docker Compose
     Dado un integrante nuevo que clonó el repositorio y siguió el README
-    Cuando ejecuta "docker compose up -d --wait"
+    Cuando ejecuta "docker compose --env-file backend/.env up -d --wait"
     Entonces PostgreSQL 17 y Redis 8 quedan saludables
 
   Escenario: AMB-02 Seed de usuarios

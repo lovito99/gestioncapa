@@ -107,7 +107,7 @@ coverage/
 
 `node_modules/` puede aparecer en la raiz porque este proyecto usa npm workspaces. Es normal: npm instala dependencias compartidas arriba para `backend` y `frontend`.
 
-`package-lock.json` si se conserva en Git. Ese archivo fija versiones exactas de dependencias para que desarrollo, test y servidor instalen lo mismo con `npm install`.
+`package-lock.json` se genera localmente para resolver y auditar las dependencias. El repositorio versiona los rangos de los manifiestos.
 
 Los archivos `.env.example` si se suben porque son plantillas sin secretos reales. Los `.env` locales no se suben.
 
@@ -119,8 +119,8 @@ Requiere Node 24, npm 11 y Docker con Compose. Desde la raíz del repositorio:
 git clone https://github.com/lovito99/gestioncapa.git
 cd gestioncapa
 npm install --include=dev --include=optional
-docker compose up -d --wait     # PostgreSQL 17 y Redis 8, espera a que estén sanos
 npm run env:init                # crea backend/.env con secretos aleatorios
+docker compose --env-file backend/.env up -d --wait
 cp frontend/.env.example frontend/.env
 npm run bd:migrate
 npm run bd:seed                    # usuarios de todos los roles + clases, inscripciones y asistencia demo
@@ -132,8 +132,7 @@ npm run dev
   **Clases** gestiona creación, edición, cancelación, inscripciones y asistencia;
   **Mostrar QR** aparece en el detalle de cada clase programada. Puede volver al
   estado del sistema desde el menú. Instructor y participante conservan sus pantallas personales.
-- `npm run env:init` muestra la clave del administrador generada. No sobrescribe un
-  `backend/.env` existente.
+- Consulta `ADMIN_PASSWORD` en `backend/.env`. `npm run env:init` conserva los archivos existentes.
 - `frontend/.env.example` ya trae `VITE_USE_MOCKS=false`: todas
   las pantallas (agremiado, instructor y administrador) funcionan contra la API real.
 
@@ -205,23 +204,24 @@ Requeridas: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `REDIS_URL`,
 `JWT_SECRET` y `ADMIN_PASSWORD`
 (por ejemplo con `openssl rand -base64 32`) o bórralo y ejecuta `npm run env:init`.
 
-Credenciales locales de los servicios (solo desarrollo/test, ya incluidas en
-`docker-compose.yml` y `.env.example`): Postgres `gestiondecapacitacion` /
-`gestiondecapacitacion` en `localhost:5432`, Redis con clave `gestiondecapacitacion`
-en `localhost:6379`. Si esos puertos están ocupados: `POSTGRES_PORT=55432 REDIS_PORT=56379 docker compose up -d --wait`
-y ajusta `DB_PORT` y `REDIS_URL`.
+Compose carga las credenciales generadas desde `backend/.env` y publica los
+servicios en la interfaz local. Si necesitas otros puertos, configura
+`POSTGRES_PORT` y `REDIS_PORT` en ese archivo y sincroniza
+`DB_PORT` y el puerto de `REDIS_URL`.
 
 ### Servicios Docker
 
 ```bash
-docker compose ps                 # estado
-docker compose stop               # detener sin borrar datos
-docker compose up -d --wait       # volver a levantar
-docker compose down               # borrar contenedores, conserva datos
-docker compose down -v            # borrar contenedores y datos de desarrollo
+docker compose --env-file backend/.env ps
+docker compose --env-file backend/.env stop
+docker compose --env-file backend/.env up -d --wait
 docker exec -it gestioncapa-postgres psql -U gestiondecapacitacion -d gestiondecapacitacion
-docker exec -it gestioncapa-redis redis-cli -a gestiondecapacitacion ping
+docker exec -it gestioncapa-redis redis-cli ping
 ```
+
+Para una instalación existente que utilizó la contraseña anterior, sigue la
+[rotación de credenciales locales](docs/esp/sprints/seguridad/t-08/despliegue.md#rotación-local).
+Para publicar, consulta la misma guía y verifica primero el proxy HTTPS.
 
 Si `npm run bd:migrate` falla con `ECONNREFUSED 127.0.0.1:5432` aunque los
 contenedores aparezcan como `Up`, comprueba los puertos publicados y sus redes:
@@ -248,14 +248,6 @@ desde la raíz del repositorio:
 ```bash
 npm run bd:migrate
 npm run migrate:estado
-```
-
-Si antes creaste los contenedores con `docker run`, elimínalos una vez y pasa a
-Compose; los datos se conservan porque usa los mismos volúmenes:
-
-```bash
-docker rm -f gestioncapa-postgres gestioncapa-redis
-docker compose up -d --wait
 ```
 
 ### Calidad antes de un Pull Request
@@ -299,8 +291,8 @@ todas las entradas que puedan ver el callback.
 Si Fastify recibe tráfico desde un proxy local, configura
 `googleProxyConfiable` con su IP solo cuando el borde sobrescriba
 `X-Real-IP` y los puertos de los procesos queden accesibles únicamente
-desde proxies autorizados. Si queda vacío se usa la IP de la conexión
-directa. [Plan de publicación](docs/esp/sprints/acceso/hu-41/plan.md)
+desde proxies autorizados. Si queda vacío, Fastify obtiene la IP desde el proxy de producción configurado
+en T-08 o desde la conexión local en desarrollo. [Plan de publicación](docs/esp/sprints/acceso/hu-41/plan.md)
 
 Sin backend, `npm run dev:demo` usa datos simulados con MSW (`VITE_USE_MOCKS=true` en `frontend/.env.demo`). Usuarios de prueba en ese modo:
 

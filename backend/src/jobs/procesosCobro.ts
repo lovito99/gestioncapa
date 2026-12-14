@@ -5,6 +5,7 @@ import { recuperarOperaciones } from '../routes/pagos.routes.js';
 import { enviarNotificacionesPago } from '../routes/pagos.routes.js';
 import { eliminarVouchersVencidos } from '../repositories/pagos/vouchersRepository.js';
 import { procesarColaCorreo } from '../routes/notificaciones.routes.js';
+import { revisarCuposMinimos } from '../repositories/cursos/convocatoriasRepository.js';
 
 export async function procesarAccesoCobro() {
   return {cursosRevisados:await vencerReservas(),constanciasEmitidas:await liberarRetenidas()};
@@ -27,14 +28,14 @@ export function iniciarProcesosCobro(app:FastifyInstance) {
   };
   const revisarRecibos=()=>{
     if(recibos) return;
-    recibos=Promise.allSettled([enviarNotificacionesPago(),procesarColaCorreo('cursos'),eliminarVouchersVencidos()])
-      .then(([pagos, cursos, vouchers])=>{
+    recibos=Promise.allSettled([enviarNotificacionesPago(),procesarColaCorreo('cursos'),eliminarVouchersVencidos(),revisarCuposMinimos()])
+      .then(([pagos, cursos, vouchers, convocatorias])=>{
         const total = (resultado: PromiseSettledResult<number>) => resultado.status === 'fulfilled' ? resultado.value : 0;
-        if (total(pagos) || total(cursos) || total(vouchers)) {
-          app.log.info({ correosPago: total(pagos), correosCurso: total(cursos), vouchersEliminados: total(vouchers) }, 'Procesados correos y retención de vouchers.');
+        if (total(pagos) || total(cursos) || total(vouchers) || total(convocatorias)) {
+          app.log.info({ correosPago: total(pagos), correosCurso: total(cursos), vouchersEliminados: total(vouchers), avisosCupo: total(convocatorias) }, 'Procesados avisos y retención de vouchers.');
         }
-        if ([pagos, cursos, vouchers].some(resultado => resultado.status === 'rejected')) {
-          app.log.error('Falló un proceso de correo o retención. Se reintentará el ciclo.');
+        if ([pagos, cursos, vouchers, convocatorias].some(resultado => resultado.status === 'rejected')) {
+          app.log.error('Falló un proceso de correo, retención o convocatoria. Se reintentará el ciclo.');
         }
       }).finally(()=>{recibos=null;});
   };

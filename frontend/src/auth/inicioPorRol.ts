@@ -1,10 +1,10 @@
 import type { Rol, Usuario } from '@/types/api'
 
-/** Ruta de inicio de cada rol. Cada rol tiene la suya para evitar redirecciones en bucle. */
+/** Los roles vigentes comparten una ruta protegida que muestra su propio panel. */
 const INICIO: Record<Rol, string> = {
-  ADMIN: '/admin',
-  INSTRUCTOR: '/instructor/clases',
-  AGREMIADO: '/participante/clases',
+  ADMIN: '/inicio',
+  INSTRUCTOR: '/inicio',
+  AGREMIADO: '/inicio',
 }
 
 /** Un rol desconocido va a una página sin redirecciones, nunca de vuelta al login */

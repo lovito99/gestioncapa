@@ -31,3 +31,15 @@ queda pendiente de asignación.
   grabación. No derives nuevos roles de la etiqueta «docente externo».
 - Migraciones, fixtures y servicios aislados requieren autorización de ejecución;
   el usuario conserva builds, Git y publicación manuales.
+## HU-28
+
+- Consulta [especificación](hu-28/SPEC.md), [plan](hu-28/plan.md) y
+  [seguimiento](hu-28/todo.md). Usa cuentas de prueba y entrega SMTP local.
+- Protege los enlaces de cuenta y conserva la compatibilidad de la sesión y
+  el acceso de Google.
+
+## HU-12
+
+- Consulta [especificación](hu-12/SPEC.md), [plan](hu-12/plan.md) y
+  [seguimiento](hu-12/todo.md). Comprueba los roles tanto en la API como en
+  el navegador y usa la zona horaria de Lima.

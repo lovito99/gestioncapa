@@ -1,0 +1,13 @@
+id: seguridad
+nombre: Seguridad
+numero: null
+estado: verificacion-local
+instrucciones: AGENTS.md
+historias:
+  - id: T-08
+    jira: SCRUM-28
+    titulo: Seguridad de aplicación
+    estado: implementada-pendiente-publicacion
+    especificacion: t-08/SPEC.md
+    plan: t-08/plan.md
+    seguimiento: t-08/todo.md

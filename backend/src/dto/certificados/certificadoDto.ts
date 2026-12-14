@@ -10,6 +10,6 @@ export const anulacionEntrada = z.object({ motivo: motivoCertificado }).strict()
 export const correccionEntrada = z.object({ motivo: motivoCertificado, nombre: textoObligatorio('Ingresa el nombre corregido.').pipe(z.string().max(161, 'El nombre debe tener como máximo 161 caracteres.')) }).strict();
 
 /** Código público sin espacios y en mayúsculas, como se imprime en la constancia. */
-export const normalizarCodigo = (codigo: string) => codigo.trim().toUpperCase().replace(/\s+/g, '');
-export const esCodigoCertificado = (codigo: string) => /^[A-Z0-9-]{4,100}$/.test(codigo);
-export const esIdCurso = (id: string) => /^[1-9]\d{0,14}$/.test(id);
+export const formatoCodigoCertificado = z.string().regex(/^[A-Z0-9-]{4,100}$/);
+export const codigoCertificado = z.string().transform(codigo => codigo.trim().toUpperCase().replace(/\s+/g, ''))
+  .pipe(formatoCodigoCertificado);

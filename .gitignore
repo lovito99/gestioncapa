@@ -9,10 +9,9 @@ build/
 
 # Variables de entorno
 .env
-.env.local
-.env.*.local
-backend/.env
-frontend/.env
+.env.*
+!.env.example
+!frontend/.env.demo
 
 # Logs
 logs/
@@ -26,8 +25,6 @@ pnpm-debug.log*
 coverage/
 .nyc_output/
 .cache/
-e2e/inf/
-e2e/res/
 playwright/.cache/
 
 # Sistema / editor

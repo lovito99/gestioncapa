@@ -29,7 +29,10 @@ local no constituye evidencia de habilitación profesional.
 
 ## Contrato
 
-`POST /api/auth/registro` es público y acepta solo:
+`POST /api/auth/registro` es público. Con una versión de HU-57 vigente, añade
+`versionTerminos` con el identificador exacto mostrado a la persona en el
+formulario. Consulta el [contrato de consentimiento](../API.md#hu-57--términos-y-consentimiento-versionado).
+Esta es la solicitud para el aviso institucional anterior:
 
 ```json
 {
@@ -65,8 +68,9 @@ La contraseña se guarda con bcrypt (costo 12). La creación de usuario y su fil
 `auditoriaRegistro` ocurren en la misma transacción: si falla la auditoría, no
 queda una cuenta creada. La auditoría registra usuario, acción, fecha del servidor,
 aceptación y referencia del aviso; no copia DNI, teléfono ni contraseña. La fecha
-se guarda como `timestamptz`; la referencia identifica la URL, no una copia inmutable
-del contenido externo. Los datos demo siguen siendo simulaciones en memoria.
+se guarda como `timestamptz`. Las aceptaciones anteriores a HU-57 conservan la
+URL del aviso. Las nuevas aceptaciones enlazan al documento inmutable aprobado
+por el CPPP. Los datos demo siguen siendo simulaciones en memoria.
 
 Antes de desplegar, aplicar las migraciones con el flujo habitual. Si existen
 DNI repetidos o correos que coinciden al pasar a minúsculas, el índice detiene la

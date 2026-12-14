@@ -31,6 +31,11 @@ export async function flujoInscripcionCurso(page: Page, admin: Parameters<typeof
   // S3 7.1: tras confirmar se elige la forma de pago; la reserva queda pendiente
   await expect(page).toHaveURL(`/cursos/${id}/pagar`)
   await expect(page.getByText('Pendiente de pago', { exact: true }).first()).toBeVisible()
+  await page.getByRole('link', { name: 'Inicio', exact: true }).click()
+  const pendientes = page.getByRole('region', { name: 'Pagos pendientes', exact: true })
+  await expect(pendientes.getByRole('link', { name: titulo, exact: true })).toHaveAttribute('href', `/cursos/${id}/pagar`)
+  const enCurso = page.getByRole('region', { name: 'Cursos en curso', exact: true })
+  await expect(enCurso.getByRole('link', { name: titulo, exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: 'Mis cursos', exact: true }).click()
   const tarjeta = page.getByRole('article').filter({ has: page.getByRole('heading', { name: titulo, exact: true }) })
   await expect(tarjeta.getByText('Pendiente de pago', { exact: true })).toBeVisible()

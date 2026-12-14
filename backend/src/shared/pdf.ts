@@ -18,14 +18,32 @@ function envolver(texto: string, ancho = 84) {
   }
   lineas.push(resto); return lineas;
 }
-export function crearPdfTexto(titulo: string, contenido: string[]) {
-  const lineas = contenido.flatMap(linea => envolver(linea));
-  const cantidad = Math.max(1, Math.ceil(lineas.length / 48));
+export function crearPdfTexto(titulo: string, contenido: (string | string[])[]) {
+  const capacidad = 48;
+  const paginasContenido: string[][] = [[]];
+  let paginaActual = paginasContenido[0]!;
+  for (const entrada of contenido) {
+    const grupo = typeof entrada === 'string' ? [entrada] : entrada;
+    const lineas = grupo.flatMap(linea => envolver(linea));
+    // Una entrada agrupada que quepa en una página se mantiene junto a su encabezado.
+    if (lineas.length <= capacidad && paginaActual.length + lineas.length > capacidad) {
+      paginaActual = [];
+      paginasContenido.push(paginaActual);
+    }
+    for (const linea of lineas) {
+      if (paginaActual.length === capacidad) {
+        paginaActual = [];
+        paginasContenido.push(paginaActual);
+      }
+      paginaActual.push(linea);
+    }
+  }
+  const cantidad = paginasContenido.length;
   const objetos: string[] = ['', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>'];
   const paginas: number[] = [];
   for (let i = 0; i < cantidad; i++) {
     const pagina = objetos.length + 1; const flujo = pagina + 1; paginas.push(pagina);
-    const texto = [titulo, `Página ${i + 1} de ${cantidad}`, '', ...lineas.slice(i * 48, (i + 1) * 48)];
+    const texto = [titulo, `Página ${i + 1} de ${cantidad}`, '', ...paginasContenido[i]!];
     const stream = `BT /F1 10 Tf 14 TL 40 790 Td\n${texto.map(linea => `<${textoPdf(linea)}> Tj T*`).join('\n')}\nET`;
     objetos.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${flujo} 0 R >>`);
     objetos.push(`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`);

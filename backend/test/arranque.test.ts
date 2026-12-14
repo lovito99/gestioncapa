@@ -18,7 +18,7 @@ async function arrancarSin(variable: string) {
     DB_HOST: "127.0.0.1",
     DB_NAME: "gestiondecapacitacion",
     DB_USER: "gestiondecapacitacion",
-    DB_PASSWORD: "gestiondecapacitacion",
+    DB_PASSWORD: "prueba-ficticia-postgres",
     REDIS_URL: "redis://127.0.0.1:6379",
     JWT_SECRET: "secreto-propio-de-prueba-con-mas-de-32-caracteres",
     ADMIN_EMAIL: "admin@gestioncapa.local",

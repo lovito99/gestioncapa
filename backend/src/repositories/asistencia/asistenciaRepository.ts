@@ -9,7 +9,8 @@ import type { OrigenPuerta } from "../../entities/asistencia/asistenciaPuerta.js
 export const formatoIsoLima = `'YYYY-MM-DD"T"HH24:MI:SS"-05:00"'`;
 
 /** Política compartida de matrícula en sesión con acceso vigente al curso. */
-export const accesoInscrito = `(c.curso_id is null or "tieneAccesoCurso"(c.curso_id,e.user_id))`;
+export const accesoInscrito = `(c.curso_id is null or ("tieneAccesoCurso"(c.curso_id,e.user_id)
+  and not exists (select 1 from cursos curso where curso.id=c.curso_id and curso."estadoConvocatoria" in ('POSTERGADA','CANCELADA'))))`;
 
 export async function insertarAsistencia(consultor: Consultor, claseId: number, usuarioId: string | number,
   registradoPor: number, origen: OrigenPuerta | "QR") {
@@ -48,7 +49,8 @@ function transaccion(consultor: Consultor): AsistenciaTransaccion {
   return {
     obtenerClase: (claseId) => obtenerClase(claseId, consultor),
     async cursoCerrado(claseId) {
-      const resultado = await consultor.query(`select 1 from classes s join cursos c on c.id=s.curso_id where s.id=$1 and c.estado='CERRADO'`, [claseId]);
+      const resultado = await consultor.query(`select 1 from classes s join cursos c on c.id=s.curso_id where s.id=$1 and
+        (c.estado='CERRADO' or c."estadoConvocatoria" in ('POSTERGADA','CANCELADA'))`, [claseId]);
       return Boolean(resultado.rowCount);
     },
     async estaInscrito(claseId, usuarioId) {
@@ -101,7 +103,7 @@ export function crearAsistenciaRepository(pool: Consultor): AsistenciaRepository
          join classes c on c.id = e.class_id
          join users i on i.id = c.instructor_id
          left join attendances a on a.class_id = e.class_id and a.user_id = e.user_id
-         where e.user_id = $1 and (c.curso_id is null or "tieneAccesoCurso"(c.curso_id,$1))
+         where e.user_id = $1 and ${accesoInscrito}
          order by c.fecha, c.hora_inicio, c.id`,
         [usuarioId]
       );

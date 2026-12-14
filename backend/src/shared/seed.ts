@@ -118,7 +118,7 @@ export async function sembrarDatos(conexion: Pool = pool, configuracion: EnvSeed
       );
       resumen.asistencias = asistencias.rows[0]!.total;
       resumen.reuniones = await sembrarReuniones(cliente, opciones.iniciarReuniones ?? false);
-      Object.assign(resumen, await sembrarCursos(cliente, configuracion.ADMIN_EMAIL));
+      Object.assign(resumen, await sembrarCursos(cliente, usuarios[0]!.email));
       const historial = await sembrarHistorial(cliente);
       resumen.clases += historial.sesionesHistorial;
       resumen.inscripciones += historial.inscripcionesHistorial;

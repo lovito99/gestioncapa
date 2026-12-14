@@ -6,6 +6,10 @@ export const etiquetasTipoCorreo = {
   RECHAZO: 'Pago rechazado',
   CAMBIO_SESION: 'Cambio de sesión',
   CONSTANCIA_EMITIDA: 'Constancia emitida',
+  CUPO_MINIMO: 'Cupo mínimo sin alcanzar',
+  CURSO_POSTERGADO: 'Curso postergado',
+  CURSO_CANCELADO: 'Curso cancelado',
+  CURSO_CONFIRMADO: 'Curso confirmado',
 } as const
 
 export const etiquetasEstadoCorreo = {

@@ -4,7 +4,7 @@ import { api, mensajeDeError } from '@/lib/api'
 import { Boton } from '@/components/ui/Boton'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 
-type Persona = { id: string; nombre: string; email: string; rol: 'admin' | 'instructor' | 'agremiado'; activo: boolean }
+type Persona = { id: string; nombre: string; email: string; dni?: string | null; rol: 'admin' | 'instructor' | 'agremiado'; activo: boolean }
 const nombresRol = { admin: 'Administrador', instructor: 'Instructor', agremiado: 'Agremiado' }
 const entrada = 'min-h-11 w-full rounded border border-line bg-white px-3 text-ink'
 export function UsuariosPagina() {
@@ -19,7 +19,10 @@ export function UsuariosPagina() {
   async function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault(); cambiarError(''); cambiarGuardando(true)
     const datos = new FormData(evento.currentTarget)
-    const cuerpo = { nombre: String(datos.get('nombre')), email: String(datos.get('email')), rol: String(datos.get('rol')), activo: datos.get('activo')==='on', motivo: String(datos.get('motivo')) }
+    const dni = String(datos.get('dni')).trim()
+    const email = String(datos.get('email')).trim().toLowerCase()
+    const cuerpo = { nombre: String(datos.get('nombre')), rol: String(datos.get('rol')), activo: datos.get('activo')==='on', motivo: String(datos.get('motivo')),
+      ...(!editar || email !== editar.email.toLowerCase() ? { email } : {}), ...(dni && dni !== editar?.dni ? { dni } : {}) }
     try {
       if (editar) await api.put(`/usuarios/${editar.id}`,cuerpo)
       else await api.post('/usuarios',{ ...cuerpo,password:String(datos.get('password')) })
@@ -35,6 +38,7 @@ export function UsuariosPagina() {
     {formulario && <form key={editar?.id ?? 'nuevo'} onSubmit={e => void guardar(e)} className="space-y-3 rounded-xl border border-line bg-white p-4">
       <h2 className="font-semibold">{editar ? 'Editar usuario' : 'Nuevo usuario'}</h2>
       <label className="block">Nombre<input className={entrada} name="nombre" defaultValue={editar?.nombre} required maxLength={120} /></label>
+      <label className="block">DNI<input className={entrada} name="dni" defaultValue={editar?.dni ?? ''} inputMode="numeric" pattern="[0-9]{8}" maxLength={8} /></label>
       <label className="block">Correo electrónico<input className={entrada} name="email" type="email" defaultValue={editar?.email} required maxLength={180} /></label>
       {!editar && <label className="block">Contraseña inicial<input className={entrada} name="password" type="password" autoComplete="new-password" minLength={8} required /></label>}
       <label className="block" htmlFor="rolUsuario">Rol</label><select id="rolUsuario" className={entrada} name="rol" defaultValue={editar?.rol ?? 'agremiado'}>{Object.entries(nombresRol).map(([valor,nombre]) => <option key={valor} value={valor}>{nombre}</option>)}</select>

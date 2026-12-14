@@ -29,7 +29,7 @@ function lectura(consultor: Consultor): HistorialLectura {
     },
     async cursos(usuarioId) {
       return (await consultor.query<CursoSinDetalle>(`
-      select c.id::text,c.titulo,
+      select c.id::text,c.titulo,c."estadoConvocatoria",
         case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() then 'CANCELADA' else i.estado end as estado,
         (coalesce(p.estado='PENDIENTE',i.estado='PENDIENTE_PAGO') and i.estado<>'CANCELADA'
           and (t."venceEn" is null or t."venceEn">clock_timestamp() or t."modalidadCobro"='CERTIFICADO')) as "pagoPendiente",

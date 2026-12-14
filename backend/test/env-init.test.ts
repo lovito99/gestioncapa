@@ -16,6 +16,9 @@ describe("Característica: Configuración validada al arrancar", () => {
     assert.equal(valores.JWT_SECRET, "aleatorio1".padEnd(40, "x"));
     assert.equal(valores.ADMIN_PASSWORD, "aleatorio2".padEnd(40, "x"));
     assert.equal(valores.QR_SECRET, "aleatorio3".padEnd(40, "x"));
+    assert.equal(valores.DB_PASSWORD, "aleatorio4".padEnd(40, "x"));
+    assert.equal(valores.REDIS_PASSWORD, "aleatorio5".padEnd(40, "x"));
+    assert.equal(new URL(valores.REDIS_URL!).password, valores.REDIS_PASSWORD);
     assert.doesNotMatch(generado, /cambia/i);
   });
 

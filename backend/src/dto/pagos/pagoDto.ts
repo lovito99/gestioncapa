@@ -37,4 +37,5 @@ export const envolturaIzipay = z.object({ payloadHttp: z.string().max(131072), s
 export const ordenIzipay = z.string().regex(/^[A-Z0-9]{5,15}$/);
 export const idTransaccion = z.uuid();
 export const referenciaCargoCulqi = z.string().regex(/^chr_(test|live)_[A-Za-z0-9]+$/);
+export const referenciaEventoCulqi = z.string().regex(/^evt_(test|live)_[A-Za-z0-9]+$/);
 export const metadatosCargoCulqi = z.object({ metadata: z.object({ operacionId: z.uuid() }) });

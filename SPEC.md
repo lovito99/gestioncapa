@@ -1931,7 +1931,7 @@ ORM o query builder, contenedor de inyección, cambios en el frontend.
 
 1. **Entorno de integración (bloquea la verificación CA-3).** ¿Autorizas
    levantar `gestioncapa-postgres` y `gestioncapa-redis` en puertos alternos
-   (`POSTGRES_PORT=55432 REDIS_PORT=56379 docker compose up -d --wait`) y
+   (`POSTGRES_PORT=55432 REDIS_PORT=56379 docker compose --env-file backend/.env up -d --wait`) y
    ejecutar la integración con `DB_PORT=55432` y `REDIS_URL` en esos puertos,
    sin tocar los contenedores del otro proyecto? Alternativa: los detienes tú.
 2. Clave de Jira para sustituir `T-26`.

@@ -2,6 +2,7 @@ import axios, { AxiosError } from 'axios'
 import type { ErrorApi } from '@/types/api'
 import { sesion } from './sesion'
 import { loginDelCursoActual } from './retornoCurso'
+import { rutaConsentimiento } from './consentimiento'
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? '/api',
@@ -26,9 +27,17 @@ api.interceptors.response.use(
     const esAcceso = url.includes('/auth/login') || url.includes('/auth/logout') || url.startsWith('/auth/google/')
     if (error.response?.status === 401 && !esAcceso) {
       sesion.expirar()
-      window.location.assign(loginDelCursoActual(window.location.pathname,window.location.search))
+      const ruta = window.location.pathname.replace(/\/$/, '')
+      if (ruta !== '/recuperar' && ruta !== '/confirmar-correo') {
+        window.location.assign(loginDelCursoActual(window.location.pathname,window.location.search))
+      }
     }
-    return Promise.reject(ApiError.desde(error))
+    const respuesta = ApiError.desde(error)
+    if (respuesta.code === 'CONSENTIMIENTO_PENDIENTE' && window.location.pathname !== '/consentimiento') {
+      const { pathname, search, hash } = window.location
+      window.location.assign(rutaConsentimiento(pathname + search + hash))
+    }
+    return Promise.reject(respuesta)
   },
 )
 

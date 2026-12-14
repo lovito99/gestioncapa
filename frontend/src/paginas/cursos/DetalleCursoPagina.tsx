@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/useAuth'
+import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
@@ -23,6 +24,8 @@ import { EtiquetaCategoria, EtiquetaCobro, EtiquetaModalidad, FilaDato, PortadaC
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
 import { SesionesDetalle } from './SesionesDetalle'
+import { AvanceRequisitos } from './AvanceRequisitos'
+import { MiConvocatoria } from './MiConvocatoria'
 
 import { GestionLeccionesYoutube } from './lecciones/GestionLeccionesYoutube'
 
@@ -48,6 +51,7 @@ export function DetalleCursoPagina() {
   const curso = consulta.data
   const gestion = usuario?.rol === 'ADMIN' || usuario?.rol === 'INSTRUCTOR'
   const agremiado = usuario?.rol === 'AGREMIADO'
+  const suspendido = curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA'
   const aulaDemo = cursoTieneAulaDemo(id) && curso.modalidad === 'GRABADO'
   const grabado = curso.modalidad === 'GRABADO'
   const inscripcionVigente = curso.estadoInscripcion === 'EN_CURSO' || curso.estadoInscripcion === 'TERMINADO'
@@ -81,34 +85,42 @@ export function DetalleCursoPagina() {
           <FilaDato icono={Award} etiqueta="Certificado">
             {aulaDemo ? 'Constancia de demostración al completar los módulos' : <>
               {curso.tipoCertificado === 'APROBACION' ? `Certificado de aprobación · nota mínima ${curso.notaMinima}` : 'Constancia de participación'}
-              {grabado ? ' · Lecciones y cuestionario de salida' : ` · asistencia mínima ${curso.requisitoAsistencia} %`}
+              {grabado ? curso.requisitosConfigurados ? ` · video visto ${curso.requisitoAsistencia} %` : ' · Lecciones y cuestionario de salida' : ` · asistencia mínima ${curso.requisitoAsistencia} %`}
             </>}
           </FilaDato>
         </dl>
         {!grabado && <SesionesDetalle sesiones={sesiones} />}
+        {!modoDemoActivo && agremiado && !suspendido && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
+        {agremiado && suspendido && (curso.tuvoInscripcion ? <MiConvocatoria cursoId={id} usuarioId={usuario.id} /> :
+          <Aviso tipo="advertencia" titulo={curso.estadoConvocatoria === 'CANCELADA' ? 'Curso cancelado' : 'Curso postergado'} />)}
       </div>
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-32">
-        {agremiado && curso.estado === 'PUBLICADO' && <TarjetaInscripcion curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
+        {agremiado && curso.estado === 'PUBLICADO' && !suspendido && <TarjetaInscripcion curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
         {agremiado && curso.estado === 'CERRADO' && inscripcionVigente && curso.accesoContenido !== false && !modoDemoActivo &&
           <EnlaceEvaluaciones curso={curso} />}
         {puedeAgregar && curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/contenido`}
           className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar contenido</Link>}
+        {puedeAgregar && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/requisitos`}
+          className="inline-flex min-h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar requisitos</Link>}
         {puedeAgregar && curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/evaluaciones`}
           className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Gestionar evaluaciones</Link>}
         {usuario?.rol === 'ADMIN' && <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-6">
           <p className="text-xs leading-4 font-semibold text-brand">Gestión del curso</p>
           <PreciosCurso curso={curso} />
+          {curso.modalidad !== 'GRABADO' && !modoDemoActivo && <Link to={`/admin/cursos/${id}/convocatoria`}
+            className="inline-flex min-h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Gestionar convocatoria</Link>}
           {curso.estado === 'BORRADOR' && <Boton cargando={publicar.isPending} onClick={() => publicar.mutate()} className="h-12 w-full text-base">Publicar en catálogo</Boton>}
           {aulaDemo ? <p className="text-sm text-muted">El programa y la gratuidad son fijos en este curso de demostración.</p> : <Link to={`/admin/cursos/${curso.id}/editar`} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Editar curso</Link>}
           {!modoDemoActivo && <Link to={`/admin/cursos/${id}/contenido`}
             className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar contenido</Link>}
           {curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/admin/cursos/${curso.id}/evaluaciones/configuracion`}
             className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Configurar evaluaciones</Link>}
-          {curso.estado === 'PUBLICADO' && grabado && curso.tipoCertificado === 'APROBACION' && !modoDemoActivo &&
+          {curso.estado === 'PUBLICADO' && grabado && (curso.tipoCertificado === 'APROBACION' || curso.requisitosConfigurados) && !modoDemoActivo &&
             <Link to={`/admin/cursos/${curso.id}/certificados`} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Evaluar inscritos</Link>}
           {publicar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(publicar.error, 'No pudimos publicar el curso.')}</p>}
         </div>}
+        <EnlaceTerminos className="text-sm font-semibold text-brand underline" />
       </aside>
     </div>
 
