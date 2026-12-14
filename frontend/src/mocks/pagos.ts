@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { rechazoLegalDemo } from './legal'
 import type { Bandeja, InstrumentoPago, ItemBandeja, Pago, PendientesPorDni, TransferenciaPago } from '@/servicios/pagos'
 import { dniPorUsuario, enmascararDni } from './asistenciaPuerta'
 import { participantes, usuarios } from './datos'
@@ -129,6 +130,8 @@ function accesoPago(request: Request, id: string, soloAdmin = false) {
   const pago = pagosSimulados.get(id)
   if (!pago) return { respuesta: error(404, 'PAGO_NO_EXISTE', 'El pago no existe.') }
   if (usuario.rol !== 'ADMIN' && (soloAdmin || pago.usuarioId !== usuario.id)) return { respuesta: error(403, 'SIN_PERMISO', 'No tienes permiso para ver este pago.') }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { respuesta: legal }
   return { pago, usuario }
 }
 

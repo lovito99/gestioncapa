@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -34,7 +35,7 @@ after(async () => {
 });
 
 const pedir = (persona: string | null, method: 'GET' | 'PUT' | 'DELETE' | 'POST' | 'HEAD', url: string, payload?: object) =>
-  app.inject({ url, method, ...(payload ? { payload } : {}), headers: persona ? { authorization: `Bearer ${personas.get(persona)!.token}` } : {} });
+  inyectarConLegal(app, { url, method, ...(payload ? { payload } : {}), headers: persona ? { authorization: `Bearer ${personas.get(persona)!.token}` } : {} });
 
 function datosCurso(otros: object = {}) {
   return {
@@ -163,7 +164,7 @@ test('sirve la portada vigente solo de cursos publicados y la anuncia en catálo
     assert.equal(archivo.headers['x-content-type-options'], 'nosniff');
     assert.equal(archivo.headers['cache-control'], 'public, no-cache');
     assert.equal((await sharp(archivo.rawPayload).metadata()).width, ancho);
-    const repetida = await app.inject({ url: publica(variante), headers: { 'if-none-match': String(archivo.headers.etag) } });
+    const repetida = await inyectarConLegal(app, { url: publica(variante), headers: { 'if-none-match': String(archivo.headers.etag) } });
     assert.equal(repetida.statusCode, 304);
   }
   for (const ruta of [publica('original'), publica('grande', 'a'.repeat(64)), publica('grande', '../x'), `/api/publico/cursos/0/portada/${version}/grande`]) {

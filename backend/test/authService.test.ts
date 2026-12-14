@@ -84,7 +84,8 @@ describe("T-26 auth: inicio de sesión", () => {
 });
 
 describe("T-26 auth: registro", () => {
-  const datos = { dni: "12345678", nombres: "Ana", apellidos: "Ríos", email: "ana@cppp.local", celular: "912345678", password: "abcdefgh", aceptaPrivacidad: true as const };
+  const datos = { dni: "12345678", nombres: "Ana", apellidos: "Ríos", email: "ana@cppp.local", celular: "912345678", password: "abcdefgh", aceptaPrivacidad: true as const,
+    aceptaTerminos: true as const, revisionLegal: "57c54000-0000-4000-8000-000000000001" };
 
   test("registra con la clave cifrada", async () => {
     const registrados: unknown[] = [];

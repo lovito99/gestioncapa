@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -10,7 +11,7 @@ let app: FastifyInstance;
 const org = String(Date.now()); const orgAjena = String(Number(org) + 1);
 const usuarios = new Map<string, { id: string; token: string }>();
 let certificadoId: string;
-const pedir = (persona: string | null, ruta: string) => app.inject({ method: 'GET', url: ruta, headers: persona ? { authorization: `Bearer ${usuarios.get(persona)!.token}` } : {} });
+const pedir = (persona: string | null, ruta: string) => inyectarConLegal(app, { method: 'GET', url: ruta, headers: persona ? { authorization: `Bearer ${usuarios.get(persona)!.token}` } : {} });
 const ruta = (persona = 'maria') => `/api/colegiados/${usuarios.get(persona)!.id}/historial`;
 const descargar = (persona = 'maria', id = certificadoId) => `/api/colegiados/${usuarios.get(persona)!.id}/certificados/${id}/archivo`;
 const extraerTexto = (archivo: Buffer) => [...archivo.toString().matchAll(/<([0-9a-f]*)> Tj/g)].map(m => Buffer.from(m[1]!, 'hex').toString('latin1')).join('\n');
@@ -73,7 +74,7 @@ test('HU-18: otro colegiado recibe 403 en JSON, PDF y certificados, incluso por 
     assert.equal((await pedir('luz', url)).statusCode, 403);
     assert.equal((await pedir(null, url)).statusCode, 401);
     for (const rol of ['docente']) assert.equal((await pedir(rol, url)).statusCode, 403);
-    assert.equal((await app.inject({ method: 'HEAD', url, headers: { authorization: `Bearer ${usuarios.get('luz')!.token}` } })).statusCode, 403);
+    assert.equal((await inyectarConLegal(app, { method: 'HEAD', url, headers: { authorization: `Bearer ${usuarios.get('luz')!.token}` } })).statusCode, 403);
   }
 });
 test('HU-18: administrador propio puede consultar y descargar, otro no; lista mínima', async () => {
@@ -118,7 +119,7 @@ test('HU-18: el administrador no puede atribuir un certificado a otro colegiado'
 test('HU-18: HEAD autorizado conserva los encabezados de descarga sin enviar el PDF', async () => {
   for (const persona of ['maria', 'admin']) {
     for (const url of [`${ruta()}/pdf`, descargar()]) {
-      const respuesta = await app.inject({ method: 'HEAD', url,
+      const respuesta = await inyectarConLegal(app, { method: 'HEAD', url,
         headers: { authorization: `Bearer ${usuarios.get(persona)!.token}` } });
       assert.equal(respuesta.statusCode, 200, respuesta.body);
       assert.match(String(respuesta.headers['content-type']), /application\/pdf/);

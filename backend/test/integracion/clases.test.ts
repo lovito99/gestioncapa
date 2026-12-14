@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -18,7 +19,7 @@ let app: FastifyInstance;
 let instructorId: string;
 
 const pedir = (rol: Rol | null, method: "GET" | "POST" | "PUT", url: string, payload?: object) =>
-  app.inject({
+  inyectarConLegal(app, {
     method,
     url,
     headers: rol ? { authorization: `Bearer ${tokens.get(rol)}` } : {},
@@ -55,7 +56,7 @@ describe("Característica: Programar clase presencial", () => {
     for (const usuario of usuariosSeed(env)) {
       const rol = usuario.role.toUpperCase() as Rol;
       if (tokens.has(rol)) continue;
-      const respuesta = await app.inject({
+      const respuesta = await inyectarConLegal(app, {
         method: "POST",
         url: "/api/auth/login",
         payload: { email: usuario.email, password: usuario.password }

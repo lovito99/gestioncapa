@@ -4,6 +4,7 @@ import type { CredencialesUsuario, NuevoDocente, PublicUser } from "../../entiti
 import { pool } from "../../shared/database.js";
 import { conTransaccion } from "../../shared/transaccion.js";
 import { insertarDocente, restriccionesDuplicado, usuariosAuthRepository } from "./usuariosAuthRepository.js";
+import type { ConsentimientoLegal } from "../../entities/legal/legal.js";
 
 async function insertarVinculo(cliente: PoolClient, identidad: IdentidadGoogle, usuario: PublicUser) {
   await cliente.query('insert into "identidadesGoogle" (emisor,sujeto,"usuarioId") values ($1,$2,$3)',
@@ -42,9 +43,9 @@ export const identidadesGoogleRepository = {
       return cuenta ? insertarVinculo(cliente, identidad, cuenta) : null;
     });
   },
-  registrar(identidad: IdentidadGoogle, datos: Omit<NuevoDocente, "email">, limite: number) {
+  registrar(identidad: IdentidadGoogle, datos: Omit<NuevoDocente, "email">, limite: number, consentimiento: ConsentimientoLegal) {
     return resolverColision(limite, async (cliente) =>
-      insertarVinculo(cliente, identidad, await insertarDocente(cliente, { ...datos, email: identidad.correo }, null)));
+      insertarVinculo(cliente, identidad, await insertarDocente(cliente, { ...datos, email: identidad.correo }, null, consentimiento)));
   }
 };
 

@@ -1,4 +1,5 @@
 import { pdfTextoDemo } from './pdfTexto'
+import { rechazoLegalDemo } from './legal'
 import { http, HttpResponse } from 'msw'
 import type { CertificadoDocumento } from '@/servicios/certificados'
 import { usuarios } from './datos'
@@ -109,6 +110,8 @@ export const handlersCertificados = [
     if (!certificado) return error(404, 'CERTIFICADO_NO_EXISTE', 'No encontramos ese certificado.')
     const titular = certificado.agremiadoId ?? (certificado.codigo === 'DEMO-HU18-MARIA-SEGURIDAD' ? 'p-1' : null)
     if (usuario.rol !== 'ADMIN' && usuario.id !== titular) return error(403, 'SIN_PERMISO', 'No tienes permiso para descargar este certificado.')
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     if (certificado.estado !== 'VALIDO') return error(409, 'CERTIFICADO_NO_VIGENTE', 'El certificado fue anulado o reemplazado.')
     if (accion === 'documento') return HttpResponse.json({ ...certificado, demo: true })
     return new HttpResponse(pdfTextoDemo('Constancia de demostración', ['DEMO - SIN VALIDEZ OFICIAL', certificado.nombre, certificado.curso, certificado.codigo]) as Uint8Array<ArrayBuffer>, {

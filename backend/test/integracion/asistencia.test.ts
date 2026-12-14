@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -26,7 +27,7 @@ let app: FastifyInstance;
 const relojReal = reloj.ahora;
 
 const llamar = (cuenta: Cuenta, method: "GET" | "POST", url: string, payload?: object) =>
-  app.inject({
+  inyectarConLegal(app, {
     method,
     url,
     headers: { authorization: `Bearer ${sesiones.get(cuenta)!.token}` },
@@ -71,7 +72,7 @@ describe("Característica: Registrar y consultar asistencia", () => {
     app = await buildApp();
 
     for (const [cuenta, email] of Object.entries(CUENTAS)) {
-      const sesion = (await app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: "demo123" } })).json();
+      const sesion = (await inyectarConLegal(app, { method: "POST", url: "/api/auth/login", payload: { email, password: "demo123" } })).json();
       sesiones.set(cuenta as Cuenta, { token: sesion.token, id: sesion.usuario.id });
     }
 

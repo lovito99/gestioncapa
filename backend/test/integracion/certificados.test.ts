@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { env } from '../../src/config/env.js';
 import { emitirTokenQr, reloj } from '../../src/services/qr/qrToken.js';
 import { writeFile } from 'node:fs/promises';
@@ -13,7 +14,7 @@ let app: FastifyInstance;
 const org = String(Date.now());
 const usuarios = new Map<string, { id: string; token: string }>();
 let curso: string; let codigo: string; let reemplazo: string;
-const pedir = (persona: string | null, method: 'GET' | 'POST', url: string, payload?: object) => app.inject({ method, url, ...(persona ? { headers: { authorization: `Bearer ${usuarios.get(persona)!.token}` } } : {}), ...(payload ? { payload } : {}) });
+const pedir = (persona: string | null, method: 'GET' | 'POST', url: string, payload?: object) => inyectarConLegal(app, { method, url, ...(persona ? { headers: { authorization: `Bearer ${usuarios.get(persona)!.token}` } } : {}), ...(payload ? { payload } : {}) });
 before(async () => {
   await migrar(pool); app = await buildApp();
 

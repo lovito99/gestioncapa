@@ -1,4 +1,5 @@
 import { handlersUsuarios } from './usuarios'
+import { estadoLegalDemo, handlersLegales, registrarAceptacionDemo, rechazoLegalDemo, revisionLegalDemo } from './legal'
 import { esquemaRegistro } from '@/lib/registro'
 import { handlersHistorial } from './historial'
 import { handlersCertificados } from './certificados'
@@ -62,6 +63,8 @@ function exigirRol(request: Request, ...roles: Rol[]) {
   const usuario = usuarioDe(request)
   if (!usuario) return { respuesta: noAutenticado() }
   if (!roles.includes(usuario.rol)) return { respuesta: sinPermiso() }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { respuesta: legal }
   return { usuario }
 }
 
@@ -164,6 +167,7 @@ function guardar(entrada: ClaseEntrada, id?: string) {
 }
 
 export const handlers = [
+  ...handlersLegales,
   ...handlersUsuarios,
   ...handlersCursos,
   ...handlersHistorial,
@@ -212,6 +216,7 @@ export const handlers = [
       return error(422, { code: 'VALIDACION', message: 'Revisa los campos indicados e intenta de nuevo.', fields })
     }
     const entrada = validacion.data
+    if (entrada.revisionLegal !== revisionLegalDemo()) return error(409, { code: 'VERSION_LEGAL_CAMBIO', message: 'Los textos cambiaron. Revisa la nueva versión.' })
     const email = entrada.email.trim().toLowerCase()
     if (dnisRegistrados.has(entrada.dni) || usuarios.some((u) => u.email === email)) {
       return error(409, {
@@ -228,6 +233,7 @@ export const handlers = [
       password: entrada.password,
     }
     usuarios.push(nuevo)
+    registrarAceptacionDemo(nuevo.id, entrada.revisionLegal)
     dnisRegistrados.add(entrada.dni)
     dniPorUsuario[nuevo.id] = entrada.dni
     const { password: _omitida, ...publico } = nuevo
@@ -240,7 +246,7 @@ export const handlers = [
     const usuario = usuarioDe(request)
     if (!usuario) return noAutenticado()
     const { password: _omitida, ...publico } = usuario
-    return HttpResponse.json({ usuario: publico })
+    return HttpResponse.json({ usuario: publico, consentimiento: estadoLegalDemo(usuario.id, usuario.rol) }, { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 
   // ---------- Catálogos ----------

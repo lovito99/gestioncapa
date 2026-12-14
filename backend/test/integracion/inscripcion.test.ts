@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import bcrypt from "bcryptjs";
@@ -19,7 +20,7 @@ let app: FastifyInstance;
 let claseId: string;
 
 const inscribir = (email: unknown, rol: Rol = "ADMIN", id = claseId) =>
-  app.inject({
+  inyectarConLegal(app, {
     method: "POST",
     url: `/api/clases/${id}/inscritos`,
     headers: { authorization: `Bearer ${tokens.get(rol)}` },
@@ -27,7 +28,7 @@ const inscribir = (email: unknown, rol: Rol = "ADMIN", id = claseId) =>
   });
 
 async function inscritos() {
-  const respuesta = await app.inject({
+  const respuesta = await inyectarConLegal(app, {
     method: "GET",
     url: `/api/clases/${claseId}/inscritos`,
     headers: { authorization: `Bearer ${tokens.get("ADMIN")}` }
@@ -50,7 +51,7 @@ describe("Característica: Inscribir participante en clase", () => {
     for (const usuario of usuariosSeed(env)) {
       const rol = usuario.role.toUpperCase() as Rol;
       if (tokens.has(rol)) continue;
-      const respuesta = await app.inject({
+      const respuesta = await inyectarConLegal(app, {
         method: "POST",
         url: "/api/auth/login",
         payload: { email: usuario.email, password: usuario.password }
@@ -63,7 +64,7 @@ describe("Característica: Inscribir participante en clase", () => {
   beforeEach(async () => {
     await pool.query("delete from classes where nombre like 'INS %'");
     const instructor = await pool.query<{ id: string }>("select id::text as id from users where email = 'carlos.mendoza@cpppregion-cusco.com'");
-    const respuesta = await app.inject({
+    const respuesta = await inyectarConLegal(app, {
       method: "POST",
       url: "/api/clases",
       headers: { authorization: `Bearer ${tokens.get("ADMIN")}` },
@@ -99,7 +100,7 @@ describe("Característica: Inscribir participante en clase", () => {
     assert.equal(lista.length, 1);
     assert.equal(lista[0]?.email, MARIA);
 
-    const clase = await app.inject({
+    const clase = await inyectarConLegal(app, {
       method: "GET",
       url: `/api/clases/${claseId}`,
       headers: { authorization: `Bearer ${tokens.get("ADMIN")}` }

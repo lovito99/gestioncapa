@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -17,7 +18,7 @@ const correo = randomUUID();
 const persona = (nombre: string) => personas.get(nombre)!;
 
 function pedir(nombre: string | null, method: 'GET' | 'POST', url: string, payload?: object) {
-  return app.inject({ method, url, headers: nombre ? { authorization: `Bearer ${persona(nombre).token}` } : {},
+  return inyectarConLegal(app, { method, url, headers: nombre ? { authorization: `Bearer ${persona(nombre).token}` } : {},
     ...(payload && { payload }) });
 }
 

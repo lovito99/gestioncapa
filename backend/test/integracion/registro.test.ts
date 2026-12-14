@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -14,7 +15,7 @@ const marca = `registro-${Date.now()}`;
 const datos = (cambios: object = {}) => ({ dni: '00000071', nombres: 'Docente', apellidos: 'De prueba', email: `${marca}@prueba.local`, celular: '987654321', password: 'abcdefgh', aceptaPrivacidad: true, ...cambios });
 const direccion = '198.51.100.50';
 const claveLimite = `gestioncapa:${env.DB_NAME}:acceso:registro:${createHash('sha256').update(direccion).digest('hex')}`;
-const registrar = (cambios: object = {}) => app.inject({ method: 'POST', url: '/api/auth/registro', remoteAddress: direccion, payload: datos(cambios) });
+const registrar = (cambios: object = {}) => inyectarConLegal(app, { method: 'POST', url: '/api/auth/registro', remoteAddress: direccion, payload: datos(cambios) });
 before(async () => { await migrar(pool); app = await buildApp(); await redis.del(claveLimite); });
 after(async () => {
   try {
@@ -29,7 +30,7 @@ test('HU-50: crea agremiado, guarda bcrypt y auditoría, e inicia sesión sin ex
   const cuerpo = respuesta.json();
   assert.equal(cuerpo.usuario.rol, 'AGREMIADO'); assert.equal(cuerpo.usuario.cargo, 'Agremiado');
   assert.equal(cuerpo.usuario.nombre, 'Docente De prueba');
-  assert.equal((await app.inject({ url: '/api/auth/me', headers: { authorization: `Bearer ${cuerpo.token}` } })).statusCode, 200);
+  assert.equal((await inyectarConLegal(app, { url: '/api/auth/me', headers: { authorization: `Bearer ${cuerpo.token}` } })).statusCode, 200);
   const usuario = (await pool.query('select * from users where id=$1', [cuerpo.usuario.id])).rows[0];
   assert.equal(usuario.role, 'agremiado'); assert.ok(!('organization_id' in usuario));
   assert.equal(usuario.celular, '987654321'); assert.equal(usuario.dni, '00000071');

@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -11,7 +12,7 @@ const org = String(Date.now()); const otra = String(Number(org)+1);
 const personas = new Map<string, { id: string; token: string }>();
 let borrador: string;
 let totalInicial: number;
-const pedir = (persona: string | null, method: 'GET' | 'POST', url: string, payload?: object) => app.inject({ method, url, headers: persona ? { authorization: `Bearer ${personas.get(persona)!.token}` } : {}, ...(payload ? { payload } : {}) });
+const pedir = (persona: string | null, method: 'GET' | 'POST', url: string, payload?: object) => inyectarConLegal(app, { method, url, headers: persona ? { authorization: `Bearer ${personas.get(persona)!.token}` } : {}, ...(payload ? { payload } : {}) });
 async function crear(datos: object = {}, publicar = true, admin = 'admin', docente = 'docente') {
   const gratis=(datos as {costo?:number}).costo===0;
   const r = await pedir(admin,'POST','/api/cursos',{ titulo: 'Curso para inscripción', instructorId: personas.get(docente)!.id, descripcion: 'Descripción del curso', horasLectivas: 16, modalidad: 'VIRTUAL', costo: 25, cupos: 5, tipoCertificado: 'PARTICIPACION', categoria: 'Educación', fechaInicio: '2030-01-01', fechaFin: '2030-01-31', modulos: [{ titulo: 'Introducción' }], modalidadCobro:gratis?'GRATUITO':'PREVIO',plazoPagoMinutos:gratis?null:60, ...datos });
@@ -193,7 +194,7 @@ test('HU-40: enlace estable para compartir desde el origen configurado', async (
     url, enlaceCorto: `${origen.host}/c/${curso.id}`,
     vistaPrevia: { titulo: curso.titulo, descripcion: 'Descripción del curso', categoria: 'Educación', imagen: null },
   });
-  const hostil = await app.inject({ method: 'GET', url: `/api/publico/cursos/${curso.id}/compartir`, headers: { host: 'atacante.example', 'x-forwarded-host': 'atacante.example' } });
+  const hostil = await inyectarConLegal(app, { method: 'GET', url: `/api/publico/cursos/${curso.id}/compartir`, headers: { host: 'atacante.example', 'x-forwarded-host': 'atacante.example' } });
   assert.equal(hostil.json().url, url);
 });
 

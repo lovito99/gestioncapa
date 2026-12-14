@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -28,7 +29,7 @@ describe("Característica: Autorización por rol en cada ruta del servidor", () 
     for (const usuario of usuariosSeed(env)) {
       const rol = usuario.role.toUpperCase() as Rol;
       if (tokens.has(rol)) continue;
-      const respuesta = await app.inject({
+      const respuesta = await inyectarConLegal(app, {
         method: "POST",
         url: "/api/auth/login",
         payload: { email: usuario.email, password: usuario.password }
@@ -52,7 +53,7 @@ describe("Característica: Autorización por rol en cada ruta del servidor", () 
       const anterior=env.izipayHabilitado;env.izipayHabilitado=true;
       try {
         const antes=(await pool.query('select count(*)::int as total from "hechosPago"')).rows[0].total;
-        const respuesta=await app.inject({method:'POST',url:'/api/pagos/notificaciones/izipay',headers:rol?{authorization:`Bearer ${tokens.get(rol)}`}:{},payload:{}});
+        const respuesta=await inyectarConLegal(app, {method:'POST',url:'/api/pagos/notificaciones/izipay',headers:rol?{authorization:`Bearer ${tokens.get(rol)}`}:{},payload:{}});
         assert.equal(respuesta.statusCode,422);
         assert.equal(respuesta.json().code,'NOTIFICACION_INVALIDA');
         assert.equal((await pool.query('select count(*)::int as total from "hechosPago"')).rows[0].total,antes);
@@ -62,7 +63,7 @@ describe("Característica: Autorización por rol en cada ruta del servidor", () 
 
   for (const { metodo, ruta, acceso } of criticas) {
     test(`PER-07: ${metodo} ${ruta} sin token responde 401`, async () => {
-      const respuesta = await app.inject({ method: metodo, url: urlDe(ruta) });
+      const respuesta = await inyectarConLegal(app, { method: metodo, url: urlDe(ruta) });
       assert.equal(respuesta.statusCode, 401);
     });
 
@@ -70,7 +71,7 @@ describe("Característica: Autorización por rol en cada ruta del servidor", () 
       const permitido = acceso === "autenticado" || (Array.isArray(acceso) && acceso.includes(rol));
 
       test(`PER-07: ${rol} del seed en ${metodo} ${ruta} ${permitido ? "pasa el guard" : "responde 403"}`, async () => {
-        const respuesta = await app.inject({
+        const respuesta = await inyectarConLegal(app, {
           method: metodo,
           url: urlDe(ruta),
           headers: { authorization: `Bearer ${tokens.get(rol)}` },

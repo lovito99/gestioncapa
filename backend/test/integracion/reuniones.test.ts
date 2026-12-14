@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -14,7 +15,7 @@ const organizacionAjena = Date.now();
 const usuarios = new Map<string, { identificador: string; token: string }>();
 const prefijo = `reuniones${Date.now()}`;
 const configuracionAnterior = { habilitado: env.jitsiHabilitado, dominio: env.jitsiDominio, aplicacion: env.jitsiAplicacion, secreto: env.jitsiSecreto };
-const llamar = (nombre: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => aplicacion.inject({ method, url, headers: { authorization: `Bearer ${usuarios.get(nombre)!.token}` }, ...(payload ? { payload } : {}) });
+const llamar = (nombre: string, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => inyectarConLegal(aplicacion, { method, url, headers: { authorization: `Bearer ${usuarios.get(nombre)!.token}` }, ...(payload ? { payload } : {}) });
 
 before(async () => {
   await migrar(pool);

@@ -5,13 +5,18 @@ import { loginDelCursoActual } from '@/lib/retornoCurso'
 import type { Rol } from '@/types/api'
 import { useAuth } from './useAuth'
 import { inicioPorRol } from './inicioPorRol'
+import { Cargando } from '@/components/ui/Estados'
 
 /** Deja pasar solo a usuarios con sesión vigente y con el rol indicado. */
 export function RutaProtegida({ rol }: { rol?: Rol }) {
-  const { usuario, expirar } = useAuth()
+  const { usuario, expirar, consentimiento, verificandoSesion, errorSesion, actualizarSesion } = useAuth()
   const ubicacion = useLocation()
   // Se revisa en cada navegación: el token puede vencer con la pestaña abierta.
   const expirada = usuario !== null && sesion.expirada()
+  const usuarioId = usuario?.id
+  useEffect(() => {
+    if (usuarioId) void actualizarSesion()
+  }, [ubicacion.pathname, usuarioId, actualizarSesion])
 
   useEffect(() => {
     if (expirada) expirar()
@@ -23,5 +28,9 @@ export function RutaProtegida({ rol }: { rol?: Rol }) {
   // Se guarda también la query para no perder, p. ej., el token del QR escaneado
   if (!usuario) return <Navigate to={loginDelCursoActual(ubicacion.pathname)} replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
   if (rol && usuario.rol !== rol) return <Navigate to={inicioPorRol(usuario)} replace />
+  if (verificandoSesion) return <Cargando texto="Verificando sesión…" />
+  if (['AGREMIADO', 'INSTRUCTOR'].includes(usuario.rol) && (errorSesion || !consentimiento || consentimiento.requiereAceptacion)) {
+    return <Navigate to="/aceptar-condiciones" replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
+  }
   return <Outlet />
 }

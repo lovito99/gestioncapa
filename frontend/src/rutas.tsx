@@ -41,8 +41,13 @@ import { PagarCursoPagina } from '@/paginas/pagos/PagarCursoPagina'
 import { PuertaPagina } from '@/paginas/asistenciaPuerta/PuertaPagina'
 import { AccesoGooglePagina } from '@/paginas/AccesoGooglePagina'
 import { SinPermisoPagina } from '@/paginas/SinPermisoPagina'
+import { TextoLegalPagina } from '@/paginas/legal/TextoLegalPagina'
+import { AceptarCondicionesPagina } from '@/paginas/legal/AceptarCondicionesPagina'
 
 export const router = createBrowserRouter([
+  { path: '/terminos', element: <TextoLegalPagina tipo="terminos" /> },
+  { path: '/privacidad', element: <TextoLegalPagina tipo="privacidad" /> },
+  { path: '/aceptar-condiciones', element: <AceptarCondicionesPagina /> },
   { path: '/', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
   { path: '/capacitaciones', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
   { path: '/capacitaciones/:id', element: <PaginaPublica><PaginaPublicaCursoPagina /></PaginaPublica> },

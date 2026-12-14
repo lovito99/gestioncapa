@@ -28,6 +28,8 @@ export interface RegistroEntrada {
   celular: string
   password: string
   aceptaPrivacidad: true
+  aceptaTerminos: true
+  revisionLegal: string
 }
 
 export type EstadoClase = 'PROGRAMADA' | 'CANCELADA'

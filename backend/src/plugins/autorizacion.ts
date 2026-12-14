@@ -13,6 +13,7 @@ export type UsuarioAutenticado = {
 export type ControlesAcceso = {
   tokenRevocado?: (token: string) => Promise<boolean>;
   limitar?: (usuarioId: number) => Promise<number>;
+  exigirConsentimiento?: (usuario: UsuarioAutenticado) => Promise<void>;
 };
 
 /** Debe devolver null si el usuario no existe o está inactivo. */
@@ -82,6 +83,9 @@ export function crearGuard(buscarUsuario: BuscarUsuario, controles: ControlesAcc
       }
 
       request.usuario = usuario;
+      const excepcion = (request.method === "GET" || request.method === "HEAD") && request.routeOptions.url === "/api/auth/me"
+        || request.method === "POST" && request.routeOptions.url === "/api/auth/consentimientos";
+      if (!excepcion && controles.exigirConsentimiento) await controles.exigirConsentimiento(usuario);
     };
 }
 

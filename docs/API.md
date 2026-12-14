@@ -745,3 +745,43 @@ una nueva lección de YouTube requiere un curso gratuito para el video y sin
 inscripciones vigentes que hayan contratado acceso previo.
 
 [Especificación HU-37](esp/sprints/aprendizaje/hu-37/SPEC.md).
+
+## HU-57 · Términos y consentimiento versionado
+
+`GET /api/legal/vigente` y `GET /api/legal/versiones/:revision` son públicos.
+Devuelven `{revision,publicadaEn,terminos,privacidad}`; cada texto contiene
+`version`, `titulo`, `contenido` UTF-8 y `huella` SHA-256. Una revisión es un UUID v4;
+solo hay paquetes publicados, inmutables. Revisión inexistente: 404; formato inválido:
+422; sin publicación vigente: 503 `DOCUMENTO_LEGAL_NO_DISPONIBLE`.
+
+Las altas clásica y Google ahora requieren, además de los campos anteriores,
+`aceptaTerminos:true`, `aceptaPrivacidad:true` y `revisionLegal` del paquete mostrado.
+Un cuerpo antiguo sin esos campos se rechaza con 422, nunca se completa la decisión
+implícitamente. La transacción confirma cuenta, auditoría, aceptación y vínculo Google
+cuando corresponda. Un cambio de revisión antes del commit produce 409
+`VERSION_LEGAL_CAMBIO`; el intento Google recupera su plazo original para reintentar.
+
+`POST /api/auth/consentimientos`, para INSTRUCTOR/AGREMIADO autenticado, acepta solo
+`{revisionLegal,aceptaTerminos:true,aceptaPrivacidad:true}`. Devuelve 200
+`{revisionLegal,aceptadaEnLima}`. Repetir la misma decisión vigente conserva la primera
+fecha ISO con `-05:00`. Identidad y fecha no se reciben del cliente.
+
+`GET /api/auth/me` conserva `user`/`usuario` y añade `consentimiento` con
+`aplica`, `requiereAceptacion`, `disponible`, `revisionVigente`, `revisionAceptada`
+y `aceptadaEnLima`. ADMIN no está sujeto al bloqueo ni obtiene una aceptación ficticia.
+Las cuentas históricas no se migran como aceptadas. Cada petición privada de
+AGREMIADO/INSTRUCTOR requiere la revisión vigente: pendiente devuelve 403
+`CONSENTIMIENTO_PENDIENTE` con `details.revisionVigente`. Permanecen disponibles
+lectura pública, `/auth/me`, aceptación propia y logout HU-02. Publicar una versión
+nueva afecta a la siguiente petición, también con JWT ya abierto; no revierte
+operaciones autorizadas anteriormente. Estado/aceptaciones usan `private,no-store`.
+
+La migración aditiva `0049-consentimientoLegal.sql` no publica textos. El operador
+debe revisar un artefacto con `estado:"APROBADO"` y referencia real CPPP antes de
+ejecutar manualmente `npm run legal:publicar -w backend -- <archivo.json>`.
+El comando calcula huellas, serializa la publicación con aceptación, rechaza
+borradores/marcadores y no modifica ni reactiva revisiones anteriores. Una repetición
+idéntica del paquete vigente es idempotente. Sin texto aprobado no activar esta entrega
+en producción: los accesos afectados fallan cerrado sin paquete disponible.
+
+[Especificación y evidencias HU-57](esp/sprints/acceso/hu-57/SPEC.md).

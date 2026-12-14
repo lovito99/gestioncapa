@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -17,14 +18,14 @@ const prefijo = `gestioncapa:${env.DB_NAME}:acceso:`;
 const huella = (valor: string) => createHash('sha256').update(valor).digest('hex');
 const baseLogin = `${prefijo}login:${huella(email)}`;
 const tokens: string[] = [];
-const login = (clave = password) => app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password: clave } });
+const login = (clave = password) => inyectarConLegal(app, { method: 'POST', url: '/api/auth/login', payload: { email, password: clave } });
 const autenticar = async () => {
   const respuesta = await login();
   assert.equal(respuesta.statusCode, 200, respuesta.body);
   tokens.push(respuesta.json().token);
   return respuesta.json().token as string;
 };
-const consultar = (token: string) => app.inject({ method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
+const consultar = (token: string) => inyectarConLegal(app, { method: 'GET', url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
 
 before(async () => {
   await migrar(pool); app = await buildApp();
@@ -40,7 +41,7 @@ test('RNF-11: logout revoca únicamente el token utilizado y cada login tiene un
   const primero = await autenticar(); const segundo = await autenticar();
   assert.notEqual(primero, segundo);
   assert.equal((await consultar(primero)).json().usuario.cargo, 'Agremiado');
-  const salida = await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { authorization: `Bearer ${primero}` } });
+  const salida = await inyectarConLegal(app, { method: 'POST', url: '/api/auth/logout', headers: { authorization: `Bearer ${primero}` } });
   assert.equal(salida.statusCode, 204);
   assert.equal((await consultar(primero)).statusCode, 401);
   assert.equal((await consultar(segundo)).statusCode, 200);
@@ -82,7 +83,7 @@ test('RNF-13: límite por usuario compartido entre sus sesiones y respuesta recu
 });
 
 test('RNF-14: CORS anuncia únicamente el frontend configurado', async () => {
-  const respuesta = await app.inject({ url: '/api/health', headers: { origin: 'https://ajeno.invalid' } });
+  const respuesta = await inyectarConLegal(app, { url: '/api/health', headers: { origin: 'https://ajeno.invalid' } });
   assert.equal(respuesta.headers['access-control-allow-origin'], env.FRONTEND_URL);
   assert.notEqual(respuesta.headers['access-control-allow-origin'], '*');
 });

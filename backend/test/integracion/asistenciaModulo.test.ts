@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, afterEach, before, test } from "node:test";
@@ -23,7 +24,7 @@ const dniPrueba = "09876543";
 
 const id = (cuenta: Cuenta) => personas.get(cuenta)!.id;
 const llamar = (cuenta: Cuenta, method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: object) =>
-  app.inject({ method, url, headers: { authorization: `Bearer ${personas.get(cuenta)!.token}` },
+  inyectarConLegal(app, { method, url, headers: { authorization: `Bearer ${personas.get(cuenta)!.token}` },
     ...(payload ? { payload } : {}) });
 const confirmar = async (solicitud: ReturnType<typeof llamar>, codigo: number) => {
   const respuesta = await solicitud;

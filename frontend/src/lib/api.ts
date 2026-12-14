@@ -18,6 +18,10 @@ api.interceptors.response.use(
   (respuesta) => respuesta,
   (error: AxiosError) => {
     const url = error.config?.url ?? ''
+    const codigo = (error.response?.data as Partial<ErrorApi> | undefined)?.code
+    if (codigo === 'CONSENTIMIENTO_PENDIENTE' || codigo === 'DOCUMENTO_LEGAL_NO_DISPONIBLE') {
+      window.dispatchEvent(new Event('gc:consentimiento'))
+    }
     // Un 401 al entrar es un error de credenciales; al salir, la sesión ya se cierra igual.
     const esAcceso = url.includes('/auth/login') || url.includes('/auth/logout') || url.startsWith('/auth/google/')
     if (error.response?.status === 401 && !esAcceso) {

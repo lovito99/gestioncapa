@@ -4,6 +4,7 @@ import { authController } from "../controllers/auth/authController.js";
 import { crearSeguridadAccesoRepository } from "../repositories/auth/seguridadAccesoRepository.js";
 import { usuariosAuthRepository } from "../repositories/auth/usuariosAuthRepository.js";
 import { crearAuthService } from "../services/auth/authService.js";
+import { legalService } from "./legal.routes.js";
 
 import { authGoogleController } from "../controllers/auth/authGoogleController.js";
 import { rutaCallbackGoogle } from "../dto/auth/authGoogleDto.js";
@@ -22,7 +23,7 @@ const servicio = crearAuthService({
   configuracion: env
 });
 
-export const authRoutes = authController(servicio, env);
+export const authRoutes = authController(servicio, env, legalService.estado);
 
 /** Piezas que usa el arranque: el guard de autorización y la cuenta de administrador. */
 export const findUserById = servicio.buscarUsuarioActivo;

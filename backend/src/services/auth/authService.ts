@@ -41,11 +41,11 @@ export function crearAuthService({ usuarios, acceso, claves, configuracion }: Au
       return { tipo: "aceptado", usuario: { id: Number(cuenta.id), name: cuenta.name, email: cuenta.email, role: cuenta.role } };
     },
 
-    async registrar({ dni, nombres, apellidos, email, celular, password }: DatosRegistro, direccion: string): Promise<ResultadoRegistro> {
+    async registrar({ dni, nombres, apellidos, email, celular, password, ...consentimiento }: DatosRegistro, direccion: string): Promise<ResultadoRegistro> {
       // El límite por dirección acota el trabajo de bcrypt antes de crear la cuenta.
       const espera = await acceso.limitarRegistros(direccion);
       if (espera > 0) return { tipo: "limite", espera };
-      const usuario = await usuarios.registrarDocente({ dni, nombres, apellidos, email, celular }, await claves.cifrar(password));
+      const usuario = await usuarios.registrarDocente({ dni, nombres, apellidos, email, celular }, await claves.cifrar(password), consentimiento);
       return usuario ? { tipo: "creado", usuario } : { tipo: "duplicado" };
     },
 

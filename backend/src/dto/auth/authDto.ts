@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { textoObligatorio } from '../../shared/validacion.js';
 import type { PublicUser } from '../../entities/auth/usuarioPublico.js';
+import { esquemaConsentimiento } from '../legal/legalDto.js';
 
 export const esquemaRegistro = z.object({
   dni: textoObligatorio('Ingresa tu DNI.').pipe(z.string().regex(/^\d{8}$/, 'El DNI debe tener 8 dígitos.')),
@@ -10,7 +11,7 @@ export const esquemaRegistro = z.object({
   celular: textoObligatorio('Ingresa tu celular.').pipe(z.string().regex(/^9\d{8}$/, 'El celular debe tener 9 dígitos y empezar con 9.')),
   password: z.string({ error: 'Ingresa tu contraseña.' }).min(8, 'La contraseña debe tener al menos 8 caracteres.').refine(valor => Buffer.byteLength(valor, 'utf8') <= 72, 'La contraseña debe ocupar como máximo 72 bytes.'),
   aceptaPrivacidad: z.literal(true, 'Debes aceptar el aviso de privacidad para crear tu cuenta.')
-}).strict();
+}).extend(esquemaConsentimiento.shape).strict();
 export const esquemaRegistroGoogle = esquemaRegistro.omit({ email: true, password: true });
 export type DatosRegistro = z.infer<typeof esquemaRegistro>;
 

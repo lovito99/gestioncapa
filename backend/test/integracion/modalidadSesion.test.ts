@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -13,7 +14,7 @@ import { validarAlcance } from '../../src/services/certificados/certificadosServ
 let app: FastifyInstance;
 const prefijo = `hu36${Date.now()}`;
 const usuarios = new Map<string, { id: string; token: string }>();
-const llamar = (usuario: string | null, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => app.inject({ method, url,
+const llamar = (usuario: string | null, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => inyectarConLegal(app, { method, url,
   headers: usuario ? { authorization: `Bearer ${usuarios.get(usuario)!.token}` } : {}, ...(payload ? { payload } : {}) });
 const sesion = (cambios: object = {}) => ({ nombre: 'Sesión HU-36', fecha: '2034-03-10', horaInicio: '10:00', horaFin: '11:00', lugar: 'Auditorio CPPP', ...cambios });
 let fechaLibre = 0;

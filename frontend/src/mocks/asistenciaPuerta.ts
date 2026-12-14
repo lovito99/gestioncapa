@@ -1,4 +1,5 @@
 import { delay, http, HttpResponse } from 'msw'
+import { rechazoLegalDemo } from './legal'
 import { horaRegistro } from '@/lib/formato'
 import type {
   AgremiadoPuerta,
@@ -102,6 +103,8 @@ function validarEncargado(request: Request, claseId: string) {
     return { respuesta: error(403, { code: 'SIN_PERMISO', message: 'No tienes permiso para tomar la asistencia.' }) }
   }
   const clase = clases.find((c) => c.id === claseId)
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { respuesta: legal }
   if (!clase) return { respuesta: error(404, { code: 'CLASE_NO_EXISTE', message: 'La clase no existe.' }) }
   if (usuario.rol === 'INSTRUCTOR' && (clase.encargadoId ?? clase.instructor.id) !== usuario.id) {
     return { respuesta: error(403, { code: 'SIN_PERMISO', message: 'Esta clase no está asignada a ti.' }) }
@@ -117,6 +120,8 @@ const exigirAgremiado = (request: Request) => {
   const usuario = sesion(request)
   if (!usuario) return { respuesta: error(401, { code: 'NO_AUTENTICADO', message: 'Tu sesión expiró. Vuelve a iniciar sesión.' }) }
   if (usuario.rol !== 'AGREMIADO') return { respuesta: error(403, { code: 'SIN_PERMISO', message: 'Solo los agremiados tienen QR personal.' }) }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { respuesta: legal }
   return { usuario }
 }
 
@@ -164,6 +169,8 @@ export const handlersAsistenciaPuerta = [
   http.get(`${API}/instructor/clases/puerta`, ({ request }) => {
     const usuario = sesion(request)
     if (!usuario || usuario.rol !== 'INSTRUCTOR') return error(403, { code: 'SIN_PERMISO', message: 'No tienes acceso.' })
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     return HttpResponse.json(clases.filter(clase =>
       clase.encargadoId === usuario.id && clase.instructor.id !== usuario.id &&
       clase.modalidad !== 'VIRTUAL' && clase.estado === 'PROGRAMADA').map(resumenPuerta))

@@ -88,8 +88,8 @@ export function AccesoGooglePagina() {
 
   if (intento && !retornoVencido && resultado?.paso === 'registro') {
     return <FormularioCrearCuenta curso={resultado.curso} correoGoogle={resultado.correo} cancelar={cancelar}
-      crear={async ({ dni, nombres, apellidos, celular, aceptaPrivacidad }) =>
-        recibir(await continuarGoogle(intento, ['registrar', { dni, nombres, apellidos, celular, aceptaPrivacidad }]))} />
+      crear={async ({ dni, nombres, apellidos, celular, aceptaPrivacidad, aceptaTerminos, revisionLegal }) =>
+        recibir(await continuarGoogle(intento, ['registrar', { dni, nombres, apellidos, celular, aceptaPrivacidad, aceptaTerminos, revisionLegal }]))} />
   }
 
   return (

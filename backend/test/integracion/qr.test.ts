@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -25,10 +26,10 @@ const relojReal = reloj.ahora;
 let app: FastifyInstance;
 
 const pedir = (cuenta: Cuenta, url: string) =>
-  app.inject({ method: "GET", url, headers: { authorization: `Bearer ${tokens.get(cuenta)}` } });
+  inyectarConLegal(app, { method: "GET", url, headers: { authorization: `Bearer ${tokens.get(cuenta)}` } });
 
 async function crearClase(instructorId: string, nombre: string, horaInicio: string) {
-  const respuesta = await app.inject({
+  const respuesta = await inyectarConLegal(app, {
     method: "POST",
     url: "/api/clases",
     headers: { authorization: `Bearer ${tokens.get("coordinadora")}` },
@@ -45,7 +46,7 @@ describe("Característica: QR temporal rotatorio", () => {
     app = await buildApp();
 
     const entrar = async (email: string, password = "demo123") =>
-      (await app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password } })).json();
+      (await inyectarConLegal(app, { method: "POST", url: "/api/auth/login", payload: { email, password } })).json();
     for (const [cuenta, email] of Object.entries(CUENTAS)) {
       const sesion = await entrar(email);
       tokens.set(cuenta as Cuenta, sesion.token);
@@ -57,7 +58,7 @@ describe("Característica: QR temporal rotatorio", () => {
     clases.deCarlos = await crearClase(ids.carlos, "QR Clase de Carlos", "10:00");
     clases.cancelada = await crearClase(ids.carlos, "QR Clase cancelada", "12:00");
     clases.deLucia = await crearClase(ids.lucia, "QR Clase de Lucía", "10:00");
-    await app.inject({
+    await inyectarConLegal(app, {
       method: "POST",
       url: `/api/clases/${clases.cancelada}/cancelar`,
       headers: { authorization: `Bearer ${tokens.get("coordinadora")}` }

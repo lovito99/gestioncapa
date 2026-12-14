@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { rechazoLegalDemo } from './legal'
 import { asistencias, clases, inscripciones, usuarios } from './datos'
 import { certificados as certificadosEmitidos } from './certificados'
 import { cursosSimulados, inscripcionesCursosDemo, estadosInscripcionDemo } from './cursos'
@@ -10,6 +11,8 @@ function acceso(request: Request, id?: string) {
   const actor = usuarios.find(u => u.activo !== false && request.headers.get('Authorization') === `Bearer demo-${u.id}`)
   if (!actor) return { error: fallo(401, 'Tu sesión expiró. Vuelve a iniciar sesión.') }
   if (!['ADMIN', 'AGREMIADO'].includes(actor.rol) || (actor.rol !== 'ADMIN' && (!id || id !== actor.id))) return { error: fallo(403, 'No tienes permiso para ver el historial de otro colegiado.') }
+  const legal = rechazoLegalDemo(actor)
+  if (legal) return { error: legal }
   const persona = id ? usuarios.find(u => u.id === id && u.rol === 'AGREMIADO') : undefined
   if (id && !persona) return { error: fallo(404, 'El colegiado no existe.') }
   return { actor, persona }

@@ -20,25 +20,37 @@ export function crearIntentosGoogleRepository(base: string) {
         return 1`, 1, clave(ref), guardar(ref, datos), duracionIntentoGoogle);
     },
 
-    async leer(ref: ReferenciaGoogle) {
-      const valor = await redis.get(clave(ref));
-      if (!valor) return null;
+    async leer(ref: ReferenciaGoogle): Promise<{ valor: string; datos: IntentoGoogle; venceEn?: number } | null> {
+      const lectura = await redis.eval(`
+        local valor = redis.call('GET',KEYS[1])
+        if not valor then return nil end
+        local ttl = redis.call('PTTL',KEYS[1])
+        if ttl <= 0 then return nil end
+        local reloj = redis.call('TIME')
+        return {valor,tonumber(reloj[1])*1000+math.floor(tonumber(reloj[2])/1000)+ttl}`, 1, clave(ref)) as [string, number] | null;
+      if (!lectura) return null;
+      const [valor, venceEn] = lectura;
       const registro = JSON.parse(valor) as { intento: string; datos: IntentoGoogle };
-      return registro.intento === ref.intento ? { valor, datos: registro.datos } : null;
+      return registro.intento === ref.intento ? { valor, datos: registro.datos, venceEn } : null;
     },
 
     /** Solo cambia el intento vigente. La finalización reclama un plazo propio para confirmar en PostgreSQL. */
-    async cambiar(ref: ReferenciaGoogle, anterior: string, nuevo: IntentoGoogle | null) {
+    async cambiar(ref: ReferenciaGoogle, anterior: string, nuevo: IntentoGoogle | null, venceEn?: number) {
       const resultado = await redis.eval(`
         if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
         if ARGV[2] == '' then return redis.call('DEL', KEYS[1]) end
-        if ARGV[3] == '0' then
+        if ARGV[4] ~= '0' then
+          local reloj = redis.call('TIME')
+          local restante = tonumber(ARGV[4])-tonumber(reloj[1])*1000-math.floor(tonumber(reloj[2])/1000)
+          if restante <= 0 then redis.call('DEL',KEYS[1]); return 0 end
+          redis.call('SET',KEYS[1],ARGV[2],'PX',restante)
+        elseif ARGV[3] == '0' then
           redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
         else
           redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
         end
         return 1`, 1, clave(ref), anterior, nuevo === null ? "" : guardar(ref, nuevo),
-      nuevo?.fase === "finalizando" ? duracionFinalizacion : 0);
+      nuevo?.fase === "finalizando" ? duracionFinalizacion : 0, venceEn ?? 0);
       return resultado === 1;
     },
 

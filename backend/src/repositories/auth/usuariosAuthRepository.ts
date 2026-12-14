@@ -1,6 +1,8 @@
 import type { PoolClient } from "pg";
 import { pool } from "../../shared/database.js";
 import type { CredencialesUsuario, NuevoDocente, PublicUser } from "../../entities/auth/usuarioPublico.js";
+import type { ConsentimientoLegal } from "../../entities/legal/legal.js";
+import { comprobarRevisionLegal, insertarAceptacionLegal } from "../legal/legalRepository.js";
 
 export type UsuariosAuthRepository = {
   buscarPorEmail(email: string): Promise<CredencialesUsuario | null>;
@@ -9,18 +11,20 @@ export type UsuariosAuthRepository = {
   /** Idempotente: no cambia la clave de un administrador que ya existe. */
   insertarAdministrador(nombre: string, email: string, hash: string): Promise<void>;
   /** Devuelve null si el DNI o el correo ya están registrados; los índices resuelven carreras entre instancias. */
-  registrarDocente(datos: NuevoDocente, hash: string): Promise<PublicUser | null>;
+  registrarDocente(datos: NuevoDocente, hash: string, consentimiento: ConsentimientoLegal): Promise<PublicUser | null>;
 };
 
 export const restriccionesDuplicado = ["usersDniUnico", "usersCorreoNormalizadoUnico", "users_email_key"];
 
-export async function insertarDocente(cliente: PoolClient, datos: NuevoDocente, hash: string | null) {
+export async function insertarDocente(cliente: PoolClient, datos: NuevoDocente, hash: string | null, consentimiento: ConsentimientoLegal) {
+  await comprobarRevisionLegal(cliente, consentimiento.revisionLegal);
   const usuario = (await cliente.query<PublicUser>(`insert into users
     (name,nombres,apellidos,email,celular,dni,password_hash,role)
     values($1,$2,$3,$4,$5,$6,$7,'agremiado') returning id,name,email,role`,
     [`${datos.nombres} ${datos.apellidos}`, datos.nombres, datos.apellidos, datos.email,
       datos.celular, datos.dni, hash])).rows[0]!;
-  await cliente.query(`insert into "auditoriaRegistro"("usuarioId","aceptaPrivacidad","versionAviso") values($1,true,$2)`, [usuario.id, "https://www.cpppregion-cusco.com/privacidad.html"]);
+  await cliente.query(`insert into "auditoriaRegistro"("usuarioId","aceptaPrivacidad","versionAviso") values($1,true,$2)`, [usuario.id, `/api/legal/versiones/${consentimiento.revisionLegal}`]);
+  await insertarAceptacionLegal(cliente, usuario.id, consentimiento.revisionLegal);
   return usuario;
 }
 
@@ -59,11 +63,11 @@ export const usuariosAuthRepository: UsuariosAuthRepository = {
       [nombre, email, hash]
     );
   },
-  async registrarDocente(datos, hash) {
+  async registrarDocente(datos, hash, consentimiento) {
     const cliente = await pool.connect();
     try {
       await cliente.query("begin");
-      const usuario = await insertarDocente(cliente, datos, hash);
+      const usuario = await insertarDocente(cliente, datos, hash, consentimiento);
       await cliente.query("commit");
       return usuario;
     } catch (error) {

@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -9,7 +10,7 @@ let app: FastifyInstance;
 const organizacion = String(Date.now());
 const otraOrganizacion = String(Number(organizacion) + 1);
 const usuarios = new Map<string, { id: string; token: string }>();
-const llamar = (usuario: string | null, method: 'GET' | 'POST', url: string, payload?: object) => app.inject({ method, url,
+const llamar = (usuario: string | null, method: 'GET' | 'POST', url: string, payload?: object) => inyectarConLegal(app, { method, url,
   headers: usuario ? { authorization: `Bearer ${usuarios.get(usuario)!.token}` } : {}, ...(payload ? { payload } : {}) });
 const datos = (cambios: object = {}) => ({ titulo: 'Curso HU-13', descripcion: 'Curso para colegiados', instructorId: usuarios.get('docente')!.id,
   horasLectivas: 24, modalidad: 'VIRTUAL', costo: 150.50, cupos: 30, tipoCertificado: 'APROBACION', modulos: [{ titulo: 'Introducción' }, { titulo: 'Práctica' }], ...cambios });

@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { aUsuarioSesion, esquemaLogin, esquemaRegistro } from "../../dto/auth/authDto.js";
 import { crearRespuestaSesion, type AuthService } from "../../services/auth/authService.js";
+import type { EstadoLegal } from "../../entities/legal/legal.js";
+import type { UsuarioAutenticado } from "../../plugins/autorizacion.js";
 
 // El acceso de cada ruta lo aplica la matriz de backend/src/plugins/permisos.ts.
 
@@ -13,7 +15,8 @@ function responderBloqueo(reply: FastifyReply, segundos: number) {
   });
 }
 
-export function authController(servicio: AuthService, configuracion: { JWT_EXPIRES_IN: string }): FastifyPluginAsync {
+export function authController(servicio: AuthService, configuracion: { JWT_EXPIRES_IN: string },
+  estadoLegal?: (usuario: UsuarioAutenticado) => Promise<EstadoLegal>): FastifyPluginAsync {
   return async (app) => {
     const respuestaSesion = crearRespuestaSesion(servicio, reclamos => app.jwt.sign(reclamos, { expiresIn: configuracion.JWT_EXPIRES_IN }));
     app.post("/api/auth/registro", async (request, reply) => {
@@ -62,7 +65,7 @@ export function authController(servicio: AuthService, configuracion: { JWT_EXPIR
 
     app.get("/api/auth/me", async (request) => {
       const user = request.usuario!;
-      return { user, usuario: aUsuarioSesion(user) };
+      return { user, usuario: aUsuarioSesion(user), ...(estadoLegal ? { consentimiento: await estadoLegal(user) } : {}) };
     });
   };
 }

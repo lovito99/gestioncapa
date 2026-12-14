@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { EnlacesLegales } from '@/components/legal/EnlacesLegales'
 import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -91,6 +92,7 @@ function TarjetaPrecio({ curso }: { curso: CursoPublicoDetalle }) {
         </div>}
       {!curso.admiteExternos && curso.precioGeneral != null && <p className="text-xs text-muted">La inscripción con tarifa general todavía no está disponible.</p>}
       {cobro === 'PREVIO' && <Aviso tipo="advertencia" titulo="Pago antes de llevar el curso">Al inscribirte tendrás {plazo} para pagar. Mientras tanto no podrás ver el contenido ni registrar asistencia.</Aviso>}
+      <EnlacesLegales />
       {cobro === 'CERTIFICADO' && <Aviso titulo="Pagas solo el certificado">Llevas el curso gratis. Pagas la constancia al terminar, si cumples los requisitos.</Aviso>}
       {cobro === 'GRATUITO' && <Aviso tipo="exito" titulo="Curso gratuito">Ni la inscripción ni la constancia requieren pago.</Aviso>}
       {curso.vigente === false

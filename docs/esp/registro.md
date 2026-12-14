@@ -93,3 +93,28 @@ El lint no presenta errores y mantiene dos advertencias preexistentes ajenas a
 HU-50. Se comprobó además que exigir nueve caracteres en vez de ocho hace fallar
 la prueba válida; el código original se restauró. `git diff --check` sin errores.
 Build y migración del entorno de entrega pendientes de ejecución manual.
+
+## HU-57 · Ampliación del contrato legal
+
+Las cifras anteriores son históricas de HU-50. El formulario compartido clásico/Google
+ahora muestra dos decisiones desmarcadas y obtiene el paquete legal vigente.
+Debe enviar `aceptaTerminos:true`, `aceptaPrivacidad:true` y `revisionLegal` UUID v4;
+omitirlos no crea cuenta. La revisión se comprueba dentro de la transacción de
+cuenta, auditoría, aceptación y vínculo Google. Ante 409 `VERSION_LEGAL_CAMBIO`
+se conservan los datos escritos y se vuelve a solicitar aceptación del texto nuevo.
+
+Los textos propios están en `/terminos` y `/privacidad`, con versión identificable
+y lectura histórica publicada. Enlaces también en pie y ambos detalles de curso.
+Una cuenta histórica sin aceptación nueva, o con revisión sustituida, pasa por
+`/aceptar-condiciones`. Leer o cerrar sesión no acepta ni elimina datos. El guard
+backend aplica a AGREMIADO e INSTRUCTOR incluso con sesiones abiertas; ADMIN queda fuera.
+
+La auditoría anterior conserva sus filas. Nuevas altas referencian el archivo legal
+por revisión, y `aceptacionesLegales` conserva la primera hora del servidor en Lima.
+No se usa localStorage/JWT como fuente de verdad del backend. El modo demo almacena
+solo sus textos e identidades sintéticas para permitir lectura en otra pestaña;
+sus fixtures iniciales incluyen historial ficticio y jamás hacen backfill en la BD real.
+
+[Plan y estado de verificación HU-57](sprints/acceso/hu-57/todo.md). Integración,
+E2E, revisión visual, migración/publicación y build quedan para ejecución manual.
+El borrador solicitado sigue sin aprobación institucional y no se activa.

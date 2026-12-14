@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -14,9 +15,9 @@ const prefijo = `hu26${Date.now()}`;
 const usuarios = new Map<string, { identificador: string; token: string }>();
 const anterior = { ...env };
 const secretoEventos = 'secretoEventosDePruebaDistintoDelResto1234';
-const llamar = (nombre: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => aplicacion.inject({
+const llamar = (nombre: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => inyectarConLegal(aplicacion, {
   method, url, headers: nombre ? { authorization: `Bearer ${usuarios.get(nombre)!.token}` } : {}, ...(payload ? { payload } : {}) });
-const evento = (tipo: string, cuerpo: object, secreto = secretoEventos) => aplicacion.inject({
+const evento = (tipo: string, cuerpo: object, secreto = secretoEventos) => inyectarConLegal(aplicacion, {
   method: 'POST', url: `/api/jitsi/events/${tipo}`, headers: secreto ? { authorization: `Bearer ${secreto}` } : {}, payload: cuerpo });
 const politicasBase = { camaraPermitida: true, microfonoPermitido: true, pantallaPermitida: false, manoPermitida: true, porcentajeMinimo: 70, grabacionPrevista: false };
 
