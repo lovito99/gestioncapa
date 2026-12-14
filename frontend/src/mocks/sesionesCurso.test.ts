@@ -52,7 +52,14 @@ it('demo: la asistencia considera solo sesiones no canceladas del curso y compar
   }
   expect((await llamar('GET', `${ruta}/mi-asistencia`, 'p-1')).datos).toEqual({ totalSesiones: 5, presentes: 4, porcentaje: 80, requisitoAsistencia: 80, cumpleAsistencia: true })
   expect((await llamar('GET', `${ruta}/mi-asistencia`, 'p-7')).datos.presentes).toBe(0)
-  expect((await llamar('POST', `/clases/${sesiones[0]}/cancelar`)).status).toBe(200)
+  const clase = '/clases/' + sesiones[0]
+  const horario = { fecha: '2038-07-11', horaInicio: '10:00', horaFin: '11:00' }
+  expect((await llamar('POST', clase + '/reprogramar', 'i-2', horario)).status).toBe(403)
+  expect((await llamar('POST', clase + '/reprogramar', 'i-1', horario)).status).toBe(409)
+  expect((await llamar('POST', clase + '/reprogramar', 'i-1', { ...horario, fecha: '2038-07-20' })).status).toBe(200)
+  expect((await llamar('GET', `${ruta}/mi-asistencia`, 'p-1')).datos.presentes).toBe(4)
+  expect((await llamar('POST', clase + '/cancelar', 'i-1', { motivo: ' ' })).status).toBe(422)
+  expect((await llamar('POST', clase + '/cancelar', 'i-1', { motivo: 'Cambio de sede' })).status).toBe(200)
   expect((await llamar('GET', `${ruta}/mi-asistencia`, 'p-1')).datos).toEqual({ totalSesiones: 4, presentes: 3, porcentaje: 75, requisitoAsistencia: 80, cumpleAsistencia: false })
   expect((await llamar('GET', `${ruta}/mi-asistencia`, 'i-1')).status).toBe(403)
 })

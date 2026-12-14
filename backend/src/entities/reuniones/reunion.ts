@@ -22,6 +22,6 @@ export type Reunion = {
 export type EstadoReunion = Reunion["estado"];
 
 /** Relación de la persona con la sala; se recalcula en cada solicitud aunque el JWT siga vigente. */
-export type AccesoReunion = { gestion: boolean; instructor: boolean; inscrito: boolean; activa: boolean; retirado: boolean };
+export type AccesoReunion = { gestion: boolean; instructor: boolean; inscrito: boolean; activa: boolean; claseCancelada?: boolean; retirado: boolean };
 
 export type ResultadoAsistenciaVirtual = { segundosConectados: number; porcentaje: number; cuenta: boolean; expulsado: boolean };

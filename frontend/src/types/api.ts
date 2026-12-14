@@ -75,6 +75,7 @@ export interface Clase {
   qrRotatorio?: boolean
   inscritos: number
   estado: EstadoClase
+  motivoCancelacion?: string
 }
 
 export interface ClaseEntrada {
@@ -137,6 +138,7 @@ export interface ClaseParticipante {
   horaFin: string
   lugar: string
   estado: EstadoClase
+  motivoCancelacion?: string
   /** Fecha-hora ISO 8601 en que registró su asistencia, `null` si aún no la registra */
   miAsistencia: string | null
   modalidad?: ModalidadSesion

@@ -5,24 +5,31 @@ type EventoCurso = {
   cursoId: string;
   eventoId: string;
   detalles: string[];
-} & (
-  { tipo: 'CAMBIO_SESION'; usuarioId?: never }
-  | { tipo: Exclude<TipoCorreo, 'CAMBIO_SESION' | 'COMPROBANTE' | 'RECHAZO'>; usuarioId: number | string }
-);
+  tipo: Exclude<TipoCorreo, 'CAMBIO_SESION' | 'COMPROBANTE' | 'RECHAZO'>;
+  usuarioId: number | string;
+};
 
 export async function encolarAvisoCurso(cliente: PoolClient, evento: EventoCurso) {
-  const destinatarios = evento.tipo === 'CAMBIO_SESION'
-    ? `from inscripciones_curso i join users u on u.id=i.usuario_id
-        where i.curso_id=$3 and i.estado='EN_CURSO' and u.active and "tieneAccesoCurso"($3,u.id)`
-    : 'from users u where u.id=$5::bigint';
-  const datos = [evento.tipo, evento.eventoId, evento.cursoId, JSON.stringify(evento.detalles)];
-  if (evento.usuarioId !== undefined) datos.push(String(evento.usuarioId));
   await cliente.query(`insert into "notificacionesCorreo"
     (tipo,"eventoId","cursoId","usuarioId",destinatario,datos)
     select $1,$2,c.id,u.id,u.email,
       jsonb_build_object('nombre',u.name,'curso',c.titulo,'cursoId',c.id::text,'detalles',$4::jsonb)
-    from cursos c join (select u.id,u.name,u.email ${destinatarios} and u.role='agremiado') u on true
-    where c.id=$3 on conflict (tipo,"eventoId","usuarioId") do nothing`, datos);
+    from cursos c join users u on u.id=$5 and u.role='agremiado'
+    where c.id=$3 on conflict (tipo,"eventoId","usuarioId") do nothing`,
+    [evento.tipo, evento.eventoId, evento.cursoId, JSON.stringify(evento.detalles), evento.usuarioId]);
+}
+
+type CambioSesion = { claseId: number; eventoId: string; detalles: string[] };
+
+export async function encolarAvisoSesion(cliente: PoolClient, evento: CambioSesion) {
+  await cliente.query(`insert into "notificacionesCorreo"
+    (tipo,"eventoId","cursoId","claseId","usuarioId",destinatario,datos)
+    select 'CAMBIO_SESION',$2,s.curso_id,s.id,u.id,u.email,
+      jsonb_build_object('nombre',u.name,'curso',coalesce(c.titulo,s.nombre),'cursoId',s.curso_id::text,'detalles',$3::jsonb)
+    from classes s join enrollments e on e.class_id=s.id join users u on u.id=e.user_id
+    left join cursos c on c.id=s.curso_id
+    where s.id=$1 and u.active and u.role='agremiado' and (s.curso_id is null or "tieneAccesoCurso"(s.curso_id,u.id))
+    on conflict (tipo,"eventoId","usuarioId") do nothing`, [evento.claseId, evento.eventoId, JSON.stringify(evento.detalles)]);
 }
 
 export async function avisarInscripcionConfirmada(cliente: PoolClient, cursoId: string, usuarioId: number | string, intentoId: string) {

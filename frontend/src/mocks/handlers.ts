@@ -304,16 +304,6 @@ export const handlers = [
     return guardar((await request.json()) as ClaseEntrada, params.id as string)
   }),
 
-  http.post(`${API}/clases/:id/cancelar`, async ({ request, params }) => {
-    const { respuesta } = exigirRol(request, 'ADMIN')
-    if (respuesta) return respuesta
-    await delay(300)
-    const clase = clases.find((c) => c.id === params.id)
-    if (!clase) return claseNoExiste()
-    clase.estado = 'CANCELADA'
-    return HttpResponse.json(conInscritos(clase))
-  }),
-
   // ---------- Inscripciones ----------
   http.get(`${API}/clases/:id/inscritos`, ({ request, params }) => {
     const { respuesta } = exigirRol(request, 'ADMIN')
@@ -409,7 +399,7 @@ export const handlers = [
     await delay(300)
     const mias: ClaseParticipante[] = clases
       .filter((c) => inscripciones[c.id]?.includes(usuario.id))
-      .map(({ id, nombre, instructor, fecha, horaInicio, horaFin, lugar, estado, modalidad, qrRotatorio }) => ({
+      .map(({ id, nombre, instructor, fecha, horaInicio, horaFin, lugar, estado, motivoCancelacion, modalidad, qrRotatorio }) => ({
         id,
         nombre,
         instructor,
@@ -418,6 +408,7 @@ export const handlers = [
         horaFin,
         lugar,
         estado,
+        motivoCancelacion,
         modalidad,
         qrRotatorio,
         miAsistencia: asistencias[id]?.[usuario.id] ?? null,

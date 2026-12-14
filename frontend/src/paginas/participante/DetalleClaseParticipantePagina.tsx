@@ -47,7 +47,10 @@ export function DetalleClaseParticipantePagina() {
               </ul>
 
               {clase.estado === 'CANCELADA' ? (
-                <Alerta tipo="error">Esta clase fue cancelada. No es necesario registrar asistencia.</Alerta>
+                <Alerta tipo="error">
+                  Esta clase fue cancelada. No es necesario registrar asistencia.
+                  {clase.motivoCancelacion && <p className="mt-1 wrap-anywhere">Motivo · {clase.motivoCancelacion}</p>}
+                </Alerta>
               ) : clase.miAsistencia ? (
                 <p className="flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2.5 text-sm font-medium text-success">
                   <CircleCheck className="size-4 shrink-0" aria-hidden />

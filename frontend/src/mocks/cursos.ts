@@ -46,7 +46,7 @@ function sesionesDe(cursoId: string): SesionCurso[] {
       const extra = c as Partial<Pick<SesionCurso, 'sede' | 'aula' | 'encargadoId' | 'qrRotatorio' | 'sala'>>
       return { id: c.id, nombre: c.nombre, fecha: c.fecha, horaInicio: c.horaInicio, horaFin: c.horaFin, lugar: c.lugar, estado: c.estado, modalidad,
         sede: extra.sede, aula: extra.aula, encargadoId: extra.encargadoId, qrRotatorio: extra.qrRotatorio, sala: extra.sala,
-        reunion: modalidad === 'PRESENCIAL' ? null : { identificador: `demo-${c.id}`, estado: 'programada' } }
+        reunion: modalidad === 'PRESENCIAL' || c.estado === 'CANCELADA' ? null : { identificador: `demo-${c.id}`, estado: 'programada' } }
     })
   return [...(sesionesDemo.get(cursoId) ?? []).map(s => s.sesion), ...vinculadas]
     .sort((a, b) => (a.fecha + a.horaInicio).localeCompare(b.fecha + b.horaInicio))
@@ -54,7 +54,7 @@ function sesionesDe(cursoId: string): SesionCurso[] {
 
 /** Asistencia de un agremiado sobre las sesiones no canceladas del curso. */
 function filaCierre(curso: DetalleCurso, agremiadoId: string): FilaCierre {
-  const demo = sesionesDemo.get(curso.id) ?? []
+  const demo = (sesionesDemo.get(curso.id) ?? []).filter(s => s.sesion.estado === 'PROGRAMADA')
   const vinculadas = clases.filter(c => (c.curso?.id ?? c.cursoId) === curso.id && c.estado === 'PROGRAMADA')
   const sesiones = demo.length + vinculadas.length
   const presentes = demo.filter(s => s.presentes.includes(agremiadoId)).length + vinculadas.filter(c => asistencias[c.id]?.[agremiadoId]).length
@@ -617,6 +617,37 @@ export const handlersCursos = [
   http.get(`${API}/cursos/:id`, ({ request, params }) => {
     const auth = detalle(request, String(params.id)); return auth.fallo ?? HttpResponse.json(disponibilidad(auth.curso!, auth.usuario!.id))
   }),
+  ...['cancelar', 'reprogramar'].map(accion => http.post(`${API}/clases/:id/${accion}`, async ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN', 'INSTRUCTOR'])
+    if (auth.fallo) return auth.fallo
+    const clase = clases.find(c => c.id === params.id)
+    const demo = sesionesDemo.get(didactica.id)?.find(s => s.sesion.id === params.id)?.sesion
+    const sesion = clase ?? demo
+    if (!sesion) return error(404, 'La clase no existe.', 'CLASE_NO_EXISTE')
+    const curso = demo ? didactica : cursosSimulados.find(c => c.id === (clase?.curso?.id ?? clase?.cursoId))
+    const instructor = clase?.instructor.id ?? curso?.instructorId
+    if (auth.usuario.rol === 'INSTRUCTOR' && auth.usuario.id !== instructor) return error(403, 'Esta clase no está asignada a ti.')
+    if (sesion.estado === 'CANCELADA') return error(409, 'La clase está cancelada.', 'CLASE_CANCELADA')
+    if (curso?.estado === 'CERRADO' || curso?.estadoConvocatoria === 'CANCELADA') return error(409, 'El curso ya está cerrado.', 'CURSO_CERRADO')
+    const cuerpo = request.body ? await request.json() : undefined
+    if (accion === 'cancelar') {
+      const datos = z.strictObject({ motivo: z.string().trim().min(1).max(500) }).safeParse(cuerpo)
+      if (!datos.success && (curso || cuerpo !== undefined || auth.usuario.rol !== 'ADMIN')) return error(422, 'Indica el motivo de la cancelación.')
+      Object.assign(sesion, { estado: 'CANCELADA', motivoCancelacion: datos.data?.motivo })
+    } else {
+      const datos = z.strictObject({ fecha: z.iso.date(), horaInicio: hora, horaFin: hora }).safeParse(cuerpo)
+      if (!datos.success || datos.data.horaInicio >= datos.data.horaFin) return error(422, 'Revisa la fecha y las horas.')
+      const { fecha, horaInicio, horaFin } = datos.data
+      if (curso?.fechaCorte && fecha <= curso.fechaCorte) return error(422, 'La sesión debe ser posterior a la fecha de corte.')
+      const agenda = clases.filter(c => c.instructor.id === instructor)
+      const extras = didactica.instructorId === instructor ? sesionesDemo.get(didactica.id)?.map(s => s.sesion) : []
+      if ([...agenda, ...extras ?? []].some(c => c.id !== sesion.id && c.estado === 'PROGRAMADA' && c.fecha === fecha && c.horaInicio < horaFin && horaInicio < c.horaFin)) {
+        return error(409, 'El instructor ya tiene una clase en ese horario.', 'CONFLICTO_HORARIO')
+      }
+      Object.assign(sesion, datos.data)
+    }
+    return HttpResponse.json(sesion)
+  })),
   // Editar una sesión del curso (S3 6.1): las clases sueltas siguen en handlers.ts (este devuelve undefined y pasa).
   http.put(`${API}/clases/:id`, async ({ request, params }) => {
     const cuerpo = await request.clone().json() as { cursoId?: string }

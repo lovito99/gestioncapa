@@ -28,10 +28,7 @@ export const idInstructorClase = z.preprocess(
     .transform(Number)
 );
 
-const esquemaClase = z.object({
-  nombre: textoObligatorio("Ingresa el nombre de la clase")
-    .pipe(z.string().max(largoMaximo, `El nombre admite hasta ${largoMaximo} caracteres`)),
-  instructorId: idInstructorClase,
+const horario = {
   fecha: textoObligatorio("Ingresa la fecha de la clase")
     .pipe(z.string().regex(formatoFecha, "Ingresa una fecha válida (AAAA-MM-DD)"))
     .refine(esFechaReal, "Ingresa una fecha válida (AAAA-MM-DD)"),
@@ -39,6 +36,23 @@ const esquemaClase = z.object({
     .pipe(z.string().regex(formatoHora, "Ingresa una hora válida (HH:mm)")),
   horaFin: textoObligatorio("Ingresa la hora de fin")
     .pipe(z.string().regex(formatoHora, "Ingresa una hora válida (HH:mm)")),
+};
+
+export const esquemaReprogramacion = z.strictObject(horario).refine(
+  datos => datos.horaFin > datos.horaInicio,
+  { path: ["horaFin"], message: "La hora de fin debe ser posterior a la de inicio" }
+);
+
+export const esquemaCancelacion = z.strictObject({
+  motivo: textoObligatorio("Indica el motivo de la cancelación")
+    .pipe(z.string().max(500, "El motivo admite hasta 500 caracteres"))
+});
+
+const esquemaClase = z.object({
+  nombre: textoObligatorio("Ingresa el nombre de la clase")
+    .pipe(z.string().max(largoMaximo, `El nombre admite hasta ${largoMaximo} caracteres`)),
+  instructorId: idInstructorClase,
+  ...horario,
   lugar: z.preprocess(valor => typeof valor === "string" ? valor.trim() : valor ?? "",
     z.string({ error: "Ingresa el lugar" }).max(largoMaximo, `El lugar admite hasta ${largoMaximo} caracteres`)),
   encargadoId: z.union([z.string(), z.number()])

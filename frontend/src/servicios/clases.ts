@@ -98,11 +98,20 @@ export function useGuardarClase(id?: string) {
   })
 }
 
-export function useCancelarClase() {
-  const queryClient = useQueryClient()
+type CambioSesion = { id: string; datos: { motivo: string } | Pick<Clase, 'fecha' | 'horaInicio' | 'horaFin'> }
+
+export function useCambiarSesion() {
+  const cache = useQueryClient()
   return useMutation({
-    mutationFn: async (id: string) => (await api.post<Clase>(`/clases/${id}/cancelar`)).data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: claves.clases }),
+    mutationFn: async ({ id, datos }: CambioSesion) => {
+      const accion = 'motivo' in datos ? 'cancelar' : 'reprogramar'
+      return (await api.post<Clase>(`/clases/${id}/${accion}`, datos)).data
+    },
+    onSuccess: () => {
+      for (const queryKey of [claves.clases, ['curso'], ['cursos'], ['inicio'], ['reunion'], ['reuniones'], ['participante', 'clases']]) {
+        void cache.invalidateQueries({ queryKey })
+      }
+    },
   })
 }
 

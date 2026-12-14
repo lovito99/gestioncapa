@@ -1,3 +1,4 @@
+import { AccionesSesion } from '@/paginas/cursos/sesiones/AccionesSesion'
 import { MapPin, Video } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { fechaConAnio, hora12 } from '@/lib/formato'
@@ -10,7 +11,7 @@ export type SesionPublica = Pick<SesionCurso, 'id' | 'nombre' | 'fecha' | 'horaI
 const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DIC']
 
 /** S3 4.1 · Sesiones con su fecha, horario, modalidad y lugar. */
-export function SesionesDetalle({ sesiones }: { sesiones: SesionPublica[] }) {
+export function SesionesDetalle({ sesiones, gestion = false }: { sesiones: SesionPublica[]; gestion?: boolean }) {
   const virtuales = sesiones.filter(s => s.modalidad === 'VIRTUAL').length
   const presenciales = sesiones.filter(s => s.modalidad === 'PRESENCIAL').length
   const ambas = sesiones.length - virtuales - presenciales
@@ -41,6 +42,7 @@ export function SesionesDetalle({ sesiones }: { sesiones: SesionPublica[] }) {
               {s.modalidad === 'VIRTUAL' ? <Video className="mt-px size-3.5 shrink-0" aria-hidden /> : <MapPin className="mt-px size-3.5 shrink-0" aria-hidden />}
               {lugar}
             </p>
+            {gestion && <AccionesSesion sesion={s} />}
             {s.modalidad !== 'PRESENCIAL' && s.reunion?.estado === 'iniciada' && <Link to={`/reuniones/${s.reunion.identificador}`} className="mt-1 inline-flex h-10 items-center self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-ink">Entrar a la sala</Link>}
           </div>
         </li>
