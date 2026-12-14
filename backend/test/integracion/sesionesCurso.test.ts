@@ -1,3 +1,4 @@
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -39,6 +40,7 @@ test('HU29: un cambio real y la cancelación avisan una vez al inscrito del curs
   assert.match(rows[0]!.detalles.join(' '), /Auditorio CPPP.*Sala 2/);
   assert.match(rows[1]!.detalles.join(' '), /canceló/);
 });
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
 
@@ -48,8 +50,10 @@ before(async () => {
       [nombre, `sesiones-${org}-${nombre!.toLowerCase()}@prueba.local`, rol])).rows[0]!;
     usuarios.set(nombre!, { id: persona.id, token: app.jwt.sign({ sub: persona.id }) });
   }
+  retirarPadron = await prepararPadron([...usuarios.values()].map(persona => persona.id));
 });
 after(async () => {
+  await retirarPadron?.();
   await pool.query('delete from classes where instructor_id=any($1::bigint[])', [[...usuarios.values()].map(p => p.id)]);
   await pool.query('delete from cursos where creador_id=any($1::bigint[])', [[...usuarios.values()].map(p => p.id)]);
   await pool.query('delete from users where id=any($1::bigint[])', [[...usuarios.values()].map(p => p.id)]);

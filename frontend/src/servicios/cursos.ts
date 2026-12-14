@@ -13,7 +13,10 @@ export type PoliticaCobro = { modalidadCobro: ModalidadCobro | ''; costo: number
 /** Precio que paga quien consulta el curso, según el padrón de colegiados (SCRUM-191). */
 export type MiPrecio = { tipo: 'COLEGIADO' | 'GENERAL'; importe: number; dniParcial: string | null; enPadron: boolean }
 export type PlazoPago = { limite: string; cerrado: boolean; cupoLiberado?: boolean }
+type EstadoRevision = 'PENDIENTE' | 'RECHAZADA' | 'RECONFIRMAR' | 'COMPLETADA'
+type Verificaciones = { items: { id: string; nombre: string; fecha: string }[]; siguiente: string | null }
 export type Curso = {
+  estadoRevision?: EstadoRevision;
   modalidadCobro?: ModalidadCobro | null; plazoPagoMinutos?: number | null; versionCobro?: number;
   /** Precio para docentes externos; ausente en cursos anteriores a SCRUM-190 (se usa `costo`). */
   precioGeneral?: number | null;
@@ -138,8 +141,12 @@ export const cursos = {
   enlaceCompartir: async (id: string) => (await api.get<EnlaceCompartir>(`/publico/cursos/${id}/compartir`)).data,
   publico: async (filtros: FiltrosCatalogo) => (await api.get<PaginaCatalogo<CursoPublico>>('/publico/cursos', { params: filtros })).data,
   catalogo: async (filtros: FiltrosCatalogo) => (await api.get<PaginaCatalogo>('/catalogo/cursos/pagina', { params: filtros })).data,
+  verificaciones: async (id: string, desde: string | null) =>
+    (await api.get<Verificaciones>(`/admin/cursos/${id}/verificaciones`, { params: { desde } })).data,
+  revisarVerificacion: async (id: string, solicitudId: string) =>
+    (await api.post<{ estado: EstadoRevision }>(`/admin/cursos/${id}/verificaciones/${solicitudId}`, {})).data,
   inscribirme: async (id: string, versionCobro?: number, tipoPrecio?: MiPrecio['tipo']) =>
-    (await api.post<{ cursoId: string; estado: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO'; yaInscrito: boolean }>(
+    (await api.post<{ cursoId: string; estado: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION'; yaInscrito: boolean }>(
       `/cursos/${id}/inscribirme`, { versionCobro, tipoPrecio })).data,
   programarSesion: async (id: string, entrada: SesionEntrada) => (await api.post<SesionCurso>(`/cursos/${id}/sesiones`, entrada)).data,
   /** Editar una sesión: es una clase del curso, se guarda con `PUT /clases/:id`. */

@@ -219,6 +219,33 @@ y `PENDIENTE_PAGO` para nuevas con costo; `TERMINADO` se conserva en las histór
 El detalle incluye `estadoInscripcion` y el historial `pagoPendiente`.
 Véase [HU-16](esp/inscripcionCurso.md) para cupos, concurrencia y compatibilidad.
 
+## HU-33 · Habilitación al inscribirse
+
+El servidor obtiene el DNI de la cuenta autenticada en cada alta nueva.
+El cuerpo de `POST /api/cursos/:id/inscribirme` sigue aceptando solo
+`versionCobro` y `tipoPrecio` según la oferta. Se conservan las inscripciones
+anteriores y los reintentos de reservas ya creadas.
+
+| Comprobación | Respuesta |
+| --- | --- |
+| Habilitado y vinculado al titular | Continúa el alta habitual de HU-16 y HU-43. |
+| Inhabilitado o ausente con externos desactivados | `403 AFILIACION_INHABILITADA`. Mensaje idéntico en ambos casos, «No pudimos completar tu inscripción. Acude al CPPP.» |
+| Ausente con externos autorizados | El detalle ofrece la tarifa general. El titular debe confirmarla. |
+| Cuenta sin DNI o sin vínculo verificado con una fila habilitada | `403 DNI_REQUERIDO` o `403 AFILIACION_NO_VERIFICADA`. |
+| Padrón sin vigencia, vacío o consulta agotada | `202` con `estado: "PENDIENTE_VERIFICACION"`, `yaInscrito: false`, `intentoId`, `pagoId` y `venceEn` nulos. Repetir la solicitud pendiente no la duplica. |
+
+El detalle privado `GET /api/cursos/:id` expone al titular `estadoRevision`
+si corresponde. Con `PENDIENTE` el curso sigue sin acceso ni cupo reservado.
+`RECHAZADA` indica acudir al CPPP y `RECONFIRMAR` requiere revisar la oferta.
+Al completarse la revisión se vuelve al estado habitual de inscripción.
+
+| Ruta exclusiva de ADMIN | Respuesta privada |
+| --- | --- |
+| `GET /api/admin/cursos/:id/verificaciones?desde=123` | `200` con `items` de hasta 20 solicitudes pendientes por orden de llegada. Cada una contiene `id`, `nombre` y `fecha`. Omitir `desde` al empezar y usar `siguiente` hasta recibir `null`. |
+| `POST /api/admin/cursos/:id/verificaciones/:solicitudId` | Vuelve a comprobar las condiciones y el padrón. Devuelve `200` con `estado` igual a `PENDIENTE`, `RECHAZADA`, `RECONFIRMAR` o `COMPLETADA`. Una solicitud ajena al curso o ya resuelta devuelve `409 SOLICITUD_NO_PENDIENTE`. |
+
+Ver [operación de HU-33](esp/inscripcionCurso.md#hu-33--verificación-del-padrón).
+
 ## HU-35 · Usuarios y roles del CPPP
 
 Roles del contrato: `ADMIN`, `INSTRUCTOR`, `AGREMIADO`; en la base: `admin`,
@@ -601,8 +628,10 @@ si falta se usa `costo`), `modalidadCobro`, `plazoPagoMinutos`, `versionCobro` y
   versión o el tipo cotizado, devuelve `409 COBRO_MODIFICADO` y se vuelve a
   cargar el curso. Con cobro `PREVIO` responde
   `estado: "PENDIENTE_PAGO"` y el frontend pasa a `/cursos/:id/pagar`.
-  Los impedimentos de identidad o afiliación devuelven `403`, el padrón
-  no disponible devuelve `503` y la tarifa general sin configurar devuelve `409`.
+  Los impedimentos de identidad o afiliación devuelven `403` y la tarifa
+  general sin configurar devuelve `409`. Si el padrón está indisponible, el
+  detalle informa `PADRON_NO_DISPONIBLE`. Se permite solicitar la verificación
+  sin cotización y el POST devuelve `202` según HU-33.
 
 ## Sprint 3 — Pagos del agremiado y bandeja del administrador (SCRUM-196/198, 199/201, HU-32, HU-54)
 

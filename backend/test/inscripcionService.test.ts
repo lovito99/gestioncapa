@@ -18,6 +18,12 @@ function repositorioFalso(opciones: { curso?: OfertaCurso | undefined; persona?:
   const persona = "persona" in opciones ? opciones.persona : { dni: "12345678" };
   const afiliacion = "afiliacion" in opciones ? opciones.afiliacion : { habilitado: true, vinculado: true };
   const tx: InscripcionTransaccion = {
+    verificaciones: {
+      estado: async () => undefined,
+      registrar: async () => {},
+      bloquear: async () => undefined,
+      resolver: async () => {}
+    },
     bloquearCurso: async () => curso,
     agremiadoActivo: async () => persona,
     cancelarReservasVencidas: async () => { escrito.reservasCanceladas++; },
@@ -29,6 +35,8 @@ function repositorioFalso(opciones: { curso?: OfertaCurso | undefined; persona?:
     confirmarAcceso: async (cursoId, usuarioId, intentoId) => { escrito.accesos.push(intentoId); }
   };
   const repositorio: InscripcionesRepository = {
+    pendientesDeCurso: async () => [],
+    estadoRevision: tx.verificaciones.estado,
     enTransaccion: (trabajo) => trabajo(tx),
     padronVigente: async () => afiliacion !== undefined,
     afiliacion: async () => afiliacion,
@@ -95,8 +103,8 @@ describe("T-26 cursos: inscripción con padrón del CPPP", () => {
   });
 
   test("devuelve el impedimento del padrón y rechaza una tarifa distinta de la cotizada", async () => {
-    assert.deepEqual(await servicio(repositorioFalso({ afiliacion: undefined }), true).inscripcion.inscribir("5", 20, 1, "GENERAL"),
-      { codigo: "PADRON_NO_DISPONIBLE", estado: 503, mensaje: "El padrón del CPPP no está disponible. Intenta más tarde." });
+    assert.equal(await servicio(repositorioFalso({ afiliacion: undefined }), true).inscripcion.inscribir("5", 20, 1, "GENERAL"),
+      "PENDIENTE_VERIFICACION");
     assert.deepEqual(await servicio(repositorioFalso({ afiliacion: { habilitado: true, vinculado: false } }), true).inscripcion.inscribir("5", 20, 1, "COLEGIADO"),
       { codigo: "AFILIACION_NO_VERIFICADA", estado: 403, mensaje: "Valida el vínculo de tu cuenta con el CPPP para inscribirte." });
     assert.equal(await servicio(repositorioFalso(), true).inscripcion.inscribir("5", 20, 1, "GENERAL"), "COBRO_MODIFICADO");
@@ -116,5 +124,24 @@ describe("T-26 cursos: cotización", () => {
   test("sin precio general configurado no se puede cotizar a un externo", async () => {
     const cotizacion = await servicio().inscripcion.cotizar(afiliacionDe({ habilitado: null, vinculado: null }), oferta({ precioGeneral: null }), 20, "12345678");
     assert.equal((cotizacion as { impedimentoInscripcion: { codigo: string } }).impedimentoInscripcion.codigo, "PRECIO_GENERAL_NO_CONFIGURADO");
+  });
+});
+
+describe("HU-33: verificación obligatoria sin admisión externa", () => {
+  test("ausente e inhabilitado reciben el mismo rechazo y no generan deudas", async () => {
+    for (const habilitado of [false, null]) {
+      const { inscripcion, escrito } = servicio(repositorioFalso({ afiliacion: { habilitado, vinculado: null } }));
+      assert.deepEqual(await inscripcion.inscribir("5", 20, 1), {
+        codigo: "AFILIACION_INHABILITADA", estado: 403, mensaje: "No pudimos completar tu inscripción. Acude al CPPP."
+      });
+      assert.equal(escrito.intentos.length, 0);
+      assert.equal(escrito.obligaciones.length, 0);
+    }
+  });
+
+  test("sin respuesta conserva una solicitud sin reservar ni abrir el aula", async () => {
+    const { inscripcion, escrito } = servicio(repositorioFalso({ afiliacion: undefined }));
+    assert.equal(await inscripcion.inscribir("5", 20, 1), "PENDIENTE_VERIFICACION");
+    assert.equal(escrito.intentos.length + escrito.obligaciones.length + escrito.accesos.length, 0);
   });
 });

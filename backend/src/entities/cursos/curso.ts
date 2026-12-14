@@ -55,7 +55,13 @@ export type Impedimento = { codigo: string; estado: number; mensaje: string };
 
 export type ResultadoInscripcion =
   | "NO_EXISTE" | "SIN_PERMISO" | "NO_PUBLICADO" | "YA_TERMINADO" | "YA_PENDIENTE" | "YA_INSCRITO"
-  | "COBRO_NO_CONFIGURADO" | "COBRO_MODIFICADO" | "SIN_CUPOS" | "INSCRITO_PENDIENTE" | "INSCRITO" | Impedimento;
+  | "COBRO_NO_CONFIGURADO" | "COBRO_MODIFICADO" | "SIN_CUPOS" | "PENDIENTE_VERIFICACION" | "INSCRITO_PENDIENTE" | "INSCRITO" | Impedimento;
 
 /** Afiliación de un DNI en el padrón vigente; `habilitado` es null si no figura. */
 export type Afiliacion = { habilitado: boolean | null; vinculado: boolean | null };
+
+export type ResultadoPadron = "HABILITADO" | "INHABILITADO" | "NO_ENCONTRADO" | "SIN_VINCULO" | "SIN_DNI" | "NO_DISPONIBLE";
+export type EstadoRevision = "PENDIENTE" | "RECHAZADA" | "RECONFIRMAR" | "COMPLETADA";
+export type SolicitudVerificacion = {
+  cursoId: string; usuarioId: number; versionCobro: number; admiteExternos: boolean; tipoPrecio: TipoPrecio | null;
+};

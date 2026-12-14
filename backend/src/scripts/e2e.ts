@@ -33,6 +33,13 @@ try {
   // Solo en gestioncapa_e2e (verificado arriba): cada ejecución empieza sin clases.
   await pool.query('truncate classes restart identity cascade')
   await sembrarDatos()
+  // Esta base exclusiva de E2E usa las identidades ficticias del historial demo.
+  await pool.query(`insert into "padronCppp"(dni,habilitado,"usuarioIdVerificado")
+    select dni,true,id from users where role='agremiado' and dni is not null
+    and email in ('maria.quispe@demo.cpppregion-cusco.com','luz.apaza@demo.cpppregion-cusco.com')
+    on conflict(dni) do update set habilitado=true,"usuarioIdVerificado"=excluded."usuarioIdVerificado"`)
+  await pool.query(`insert into "controlPadronCppp"(id,"validadoEn","vigenteHasta") values (1,now(),now()+interval '1 day')
+    on conflict(id) do update set "validadoEn"=excluded."validadoEn","vigenteHasta"=excluded."vigenteHasta"`)
   console.log('Base gestioncapa_e2e lista con usuarios y capacitación demo.')
 } finally {
   await pool.end()

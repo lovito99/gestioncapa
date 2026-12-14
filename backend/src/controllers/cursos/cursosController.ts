@@ -69,6 +69,16 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       return servicio.paginaCatalogo(request.usuario!, request.query);
     });
 
+    app.get("/api/admin/cursos/:id/verificaciones", async (request: ConId, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      return servicio.pendientesVerificacion(request.params.id, request.query);
+    });
+
+    app.post<{ Params: { id: string; solicitudId: string } }>("/api/admin/cursos/:id/verificaciones/:solicitudId", async (request, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      return servicio.revisarVerificacion(request.params.id, request.params.solicitudId, request.usuario!.id);
+    });
+
     app.post("/api/cursos/:id/inscribirme", async (request: ConId, reply) => {
       const resultado = await servicio.inscribirme(request.params.id, request.usuario!, request.body);
       reply.header("Cache-Control", "private, no-store");
@@ -76,6 +86,7 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
         const { estado, codigo, mensaje } = resultado.impedimento;
         return reply.code(estado).send({ code: codigo, message: mensaje });
       }
+      if (resultado.cuerpo.estado === "PENDIENTE_VERIFICACION") return reply.code(202).send(resultado.cuerpo);
       return reply.code(resultado.nueva ? 201 : 200).send(resultado.cuerpo);
     });
 

@@ -1,3 +1,4 @@
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -16,6 +17,7 @@ let video: string;
 const pedir = (persona: number, metodo: 'GET' | 'PUT' | 'POST', ruta: string, payload?: object) =>
   app.inject({ method: metodo, url: ruta, headers: { authorization: `Bearer ${app.jwt.sign({ sub: personas[persona] })}` }, ...(payload && { payload }) });
 
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool);
   app = await buildApp();
@@ -35,9 +37,11 @@ before(async () => {
   const materiales = (await pool.query<{ id: string }>(`insert into materiales_curso(modulo_id,titulo,tipo,archivo,url,obligatorio,"duracionMs")
     values($1,'Guía','PDF','%PDF-1'::bytea,null,true,null),($1,'Video','VIDEO',null,'https://example.invalid/video.mp4',true,100000) returning id::text`, [modulo])).rows;
   [pdf, video] = materiales.map(material => material.id) as [string, string];
+  retirarPadron = await prepararPadron(personas);
 });
 
 after(async () => {
+  await retirarPadron?.();
   try {
     await pool.query('delete from "requisitosCurso" where "cursoId"=any($1::bigint[])', [cursos]);
     await pool.query('delete from classes where curso_id=any($1::bigint[])', [cursos]);

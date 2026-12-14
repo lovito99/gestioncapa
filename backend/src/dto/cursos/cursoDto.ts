@@ -5,6 +5,7 @@ import { camposCobro, validarCoherenciaCobro, validarPrecioGeneral } from './cob
 
 const titulo = z.string({ error: 'Ingresa un título.' }).trim().min(1, 'Ingresa un título.').max(160, 'Usa como máximo 160 caracteres.');
 export const idCurso = z.string({ error: 'Selecciona un identificador válido.' }).regex(/^[1-9]\d{0,14}$/, 'Identificador no válido.');
+export const consultaVerificaciones = z.object({ desde: idCurso.optional() }).strict();
 export const parametrosPortada = z.object({
   id: idCurso,
   version: z.string().regex(/^[0-9a-f]{64}$/),

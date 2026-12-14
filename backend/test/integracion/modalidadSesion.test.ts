@@ -1,3 +1,4 @@
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -33,6 +34,7 @@ const reunionesDe = async (claseId: string) => (await pool.query<{ estado: strin
   to_char("inicioProgramado" at time zone 'America/Lima','YYYY-MM-DD HH24:MI') as inicio, to_char("finProgramado" at time zone 'America/Lima','HH24:MI') as fin
   from reuniones where "claseIdentificador"=$1 order by "fechaCreacion"`, [claseId])).rows;
 
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
   for (const [nombre, rol] of [['admin', 'admin'], ['docente', 'instructor'], ['colegiado', 'agremiado'], ['ajeno', 'agremiado']] as const) {
@@ -40,8 +42,10 @@ before(async () => {
       [nombre, `${prefijo}-${nombre}@prueba.local`, rol])).rows[0]!;
     usuarios.set(nombre, { id: persona.id, token: app.jwt.sign({ sub: persona.id }) });
   }
+  retirarPadron = await prepararPadron([...usuarios.values()].map(persona => persona.id));
 });
 after(async () => {
+  await retirarPadron?.();
   const ids = [...usuarios.values()].map(persona => persona.id);
   const reuniones = (await pool.query(`select r.identificador from reuniones r join classes s on s.id=r."claseIdentificador" where s.instructor_id=any($1::bigint[])`, [ids])).rows.map(fila => fila.identificador);
   for (const tabla of ['"notificacionesReunion"', '"participantesReunion"']) await pool.query(`delete from ${tabla} where "reunionIdentificador"=any($1::uuid[])`, [reuniones]);

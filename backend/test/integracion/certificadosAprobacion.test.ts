@@ -1,3 +1,4 @@
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -85,6 +86,7 @@ async function entregar(curso: CursoPrueba, titular: string, correctas: number) 
 const evaluar = (curso: CursoPrueba, titular: string, actor: string | null = 'admin') =>
   pedir(actor, 'POST', `/api/cursos/${curso.id}/evaluar-inscripcion`, { agremiadoId: persona(titular).id });
 
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool);
   app = await buildApp();
@@ -97,9 +99,11 @@ before(async () => {
     );
     personas.set(nombre!, { id: creada!.id, token: app.jwt.sign({ sub: creada!.id }) });
   }
+  retirarPadron = await prepararPadron([...personas.values()].map(persona => persona.id));
 });
 
 after(async () => {
+  await retirarPadron?.();
   try {
     const admin = personas.get('admin')?.id;
     if (!admin) return;

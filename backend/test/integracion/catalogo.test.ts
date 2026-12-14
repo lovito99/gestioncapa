@@ -1,3 +1,4 @@
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -20,6 +21,7 @@ async function crear(datos: object = {}, publicar = true, admin = 'admin', docen
   return curso;
 }
 const catalogo = (consulta = '', persona = 'a') => pedir(persona,'GET',`/api/catalogo/cursos/pagina${consulta ? '?'+consulta : ''}`);
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
 
@@ -33,8 +35,10 @@ before(async () => {
   for (let i=0;i<8;i++) await crear({ titulo: `HU14 · Capacitación ${i}`, modalidad: i%2 ? 'PRESENCIAL' : 'VIRTUAL', categoria: i%2 ? 'Educación' : 'Tecnología' });
   borrador = (await crear({ titulo: 'HU14 · Capacitación borrador',categoria: 'Solo borrador' },false)).id;
   await crear({ titulo: 'HU14 · Curso ajeno',categoria: 'Educación' },true,'adminAjeno','docenteAjeno');
+  retirarPadron = await prepararPadron([...personas.values()].map(persona => persona.id));
 });
 after(async () => {
+  await retirarPadron?.();
   await pool.query('delete from classes where instructor_id=any($1::bigint[])', [[...personas.values()].map(p => p.id)]);
   const ids=[...personas.values()].map(p=>p.id);
   await pool.query('delete from "intentosInscripcion" where "usuarioId"=any($1::bigint[])',[ids]);

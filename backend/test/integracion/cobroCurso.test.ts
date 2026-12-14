@@ -1,3 +1,4 @@
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { before, after, test, mock } from 'node:test';
 import { buildApp } from '../../src/app.js';
@@ -33,14 +34,17 @@ async function crear(cambios: object = {}) {
   assert.equal(respuesta.statusCode, 201, respuesta.body);
   return respuesta.json();
 }
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
   for (const [nombre, role] of [['admin', 'admin'], ['docente', 'instructor'], ['alumno', 'agremiado'], ['otro', 'agremiado']]) {
     const persona = (await pool.query<{ id: string }>("insert into users(name,email,password_hash,role) values($1,$2,'sin-acceso',$3) returning id::text", [nombre, `${marca}-${nombre}@prueba.local`, role])).rows[0]!;
     usuarios.set(nombre!, { id: persona.id, token: app.jwt.sign({ sub: persona.id }) });
   }
+  retirarPadron = await prepararPadron([...usuarios.values()].map(persona => persona.id));
 });
 after(async () => {
+  await retirarPadron?.();
   try {
   if ((await pool.query('select to_regclass(\'"entregasConstancia"\') as tabla')).rows[0].tabla) await pool.query('delete from "entregasConstancia" where "cursoId" in (select id from cursos where creador_id=$1)',[usuarios.get('admin')?.id]);
   const reunionesPropias='select r.identificador from reuniones r join classes cl on cl.id=r."claseIdentificador" join cursos c on c.id=cl.curso_id where c.creador_id=$1';
@@ -542,7 +546,7 @@ test('HU53-07: termina el proceso durante la consulta Culqi y recupera sin crear
     };
     await conciliarOperacion(await buscarOperacion(process.argv[1]));
   `;
-  const hijo=spawn(process.execPath,['--import','tsx','--input-type=module','-e',codigo,op.id],{cwd:new URL('../../../',import.meta.url),stdio:['ignore','pipe','pipe']});
+  const hijo=spawn(process.execPath,['--import',import.meta.resolve('tsx'),'--input-type=module','-e',codigo,op.id],{cwd:new URL('../../../',import.meta.url),stdio:['ignore','pipe','pipe']});
   try {
     await new Promise<void>((resolver,rechazar)=>{
       const limite=setTimeout(()=>rechazar(new Error('El proceso no alcanzó la consulta de prueba.')),10000);

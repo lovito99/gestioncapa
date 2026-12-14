@@ -1,3 +1,4 @@
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -31,6 +32,7 @@ async function crear(titulo: string, opciones: Record<string, unknown>) {
   return id;
 }
 
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool);
   app = await buildApp();
@@ -41,9 +43,11 @@ before(async () => {
     usuarios.push((await pool.query<{ id: string }>(`insert into users(name,email,password_hash,role)
       values($1,$2,'prueba',$3) returning id::text`, [`Persona ${indice}`, `${marca}-${indice}@prueba.local`, rol])).rows[0]!.id);
   }
+  retirarPadron = await prepararPadron(usuarios);
 });
 
 after(async () => {
+  await retirarPadron?.();
   try {
     await pool.query(`delete from "solicitudesPagoCancelado" where "pagoId" in (select id from "obligacionesPago" where "cursoId"=any($1::bigint[]))`, [cursos]);
     await pool.query(`delete from "hechosPago" where "pagoId" in (select id from "obligacionesPago" where "cursoId"=any($1::bigint[]))`, [cursos]);

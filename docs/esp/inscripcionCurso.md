@@ -3,9 +3,9 @@
 ## Alcance
 
 El colegiado autenticado puede inscribirse desde el detalle de un curso publicado
-de su organización. El rol técnico continúa siendo `PARTICIPANTE`.
-La habilitación contra el padrón (HU-33) y la confirmación del pago (HU-32)
-quedan fuera de esta entrega.
+de su organización. La API exige el rol `AGREMIADO`.
+La habilitación de HU-33 se comprueba antes de crear una nueva reserva
+o confirmar el acceso. El pago se confirma en HU-32.
 
 | Situación | Resultado |
 |---|---|
@@ -81,6 +81,41 @@ Se comprobó mediante una mutación que confirmar un curso con costo rompe la
 prueba de HU-16; se restauró el código original. `git diff --check` sin errores.
 Para la entrega, el usuario aplica `npm run migrate` en su entorno y ejecuta
 `npm run build` manualmente. No se ejecutaron builds ni escrituras de Git.
+
+# HU-33 · Verificación del padrón
+
+[Historia y criterios](sprints/inscripciones/hu-33/SPEC.md) ·
+[Plan](sprints/inscripciones/hu-33/plan.md) ·
+[Seguimiento](sprints/inscripciones/hu-33/todo.md)
+
+Aplicar `npm run bd:migrate` en el entorno de destino antes de iniciar el
+backend actualizado. La migración 0053 agrega `"verificacionesInscripcion"`.
+Cada consulta de habilitación al tramitar o revisar la inscripción guarda la
+fecha, el resultado, el curso y la cuenta. La revisión identifica al administrador.
+El historial no guarda el DNI ni el motivo de inhabilitación. La vista previa
+de precios es de solo lectura.
+
+La fuente es la proyección operativa de HU-43. El acceso oficial, la vigencia
+y la vinculación de identidades dependen del CPPP (T-22). El operador debe
+cargarla y renovarla en una transacción como se indica abajo. No usar datos
+de demostración en esa carga. El registro de una cuenta no acredita afiliación.
+
+- Con la opción de externos apagada, un DNI ausente o inhabilitado recibe el
+  mismo aviso para acudir al CPPP. Una fila habilitada debe estar vinculada al
+  titular. Mantener la opción apagada hasta que el CPPP apruebe NR-14.
+- Si la proyección falta, está vacía o vencida, o su lectura excede dos
+  segundos, la solicitud queda pendiente sin deuda, reserva, matrícula en
+  sesiones ni acceso al aula. La base de la aplicación debe estar disponible
+  para guardar la solicitud. El titular consulta su estado en el detalle.
+- El administrador abre el curso y pulsa **Verificar en el padrón** junto
+  al solicitante. Si la indisponibilidad continúa, la solicitud permanece
+  en la lista. La revisión consulta el padrón sin permitir una aprobación
+  manual que omita la habilitación.
+- Al resolver se vuelven a comprobar la convocatoria, requisitos, precio y
+  cupos. Si el cobro o la política cambiaron, o la tarifa externa no se
+  confirmó, el titular debe volver a inscribirse. El plazo de pago previo
+  comienza al crear la reserva. Una segunda revisión no duplica el cobro.
+
 # HU-43 · Tarifas de colegiados y docentes externos
 
 El administrador guarda en la creación o en la sección de cobro los importes
@@ -90,8 +125,8 @@ del titular cuando se habilita la política. Al confirmar, Fastify vuelve a
 consultar el padrón y comprueba el tipo y la versión de cobro. El intento
 congela el importe, que se usa para la reserva o para la constancia.
 
-`inscripcionExternaHabilitada=false` conserva la inscripción anterior por
-precio único. Activar la política requiere la decisión del CPPP sobre la
+`inscripcionExternaHabilitada=false` conserva el precio único para colegiados
+habilitados y vinculados. Activar la política requiere la decisión del CPPP sobre la
 admisión y las tarifas, un procedimiento para verificar identidad y una
 fuente oficial con fecha de vigencia. El DNI declarado en el registro solo
 identifica la cuenta. El descuento requiere una asociación verificada.
@@ -110,4 +145,4 @@ inhabilitado y un padrón vencido en un entorno aislado. Preparar los cursos
 con ambas tarifas y revisar cuentas históricas sin DNI. Ejecutar el build
 manual, confirmar el respaldo y revisar las alertas de pagos y reservas.
 Ante una incidencia, desactivar la política y reiniciar el backend para
-volver al flujo anterior. Mantener los intentos y las deudas existentes.
+dejar de admitir externos sin desactivar HU-33. Mantener los intentos y las deudas existentes.

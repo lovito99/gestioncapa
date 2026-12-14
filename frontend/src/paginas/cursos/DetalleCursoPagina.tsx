@@ -20,6 +20,7 @@ import { esApiError, mensajeDeError } from '@/lib/api'
 import { cursoTieneAulaDemo, modoDemoActivo } from '@/lib/aulaGrabadaDemo'
 import { cursos, descargarMaterialPdf, leerPdfBase64 as leerPdf, type DetalleCurso, type MaterialEntrada, type ModuloCurso } from '@/servicios/cursos'
 import { BotonCompartir } from './CompartirCurso'
+import { VerificacionesCurso } from './VerificacionesCurso'
 import { ConfirmarInscripcion } from './ConfirmarInscripcion'
 import { cuposCurso, fechasCurso } from './formatoCurso'
 import { PagoCurso } from './PagoCurso'
@@ -45,7 +46,8 @@ export function DetalleCursoPagina() {
   const inscripcion = useMutation({ mutationFn: () => cursos.inscribirme(id, consulta.data?.versionCobro, consulta.data?.miPrecio?.tipo), onSuccess: async (resultado) => {
     await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] }), cache.invalidateQueries({ queryKey: ['historial'] }), cache.invalidateQueries({ queryKey: ['participante', 'clases'] })])
     cambiarConfirmando(false)
-    if (resultado.estado === 'PENDIENTE_PAGO') navegar(`/cursos/${id}/pagar`)
+    if (resultado.estado === 'PENDIENTE_VERIFICACION') toast.info('Inscripción pendiente de verificación.')
+    else if (resultado.estado === 'PENDIENTE_PAGO') navegar(`/cursos/${id}/pagar`)
     else toast.success('Inscripción confirmada. Ya puedes ver el curso.')
   }, onError: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
   const publicar = useMutation({ mutationFn: () => cursos.publicar(id), onSuccess: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
@@ -102,6 +104,9 @@ export function DetalleCursoPagina() {
       </div>
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-32">
+        {usuario?.rol === 'ADMIN' && !modoDemoActivo && <VerificacionesCurso key={id} cursoId={id} />}
+        {agremiado && curso.estadoRevision === 'RECHAZADA' && !curso.impedimentoInscripcion && <Aviso tipo="advertencia" titulo="No pudimos completar tu inscripción">Acude al CPPP.</Aviso>}
+        {agremiado && curso.estadoRevision === 'RECONFIRMAR' && <Aviso titulo="Inscripción sin completar">Revisa las condiciones y la disponibilidad antes de volver a inscribirte.</Aviso>}
         {agremiado && curso.estado === 'PUBLICADO' && !suspendido && <TarjetaInscripcion curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
         {agremiado && curso.estado === 'CERRADO' && inscripcionVigente && curso.accesoContenido !== false && !modoDemoActivo &&
           <EnlaceEvaluaciones curso={curso} />}
@@ -130,7 +135,7 @@ export function DetalleCursoPagina() {
       </aside>
     </div>
 
-    <ConfirmarInscripcion key={`${curso.versionCobro}:${curso.miPrecio?.tipo}:${curso.miPrecio?.importe}`}
+    <ConfirmarInscripcion key={`${curso.id}:${curso.impedimentoInscripcion?.codigo}:${curso.versionCobro}:${curso.miPrecio?.tipo}:${curso.miPrecio?.importe}`}
       curso={curso} abierto={confirmando} onCerrar={() => cambiarConfirmando(false)} onConfirmar={() => inscripcion.mutate()}
       confirmando={inscripcion.isPending} error={inscripcion.isError ? mensajeDeError(inscripcion.error, 'No pudimos registrar tu inscripción.') : undefined} />
 
@@ -158,6 +163,13 @@ function EnlaceEvaluaciones({ curso }: { curso: DetalleCurso }) {
 
 /** S3 4.1 · Tarjeta «Tu precio» con el aviso del cobro y el botón «Inscribirme». */
 function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: DetalleCurso; aulaDemo: boolean; alInscribirme: () => void }) {
+  if (curso.estadoRevision === 'PENDIENTE') return <Aviso tipo="advertencia" titulo="Inscripción pendiente de verificación">
+    El administrador revisará tu solicitud con el CPPP. Aún no tienes un cupo reservado ni pagos por realizar. Vuelve a esta página para ver el resultado.
+  </Aviso>
+  if (curso.impedimentoInscripcion?.codigo === 'PADRON_NO_DISPONIBLE' && !curso.inscrito) return <section aria-label="Inscripción" className="flex flex-col gap-3">
+    <Aviso tipo="advertencia" titulo="No pudimos consultar el padrón">{curso.impedimentoInscripcion.mensaje}</Aviso>
+    <Boton onClick={alInscribirme} disabled={curso.cuposDisponibles === 0}>{curso.cuposDisponibles === 0 ? 'Sin cupos' : 'Solicitar verificación'}</Boton>
+  </section>
   if (curso.impedimentoInscripcion && !curso.inscrito) return <section aria-label="Inscripción">
     <Aviso tipo="advertencia" titulo="Inscripción no disponible">{curso.impedimentoInscripcion.mensaje}</Aviso>
   </section>
