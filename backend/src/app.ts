@@ -86,6 +86,8 @@ export async function buildApp(opciones: {
   await ensureRedis();
   await app.register(healthRoutes);
   await app.register(authRoutes);
+  await app.register(legalRoutes);
+  await app.register(registrarCuenta(opciones));
   await app.register(registrarAuthGoogle(opciones));
   await app.register(clasesRoutes);
   await app.register(registrarCursos);

@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -14,7 +15,7 @@ let siguiente: string;
 let pdf: string;
 let video: string;
 const pedir = (persona: number, metodo: 'GET' | 'PUT' | 'POST', ruta: string, payload?: object) =>
-  app.inject({ method: metodo, url: ruta, headers: { authorization: `Bearer ${app.jwt.sign({ sub: personas[persona] })}` }, ...(payload && { payload }) });
+  inyectarConLegal(app, { method: metodo, url: ruta, headers: { authorization: `Bearer ${app.jwt.sign({ sub: personas[persona] })}` }, ...(payload && { payload }) });
 
 before(async () => {
   await migrar(pool);

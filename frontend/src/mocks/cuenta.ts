@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { z } from 'zod'
 import { usuarios } from './datos'
+import { rechazoLegalDemo } from './legal'
 
 const api = import.meta.env.VITE_API_URL ?? '/api'
 const sinSesion = () => HttpResponse.json({ code: 'NO_AUTENTICADO', message: 'Vuelve a iniciar sesión.' }, { status: 401 })
@@ -20,16 +21,23 @@ export const handlersCuenta = [
   http.post(`${api}/auth/recuperar/confirmar`, sinCorreo),
   http.get(`${api}/perfil`, ({ request }) => {
     const usuario = usuarioDe(request)
-    return usuario ? HttpResponse.json(datosDe(usuario)) : sinSesion()
+    if (!usuario) return sinSesion()
+    return rechazoLegalDemo(usuario) ?? HttpResponse.json(datosDe(usuario))
   }),
   http.patch(`${api}/perfil`, async ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return sinSesion()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     const entrada = telefono.safeParse(await request.json())
     if (!entrada.success) return HttpResponse.json({ code: 'VALIDACION', message: 'Revisa tu número de celular.' }, { status: 422 })
     usuario.celular = entrada.data.celular
     return HttpResponse.json(datosDe(usuario))
   }),
-  http.post(`${api}/perfil/correo`, ({ request }) => usuarioDe(request) ? sinCorreo() : sinSesion()),
+  http.post(`${api}/perfil/correo`, ({ request }) => {
+    const usuario = usuarioDe(request)
+    if (!usuario) return sinSesion()
+    return rechazoLegalDemo(usuario) ?? sinCorreo()
+  }),
   http.post(`${api}/perfil/correo/confirmar`, sinCorreo),
 ]

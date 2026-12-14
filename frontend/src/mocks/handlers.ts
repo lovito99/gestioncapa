@@ -255,6 +255,8 @@ export const handlers = [
   http.get(`${API}/inicio`, ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return noAutenticado()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     return HttpResponse.json(panelInicioDemo(usuario), { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 

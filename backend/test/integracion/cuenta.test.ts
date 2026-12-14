@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
@@ -24,7 +25,7 @@ let admin: string;
 let hash: string;
 
 function pedir(method: "GET" | "POST" | "PATCH" | "PUT", url: string, payload?: object, sesion?: string, remoteAddress = "192.0.2.18") {
-  return app.inject({ method, url, remoteAddress, ...(payload ? { payload } : {}),
+  return inyectarConLegal(app, { method, url, remoteAddress, ...(payload ? { payload } : {}),
     headers: sesion ? { authorization: `Bearer ${sesion}` } : {} });
 }
 

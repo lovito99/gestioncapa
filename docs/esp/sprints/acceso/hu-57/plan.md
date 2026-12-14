@@ -286,7 +286,7 @@ no se recomienda una versión numérica ni se modifica la versión npm de packag
 
 ## Ajustes de implementación y ejecución
 
-- Migración nueva `0049-consentimientoLegal.sql`, sin textos publicados ni backfill.
+- Migración nueva `0053-consentimientoLegal.sql`, sin textos publicados ni backfill.
   Se añadió `legal:publicar` a backend/package.json; no se cambió ninguna versión npm.
 - La prueba de publicación se consolidó en `legalService.test.ts`; se añadieron
   `legalHttp.test.ts` y `legalGoogleService.test.ts` para guard y plazo de reintento.

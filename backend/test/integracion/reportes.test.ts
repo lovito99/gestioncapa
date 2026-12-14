@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -80,7 +81,7 @@ after(async () => {
 });
 
 function pedir(path: string, actor: string | null = admin) {
-  return app.inject({ url: ruta + path, headers: actor ? { authorization: `Bearer ${app.jwt.sign({ sub: actor })}` } : {} });
+  return inyectarConLegal(app, { url: ruta + path, headers: actor ? { authorization: `Bearer ${app.jwt.sign({ sub: actor })}` } : {} });
 }
 
 test("página y totales se calculan de las mismas filas filtradas", async () => {

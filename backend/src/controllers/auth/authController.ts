@@ -63,7 +63,8 @@ export function authController(servicio: AuthService, configuracion: { JWT_EXPIR
       return reply.code(204).send();
     });
 
-    app.get("/api/auth/me", async (request) => {
+    app.get("/api/auth/me", async (request, reply) => {
+      reply.header("Cache-Control", "private, no-store");
       const user = request.usuario!;
       return { user, usuario: aUsuarioSesion(user), ...(estadoLegal ? { consentimiento: await estadoLegal(user) } : {}) };
     });

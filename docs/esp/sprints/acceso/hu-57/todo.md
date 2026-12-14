@@ -82,7 +82,7 @@ con servicios y navegador fue reservada expresamente al usuario.
 | Cierre de revisión | El mismo revisor comprobó la corrección del vencimiento y no encontró defectos concretos adicionales. Revisión estática; no acredita Redis o PostgreSQL ejecutados. |
 | Ensayo real pendiente | `legal.test.ts` y `legalGoogle.test.ts` escritos y comprobados por tipos; no ejecutados. Incluyen publicación/aceptación concurrente, primera hora, rollback, versión obsoleta, JWT abierto y TTL. |
 | Visual/E2E pendientes | `e2e/prb/real/legal.spec.ts` y `e2e/prb/demo/legal.spec.ts` escritos y con tipos correctos; no ejecutados ni presentados como verificación visual aprobada. |
-| Infraestructura y publicación | No se crearon servicios ni se aplicó 0049, seeds o publicación legal. El ejemplo JSON está marcado BORRADOR y el CLI lo rechaza. Build manual pendiente. |
+| Infraestructura y publicación | No se crearon servicios ni se aplicó 0053, seeds o publicación legal. El ejemplo JSON está marcado BORRADOR y el CLI lo rechaza. Build manual pendiente. |
 
 Los chequeos usaron Node/TypeScript/Vitest/Oxlint ya instalados directamente;
 npm local 9.2.0 no satisface el ≥11 del proyecto. No se instaló ni actualizó nada.
@@ -92,7 +92,7 @@ se corrigió el test para inspeccionarlas por separado, sin cambiar el comportam
 ### Archivos y decisiones efectivas
 
 - Backend: `entities/dto/services/repositories/controllers/legal`, raíz
-  `routes/legal.routes.ts`, migración 0049 y `scripts/publicarLegal.ts`.
+  `routes/legal.routes.ts`, migración 0053 y `scripts/publicarLegal.ts`.
   Adaptaciones de auth clásica/Google, permisos, guard, `/me` y composición app.
 - Pruebas nuevas: `backend/test/legalService.test.ts`, `legalHttp.test.ts`,
   `legalGoogleService.test.ts`, `test/integracion/legal.test.ts` y `legalGoogle.test.ts`.
@@ -134,7 +134,7 @@ PostgreSQL, Redis, navegador, Google o SMTP de destino por las unitarias.
 Antes de activar en producción, CPPP debe completar y aprobar el texto final y
 referencia, conservación y derechos. Preparar artefacto con UUID estable nuevo,
 ambos textos sin marcadores y `estado:APROBADO`. El ejemplo actual es solo borrador.
-La migración 0049 se aplica manualmente y el operador autorizado publica el artefacto:
+La migración 0053 se aplica manualmente y el operador autorizado publica el artefacto:
 
 ```text
 npm run legal:publicar -w backend -- <ruta-al-artefacto-real-aprobado.json>
@@ -154,3 +154,25 @@ No guardar DNI, tokens, correo personal, contraseñas o información de terceros
 Persistencia exige PostgreSQL real aislado; UI requiere interacción real accesible,
 no solo snapshot. La prueba con proveedor Google simulado no acredita Google/SMTP
 de destino. No marcar criterios completos por descubrimiento de tests o tipos correctos.
+
+## Conciliación con la rama remota
+
+- Se conservaron recuperación y perfil, panel, reportes, requisitos, convocatorias
+  y portada remotos. El flujo de HU-57 usa una sola política legal y dos decisiones.
+- Se corrigieron el registro, las rutas legales, el guard demo de certificados
+  y el montaje de rutas legales y de cuenta. Las URL antiguas del frontend
+  redirigen al flujo vigente. Las pruebas remotas de consentimiento se adaptaron
+  al contrato de revisión UUID; no se ejecutó integración.
+- Se renumeró la migración legal local aún no aplicada a 0053; las migraciones
+  remotas 0049–0052 se conservaron intactas.
+- Tipos del código y pruebas versionadas aprobados. El chequeo completo local
+  detecta dos llamadas antiguas de `rutaParaLog` en la suite ignorada de HU-41;
+  se conservó intacta según las instrucciones del sprint.
+- Integración, E2E, migraciones, publicación legal y build permanecen manuales.
+- Verificación de la conciliación: 743 pruebas unitarias de backend, 208 de
+  frontend y 8 del servidor web aprobadas. Repetidas las pruebas afectadas del
+  guard y los mocks de consentimiento tras ampliar los casos de regresión.
+  Tipos frontend, E2E y fuentes/pruebas backend versionadas aprobados.
+  Lint sin errores, con tres advertencias existentes en el árbol fusionado.
+  Validación estática de las 53 migraciones sin versiones duplicadas y
+  `git diff --check` aprobados; no se conectó a PostgreSQL ni Redis.

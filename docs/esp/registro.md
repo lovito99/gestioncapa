@@ -29,10 +29,7 @@ local no constituye evidencia de habilitación profesional.
 
 ## Contrato
 
-`POST /api/auth/registro` es público. Con una versión de HU-57 vigente, añade
-`versionTerminos` con el identificador exacto mostrado a la persona en el
-formulario. Consulta el [contrato de consentimiento](../API.md#hu-57--términos-y-consentimiento-versionado).
-Esta es la solicitud para el aviso institucional anterior:
+`POST /api/auth/registro` es público y acepta solo:
 
 ```json
 {
@@ -42,11 +39,13 @@ Esta es la solicitud para el aviso institucional anterior:
   "email": "docente@example.com",
   "celular": "987654321",
   "password": "abcdefgh",
-  "aceptaPrivacidad": true
+  "aceptaPrivacidad": true,
+  "aceptaTerminos": true,
+  "revisionLegal": "57c54000-0000-4000-8000-000000000001"
 }
 ```
 
-- `201`: `{ token, user, usuario }`, con `usuario.id` texto, `rol: PARTICIPANTE`
+- `201`: `{ token, user, usuario }`, con `usuario.id` texto, `rol: AGREMIADO`
   y `cargo: Agremiado`; mismo contrato de sesión que el login.
 - `409 CUENTA_YA_REGISTRADA`: sin token; permite acceder a recuperación asistida.
 - `422 VALIDACION`: mensajes por campo en `fields`, sin persistir la entrada.
@@ -68,9 +67,10 @@ La contraseña se guarda con bcrypt (costo 12). La creación de usuario y su fil
 `auditoriaRegistro` ocurren en la misma transacción: si falla la auditoría, no
 queda una cuenta creada. La auditoría registra usuario, acción, fecha del servidor,
 aceptación y referencia del aviso; no copia DNI, teléfono ni contraseña. La fecha
-se guarda como `timestamptz`. Las aceptaciones anteriores a HU-57 conservan la
-URL del aviso. Las nuevas aceptaciones enlazan al documento inmutable aprobado
-por el CPPP. Los datos demo siguen siendo simulaciones en memoria.
+se guarda como `timestamptz`. Las auditorías históricas conservan su referencia
+externa. Las altas nuevas enlazan `/api/legal/versiones/:revision` al paquete
+inmutable mostrado y registran su aceptación en la misma transacción. Los datos
+demo son simulaciones, sin validez institucional.
 
 Antes de desplegar, aplicar las migraciones con el flujo habitual. Si existen
 DNI repetidos o correos que coinciden al pasar a minúsculas, el índice detiene la

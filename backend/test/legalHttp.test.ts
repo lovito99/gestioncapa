@@ -13,9 +13,9 @@ test("B4/B5/B9: guard real, excepciones exactas, roles y revocación sin servici
   let actual = revision;
   const aceptadas = new Map<number, string>();
   const revocados = new Set<string>();
-  const personas = new Map([ [1, { id: 1, role: 'agremiado', name: 'Fixture', email: 'uno@prueba.local' }],
-    [2, { id: 2, role: 'admin', name: 'Fixture', email: 'dos@prueba.local' }],
-    [3, { id: 3, role: 'instructor', name: 'Fixture', email: 'tres@prueba.local' }] ]);
+  const personas = new Map([ [1, { id: 1, versionSesion: 3, role: 'agremiado', name: 'Fixture', email: 'uno@prueba.local' }],
+    [2, { id: 2, versionSesion: 0, role: 'admin', name: 'Fixture', email: 'dos@prueba.local' }],
+    [3, { id: 3, versionSesion: 0, role: 'instructor', name: 'Fixture', email: 'tres@prueba.local' }] ]);
   const estado = async (id: number): Promise<EstadoBaseLegal> => ({ revisionVigente: actual, revisionAceptada: aceptadas.get(id) ?? null, aceptadaEnLima: null });
   const legal = crearLegalService({ vigente: async () => null, version: async () => null, estado,
     aceptar: async (id, revisionLegal) => { aceptadas.set(id, revisionLegal); return { revisionLegal, aceptadaEnLima: '2026-12-14T10:00:00-05:00' }; } });
@@ -30,10 +30,12 @@ test("B4/B5/B9: guard real, excepciones exactas, roles y revocación sin servici
   app.post('/api/auth/logout', (request, reply) => { revocados.add(request.headers.authorization!.slice(7)); return reply.code(204).send(); });
   await app.register(legalController(legal));
   await app.ready();
-  const token = app.jwt.sign({ sub: '1' }, { expiresIn: '1h' });
+  const token = app.jwt.sign({ sub: '1', versionSesion: 3 }, { expiresIn: '1h' });
   const headers = { authorization: `Bearer ${token}` };
   try {
     assert.equal((await app.inject({ url: '/api/participante/clases' })).statusCode, 401);
+    const anterior = app.jwt.sign({ sub: '1', versionSesion: 2 });
+    assert.equal((await app.inject({ url: '/api/auth/me', headers: { authorization: `Bearer ${anterior}` } })).statusCode, 401);
     assert.equal((await app.inject({ url: '/api/participante/clases', headers })).json().code, 'CONSENTIMIENTO_PENDIENTE');
     assert.equal((await app.inject({ url: '/api/usuarios', headers })).json().code, 'SIN_PERMISO');
     assert.equal((await app.inject({ url: '/api/auth/me', headers })).statusCode, 200);

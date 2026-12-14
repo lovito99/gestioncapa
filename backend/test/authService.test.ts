@@ -45,7 +45,6 @@ function servicio(acceso = accesoFalso(), registrados: unknown[] = []) {
   };
   return crearAuthService({
     usuarios, acceso,
-    consentimiento: { leerDocumentoConsentimiento: async () => null, aceptarConsentimiento: async () => {} },
     claves: { cifrar: async (clave) => `hash:${clave}`, comparar: async (clave, hash) => hash === `hash:${clave}` },
     configuracion: { ADMIN_NAME: "Admin", ADMIN_EMAIL: "Admin@CPPP.local", ADMIN_PASSWORD: "clave-admin" }
   });

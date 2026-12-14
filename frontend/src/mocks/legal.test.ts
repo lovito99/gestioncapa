@@ -20,6 +20,12 @@ it('B4/B5: publicar exige renovar sin perder lectura o sesión; aceptar es idemp
   const bloqueada = await llamar('/participante/clases')
   expect(bloqueada.status).toBe(403)
   expect((await bloqueada.json()).code).toBe('CONSENTIMIENTO_PENDIENTE')
+  for (const ruta of ['/inicio', '/perfil', '/certificados/DEMO-HU18-MARIA-SEGURIDAD/documento']) {
+    const respuesta = await llamar(ruta)
+    expect(respuesta.status).toBe(403)
+    expect((await respuesta.json()).code).toBe('CONSENTIMIENTO_PENDIENTE')
+  }
+  expect((await llamar('/perfil', 'PATCH', 'p-1', { celular: '987654321' })).status).toBe(403)
   const me = await llamar('/auth/me')
   expect(me.status).toBe(200)
   expect((await me.json()).consentimiento.requiereAceptacion).toBe(true)
@@ -32,6 +38,8 @@ it('B4/B5: publicar exige renovar sin perder lectura o sesión; aceptar es idemp
   expect(a).toEqual(b)
   expect(a.aceptadaEnLima).toMatch(/-05:00$/)
   expect((await llamar('/participante/clases')).status).toBe(200)
+  expect((await llamar('/inicio')).status).toBe(200)
+  expect((await llamar('/perfil')).status).toBe(200)
 })
 
 it('B1/B6: no acepta falsas decisiones, otra identidad ni revisión obsoleta', async () => {

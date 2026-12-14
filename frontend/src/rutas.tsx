@@ -44,9 +44,17 @@ import { PagarCursoPagina } from '@/paginas/pagos/PagarCursoPagina'
 import { PuertaPagina } from '@/paginas/asistenciaPuerta/PuertaPagina'
 import { AccesoGooglePagina } from '@/paginas/AccesoGooglePagina'
 import { SinPermisoPagina } from '@/paginas/SinPermisoPagina'
+import { ConsentimientoPagina, TerminosPagina } from '@/paginas/TerminosPagina'
+import { TextoLegalPagina } from '@/paginas/legal/TextoLegalPagina'
+import { AceptarCondicionesPagina } from '@/paginas/legal/AceptarCondicionesPagina'
 
 export const router = createBrowserRouter([
-  { path: '/', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
+  { path: '/terminos/:version', element: <TerminosPagina /> },
+  { path: '/consentimiento', element: <ConsentimientoPagina /> },
+  { path: '/terminos', element: <TextoLegalPagina tipo="terminos" /> },
+  { path: '/privacidad', element: <TextoLegalPagina tipo="privacidad" /> },
+  { path: '/aceptar-condiciones', element: <AceptarCondicionesPagina /> },
+  { path: '/', element: <PortadaPagina /> },
   { path: '/capacitaciones', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
   { path: '/capacitaciones/:id', element: <PaginaPublica><PaginaPublicaCursoPagina /></PaginaPublica> },
   // HU-40: enlace corto que se comparte por WhatsApp; Express agrega su vista previa (HU-51).
@@ -54,8 +62,6 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPagina /> },
   { path: '/login/google', element: <AccesoGooglePagina /> },
   { path: '/registro', element: <RegistroPagina /> },
-  { path: '/terminos/:version?', element: <TerminosPagina /> },
-  { path: '/consentimiento', element: <ConsentimientoPagina /> },
   { path: '/recuperar', element: <RecuperarPagina /> },
   { path: '/confirmar-correo', element: <ConfirmarCorreoPagina /> },
   // Públicas: el QR del certificado lleva aquí sin pedir sesión

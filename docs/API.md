@@ -778,7 +778,7 @@ lectura pública, `/auth/me`, aceptación propia y logout HU-02. Publicar una ve
 nueva afecta a la siguiente petición, también con JWT ya abierto; no revierte
 operaciones autorizadas anteriormente. Estado/aceptaciones usan `private,no-store`.
 
-La migración aditiva `0049-consentimientoLegal.sql` no publica textos. El operador
+La migración aditiva `0053-consentimientoLegal.sql` no publica textos. El operador
 debe revisar un artefacto con `estado:"APROBADO"` y referencia real CPPP antes de
 ejecutar manualmente `npm run legal:publicar -w backend -- <archivo.json>`.
 El comando calcula huellas, serializa la publicación con aceptación, rechaza
