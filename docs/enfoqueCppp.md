@@ -37,7 +37,7 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-06 | Pendiente | Falta gestión real de sedes y provincias | 2 |
 | RF-07 | Implementado | `/` y `/capacitaciones`; `GET /api/publico/cursos` sin token, paginado, solo publicados vigentes | 1 |
 | RF-08 | Parcial | `backend/src/*/cursos`: creación, publicación, módulos, materiales, horas, cupos y certificados; edición de la UI aún necesita persistencia completa | 3 |
-| RF-09 | Parcial | Categorías fijas de Sprint 2 en `cursos.categorias.ts`; falta gestión HU-15 y etiquetas | 3 |
+| RF-09 | Implementado | [HU-15](esp/catalogo.md) permite administrar categorías, asignar etiquetas y filtrar por Gratuito | 3 |
 | RF-10 | Implementado | Catálogo paginado, búsqueda sin tildes, modalidad y categoría; pruebas `catalogo.test.ts` | 1/3 |
 | RF-11 | Parcial | Transacción y bloqueo de última plaza; HU-16 añade reserva pendiente para cursos con costo y HU-43 guarda la tarifa confirmada. Faltan la fuente oficial de T-22 y la validación operativa del pago. | 2/5 |
 | RF-12 | Implementado | Sesiones por curso, horarios y rechazo de solapamientos; pruebas `sesionesCurso` y `solapamiento` | 3 |

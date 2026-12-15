@@ -136,14 +136,30 @@ El frontend ya tiene estas pantallas con datos simulados. Su contrato completo e
 
 ## Base CPPP: catálogo público y sesiones
 
-`GET /api/publico/cursos` admite los filtros del catálogo paginado: `buscar`,
-`modalidad` (`PRESENCIAL`, `VIRTUAL`, `HIBRIDA`), `categoria`, `pagina` (1–100000)
-y `tamanoPagina` (1–50, por defecto 6). No requiere sesión. Devuelve
-`{ items, total, pagina, tamanoPagina, totalPaginas, categorias }`. Cada item
-incluye únicamente id, título, descripción, nombre del instructor, horas,
-modalidad, costo, cupos, cupos disponibles, categoría y fechas. Solo publica
-cursos publicados del CPPP con fecha final vigente o por confirmar.
-No incluye módulos, materiales, inscritos ni identificadores internos de personas.
+### HU-15 · Clasificación de cursos
+
+`GET /api/publico/cursos` y `GET /api/catalogo/cursos/pagina` admiten
+`buscar`, `modalidad` (`PRESENCIAL`, `VIRTUAL`, `HIBRIDA`, `GRABADO`),
+`categoria`, `etiqueta`, `cobro` (`PREVIO`, `CERTIFICADO`, `GRATUITO`),
+`pagina` (1–100000) y `tamanoPagina` (1–50, por defecto 6). Los filtros se
+combinan. Ambas rutas devuelven
+`{ items, total, pagina, tamanoPagina, totalPaginas, categorias, etiquetas }`.
+Las opciones de clasificación se calculan antes de filtrar. Cada curso incluye
+la categoría y las etiquetas manuales, opcionales en la ficha pública si
+están vacías. `etiqueta=Gratuito` selecciona los cursos de costo cero.
+La ruta pública no requiere sesión y solo lista publicaciones vigentes o
+sin fecha final. Omite materiales, módulos, inscritos e identificadores de personas.
+
+| Operación exclusiva de ADMIN | Datos y respuesta |
+|---|---|
+| `GET /api/admin/catalogo` | `200 { categorias, etiquetas }` con opciones manuales, incluidas las que aún no tienen cursos |
+| `POST /api/admin/catalogo/categorias` o `POST /api/admin/catalogo/etiquetas` | `{ nombre }` de 1 a 80 caracteres. Devuelve 201, 409 por nombre repetido sin distinguir mayúsculas o 422 por etiqueta reservada «Gratuito» |
+| `PUT /api/admin/cursos/:id/clasificacion` | Reemplaza `{ categoria, etiquetas }` por nombre en una transacción. Devuelve el curso, 404 si no existe, 409 si está cerrado o 422 por clasificación inválida. Usar `[]` para quitar las etiquetas |
+| `DELETE /api/admin/catalogo/categorias?nombre=Arte` | 204 si se eliminó, 404 si no existe o 409 `CATEGORIA_EN_USO` hasta reasignar borradores y publicados. Se conserva el historial de los cerrados |
+
+`POST /api/cursos` acepta `etiquetas` como lista de nombres distintos. Al enviarla
+se validan la categoría y las etiquetas registradas. Si se omite, se conserva el
+alta anterior con categoría libre y valor predeterminado `General`.
 
 HU-56 ofrece `GET /api/publico/cursos/vigentes`, con datos limitados a las tarjetas
 para la web del CPPP, paginación y enlaces absolutos. La consulta entre orígenes

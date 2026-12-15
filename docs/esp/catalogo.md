@@ -1,22 +1,22 @@
-# HU-14: Catálogo de cursos para colegiados
+# HU-14 y HU-15 · Catálogo y clasificación de cursos
 
 El colegiado abre **Catálogo de cursos** para buscar por nombre, combinar filtros
-por modalidad y categoría y recorrer resultados paginados. Cada tarjeta muestra
+por modalidad, cobro, categoría y etiqueta y recorrer resultados paginados. Cada tarjeta muestra
 descripción, instructor, fechas, horas lectivas, modalidad, costo y cupos
 **disponibles**. El enlace del título abre el detalle, sesiones, requisitos, módulos y materiales.
 
 ## Criterios y comportamiento
 
-- Solo aparecen cursos `PUBLICADO` de la organización de la sesión. Los borradores
+- Solo aparecen cursos `PUBLICADO` del CPPP con convocatoria pendiente o confirmada. Los borradores
   no se incluyen en resultados, totales ni categorías. Consultar directamente un
   borrador como colegiado sigue devolviendo 403.
 - Buscar coincide con una parte literal del nombre, sin distinguir mayúsculas ni
   tildes. `%` y `_` se buscan literalmente, no como comodines SQL.
-- Modalidad y categoría se combinan con la búsqueda. En Sprint 2 las categorías son la lista fija de demostración: `Educación`,
-  `General`, `Seguridad y salud` y `Tecnología`. No dependen de los resultados
-  de búsqueda ni revelan categorías de borradores u otras organizaciones. La
-  gestión de categorías corresponde a HU-15. El formulario del administrador
-  permite indicar categoría; el valor predeterminado es `General`.
+- Las categorías iniciales disponibles y las categorías y etiquetas de cursos
+  visibles se mantienen al filtrar o paginar. El catálogo público excluye
+  también las opciones exclusivas de cursos vencidos.
+- «Gratuito» se muestra y se filtra por costo cero. Un curso que cobra solo la
+  constancia tiene costo positivo y no figura como gratuito.
 - Se muestran seis cursos por página. Cambiar búsqueda o filtros vuelve a la
   primera página. La URL conserva filtros y página para navegación y recarga.
   La pantalla informa cuando no hay resultados y permite limpiar filtros.
@@ -37,9 +37,21 @@ descripción, instructor, fechas, horas lectivas, modalidad, costo y cupos
   La inscripción **no cobra ni procesa pagos**. La interfaz lo indica en cursos
   de pago; pagos y validación financiera requieren su propia historia.
 
-El administrador configura categoría y fechas desde **Crear curso**. El costo,
-modalidad, instructor y capacidad total conservan las validaciones de HU-13.
-El catálogo y las pantallas de gestión siguen separados.
+## Gestión de categorías y etiquetas
+
+En **Nuevo curso** o **Editar curso**, el administrador selecciona una categoría
+y marca las etiquetas que correspondan. **Nueva categoría** y **Nueva etiqueta**
+crean la opción y la seleccionan. **Guardar borrador** o **Guardar cambios**
+confirma la asignación. Las etiquetas pueden desmarcarse. «Gratuito» se calcula
+con el precio y no se puede crear manualmente.
+
+Para retirar una categoría, selecciónala y pulsa **Eliminar categoría**.
+Si hay cursos publicados o en borrador, abre cada uno, cambia la categoría y
+guarda la clasificación. Repite la eliminación. Los cursos cerrados conservan
+su nombre histórico. La reclasificación es independiente del cobro y los módulos.
+
+El colegiado puede combinar los filtros desde el catálogo. En móvil, categoría
+y etiqueta están en **Más filtros**. Consulta la [especificación de HU-15](sprints/catalogo/hu-15/SPEC.md).
 
 ## API
 
@@ -61,14 +73,14 @@ numérico descendente para mantener un orden definido. La respuesta contiene:
   "pagina": 1,
   "tamanoPagina": 6,
   "totalPaginas": 0,
-  "categorias": []
+  "categorias": [],
+  "etiquetas": ["Gratuito"]
 }
 ```
 
-Cada curso incluye `categoria`, `fechaInicio`, `fechaFin`, `cuposDisponibles` e
-`inscrito`, además de los campos anteriores. Resultados y total se consultan en un mismo snapshot; las categorías son fijas
-durante el Sprint 2. Una página fuera del total devuelve `items: []`;
-la interfaz permite volver a la primera página. Los resultados paginados se envían
+Cada curso incluye `categoria`, `etiquetas`, `fechaInicio`, `fechaFin`, `cuposDisponibles` e
+`inscrito`, además de los campos anteriores. Resultados, total y opciones se consultan juntos.
+Una página fuera del total devuelve `items: []` y la interfaz permite volver a la primera página. Los resultados paginados se envían
 con `Cache-Control: private, no-store` porque incluyen el estado de inscripción.
 
 ```text
@@ -82,7 +94,11 @@ certificados como consecuencia de inscribirse.
 
 ## Preparación y datos demo complementarios
 
-Aplicar `0009-catalogoCursos.sql` mediante `npm run migrate` y ejecutar
+Para HU-15, `npm run bd:migrate` aplica `0055-categoriasEtiquetas.sql`,
+que incorpora las categorías previas sin cambiar los cursos. No se necesita
+cargar datos de demostración.
+
+Para reproducir los datos de HU-14, aplicar `0009-catalogoCursos.sql` y ejecutar
 `npm run seed`. La migración añade los metadatos y completa esas columnas nuevas
 en los tres cursos demo anteriores; no cambia sus títulos, cupos ni inscripciones.
 El seed conserva las ediciones existentes y añade **Demo · Taller con cupos
@@ -95,7 +111,7 @@ incluyen fechas para explorar las tarjetas. No se crean datos demo en producció
 ## Verificación
 
 - Integración PostgreSQL: búsqueda, filtros, páginas sin duplicados, metadatos,
-  borradores, organizaciones, parámetros inválidos, cupos, inscripciones
+  borradores, clasificación, borrado concurrente, parámetros inválidos, cupos, inscripciones
   simultáneas, idempotencia, sesiones e historial.
 - E2E real y demo a 360 px: ocho cursos publicados para recorrer dos páginas,
   filtros combinados, fechas y descripciones, borrador oculto, bloqueo del curso
