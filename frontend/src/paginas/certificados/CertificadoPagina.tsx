@@ -12,7 +12,7 @@ import { Cargando } from '@/components/ui/Estados'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { CPPP } from '@/lib/cppp'
 import { notaVigesimal, rangoFechas } from '@/lib/formato'
-import { descargarCertificado, normalizarCodigo, useDocumentoCertificado, type CertificadoDocumento } from '@/servicios/certificados'
+import { descargarCertificado, normalizarCodigo, useDocumentoCertificado, type CertificadoDocumento, type Documento, type DocumentoPrograma } from '@/servicios/certificados'
 import { MODALIDADES_CURSO } from '@/servicios/cursos'
 
 /** 5.1 · Constancia o certificado listo para imprimir o guardar como PDF desde el navegador. */
@@ -22,9 +22,9 @@ export function CertificadoPagina() {
   const certificado = useDocumentoCertificado(normalizarCodigo(codigo), usuario?.id)
   const [descargando, cambiarDescargando] = useState(false)
   const [errorDescarga, cambiarErrorDescarga] = useState('')
-  const descargar = async (documento: CertificadoDocumento) => {
+  const descargar = async (documento: Documento) => {
     cambiarDescargando(true); cambiarErrorDescarga('')
-    const nombre = documento.tipo === 'APROBACION' ? 'certificado' : 'constancia'
+    const nombre = documento.tipo === 'PARTICIPACION' ? 'constancia' : 'certificado'
     try { guardarDescarga(await descargarCertificado(documento.codigo), `${nombre}-${documento.codigo}.pdf`) }
     catch (error) { cambiarErrorDescarga(mensajeDeError(error, 'No pudimos descargar el PDF.')) }
     finally { cambiarDescargando(false) }
@@ -60,13 +60,15 @@ export function CertificadoPagina() {
                 Imprimir
               </Boton>
             </div>
-            {/* El documento mide como una hoja A4 horizontal; en celular se desplaza de lado */}
-            <div className="overflow-x-auto print:overflow-visible">
-              <div className="flex flex-col gap-6 print:gap-0">
-                <Constancia certificado={certificado.data} />
-                {!!certificado.data.temario?.length && <Reverso certificado={certificado.data} />}
+            {certificado.data.tipo === 'PROGRAMA' ? <Programa certificado={certificado.data} /> : (
+              /* El documento mide como una hoja A4 horizontal; en celular se desplaza de lado */
+              <div className="overflow-x-auto print:overflow-visible">
+                <div className="flex flex-col gap-6 print:gap-0">
+                  <Constancia certificado={certificado.data} />
+                  {!!certificado.data.temario?.length && <Reverso certificado={certificado.data} />}
+                </div>
               </div>
-            </div>
+            )}
           </>
         )}
       </div>
@@ -176,4 +178,34 @@ function Firma({ nombre, cargo }: { nombre: string; cargo: string }) {
       <p className="text-[11px] text-muted uppercase">{cargo}</p>
     </div>
   )
+}
+
+function Programa({ certificado }: { certificado: DocumentoPrograma }) {
+  const enlace = window.location.origin + '/verificar/' + encodeURIComponent(certificado.codigo)
+  return <article className="mx-auto w-full max-w-200 space-y-6 rounded-xl border-2 border-brand bg-page p-5 text-center wrap-anywhere sm:p-10">
+    <header className="space-y-2">
+      <img src={insignia} alt="" className="mx-auto h-20" />
+      <p className="text-sm font-medium">{CPPP.nombre} · {CPPP.region}</p>
+      <h1 className="font-serif text-2xl font-bold text-brand sm:text-3xl">Programa de especialización</h1>
+      <h2 className="text-xl font-semibold">{certificado.curso}</h2>
+    </header>
+    <p>Se certifica que <strong>{certificado.nombre}</strong> aprobó todos los cursos del programa.</p>
+    <ul className="divide-y divide-line border-y border-line text-left">
+      {certificado.cursos.map((curso, indice) => <li key={indice} className="flex justify-between gap-4 py-2">
+        <span>{curso.titulo}</span><span className="shrink-0">{curso.horasLectivas} h</span>
+      </li>)}
+    </ul>
+    <div className="flex flex-wrap justify-center gap-x-6 gap-y-1 font-semibold">
+      <span>{certificado.horasLectivas} horas lectivas</span>
+      <span>Nota promedio: {notaVigesimal(certificado.nota)}</span>
+    </div>
+    <footer className="space-y-2 text-sm print:break-inside-avoid">
+      <p>Emitido en Cusco, {mesYAnio.format(new Date(certificado.emitidoEn))}</p>
+      <a href={enlace} className="inline-block" aria-label={`Verificar el certificado ${certificado.codigo}`}>
+        <QRCodeSVG value={enlace} marginSize={4} size={128} title="Código QR para verificar el certificado" />
+      </a>
+      <p>{certificado.codigo}</p>
+      {certificado.demo && <p className="font-bold text-brand">Demo / sin validez oficial</p>}
+    </footer>
+  </article>
 }

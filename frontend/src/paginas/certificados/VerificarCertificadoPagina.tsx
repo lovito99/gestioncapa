@@ -141,10 +141,10 @@ function Resultado({ certificado }: { certificado: CertificadoPublico }) {
         <h2 className="font-serif text-xl font-bold text-ink">Datos del certificado</h2>
         <dl className="flex flex-col gap-2.5 text-sm">
           <Dato termino="Nombre">{certificado.nombre}</Dato>
-          <Dato termino="Curso">{certificado.curso}</Dato>
+          <Dato termino={certificado.tipo === 'PROGRAMA' ? 'Programa' : 'Curso'}>{certificado.curso}</Dato>
           <Dato termino="Horas">{`${certificado.horasLectivas} horas lectivas`}</Dato>
           <Dato termino="Fecha de emisión">{fechaCompleta(certificado.emitidoEn)}</Dato>
-          <Dato termino="Tipo">{CERTIFICADOS_CURSO[certificado.tipo]}</Dato>
+          <Dato termino="Tipo">{certificado.tipo === 'PROGRAMA' ? 'Programa de especialización' : CERTIFICADOS_CURSO[certificado.tipo]}</Dato>
         </dl>
         {certificado.estado === 'VALIDO' && (
           <Link to={`/certificados/${encodeURIComponent(certificado.codigo)}`} className="text-sm font-semibold text-brand underline">

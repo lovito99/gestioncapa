@@ -2,8 +2,9 @@ import { randomBytes } from 'node:crypto';
 import type { UsuarioAutenticado } from '../../plugins/autorizacion.js';
 import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
 import {
-  requisitoAsistencia, type CursoEmision, type DatosDocumento, type EvaluacionCertificable, type FilaCierre
+  requisitoAsistencia, type CursoEmision, type DatosDocumento, type DocumentoPrograma, type ProgramaEntrada, type EvaluacionCertificable, type FilaCierre
 } from '../../entities/certificados/certificado.js';
+import type * as Programas from '../../repositories/certificados/programasRepository.js';
 import type * as Certificados from '../../repositories/certificados/certificadosRepository.js';
 import type * as Evaluaciones from '../../repositories/evaluaciones/evaluacionesRepository.js';
 import { ocultarDni } from '../historial/historialCalculos.js';
@@ -14,8 +15,9 @@ type Cliente = Certificados.ClienteTransaccion;
 
 export type CertificadosServiceDeps = {
   repositorio: typeof Certificados;
+  programas: typeof Programas;
   evaluaciones: Pick<typeof Evaluaciones, 'existeEvaluacionOficialPublicada' | 'consultarResultadoOficial' | 'consultarResultadosOficiales'>;
-  crearConstancia: (datos: DatosDocumento, codigo: string, emitidoEn: string) => Promise<Uint8Array>;
+  crearConstancia: (datos: DatosDocumento | DocumentoPrograma, codigo: string, emitidoEn: string) => Promise<Uint8Array>;
   /** Ficha del curso que acompaña la vista de cierre. */
   obtenerCurso: (id: string) => Promise<unknown>;
 };
@@ -46,7 +48,7 @@ const esEvaluacionIndividual = (curso: CursoEmision) => curso.modalidad === 'GRA
 const tieneNotaAprobatoria = (resultado?: EvaluacionCertificable | null): resultado is EvaluacionCertificable & { nota: number } =>
   resultado?.aprobado === true && resultado.nota !== null;
 
-export function crearCertificadosService({ repositorio, evaluaciones, crearConstancia, obtenerCurso }: CertificadosServiceDeps) {
+export function crearCertificadosService({ repositorio, programas, evaluaciones, crearConstancia, obtenerCurso }: CertificadosServiceDeps) {
   async function cursoAdministrable(cliente: Cliente, id: string, actor: Actor) {
     const curso = await repositorio.bloquearCursoAdministrable(cliente, id, actor.id);
     if (!curso) {
@@ -94,6 +96,11 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
     const emitidoEn = new Date().toISOString();
     const archivo = await crearConstancia(datos, codigo, emitidoEn);
     const certificado = await repositorio.insertarCertificado(cliente, { cursoId, usuarioId, codigo, emitidoEn, archivo, documento: datos, porExcepcion: !!motivo });
+    if (datos.tipo === 'APROBACION') {
+      for (const programa of await programas.bloquearProgramas(cliente, cursoId)) {
+        await programas.emitirElegibles(cliente, programa.id, usuarioId);
+      }
+    }
     await repositorio.auditar(cliente, actor, cursoId, motivo ? 'EXCEPCION' : 'EMITIR', codigo, motivo);
     await repositorio.avisarConstancia(cliente, cursoId, usuarioId, certificado.id, [
       datos.tipo === 'APROBACION' ? 'Tu certificado de aprobación ya está disponible.' : 'Tu constancia de participación ya está disponible.',
@@ -123,7 +130,30 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
     return { codigo: null, retenida: true, pagoId };
   }
 
+  async function buscarDocumento(codigo: string, archivo = false) {
+    if (codigo.startsWith('CPPP-P-')) {
+      const programa = await programas.buscar(codigo);
+      if (programa) return { ...programa, archivo: null };
+    }
+    return repositorio.buscarCertificado(codigo, undefined, archivo);
+  }
+
   return {
+    listarProgramas: programas.listar,
+    programasPropios: programas.propios,
+
+    crearPrograma(entrada: ProgramaEntrada, actorId: number) {
+      return repositorio.transaccion(async cliente => {
+        const { cantidad, suficientes } = await programas.validarCursos(cliente, entrada);
+        if (cantidad !== entrada.cursos.length) throw error(422, 'CURSOS_INVALIDOS', 'Selecciona cursos con certificado de aprobación.');
+        if (!suficientes) throw error(422, 'HORAS_INSUFICIENTES', 'El mínimo supera las horas de los cursos seleccionados.');
+        const programa = await programas.insertar(cliente, entrada, actorId);
+        if (!programa) throw error(409, 'PROGRAMA_DUPLICADO', 'Ya existe un programa con ese nombre.');
+        await programas.emitirElegibles(cliente, programa.id);
+        return programa;
+      });
+    },
+
     /** Proceso periódico: emite las constancias retenidas cuyo pago ya se confirmó. */
     async liberarRetenidas() {
       let emitidas = 0;
@@ -259,7 +289,7 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
     async verificar(codigo: string) {
       const noExiste = () => error(404, 'CERTIFICADO_NO_EXISTE', 'No encontramos un certificado con ese código.');
       if (!formatoCodigoCertificado.safeParse(codigo).success) throw noExiste();
-      const certificado = await repositorio.buscarCertificado(codigo);
+      const certificado = await buscarDocumento(codigo);
       if (!certificado) throw noExiste();
       const { nombre, curso, horasLectivas, tipo, demo } = certificado.datos;
       return { codigo: certificado.codigo, estado: certificado.estado, reemplazadoPor: certificado.reemplazadoPor, nombre, curso, horasLectivas, tipo, emitidoEn: certificado.emitidoEn, demo };
@@ -267,10 +297,14 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
 
     /** Documento o archivo del titular o de un administrador, solo si sigue vigente. */
     async documento(codigo: string, actor: Actor, archivo: boolean) {
-      const certificado = await repositorio.buscarCertificado(codigo, undefined, archivo);
+      const certificado = await buscarDocumento(codigo, archivo);
       if (!certificado) throw error(404, 'CERTIFICADO_NO_EXISTE', 'No encontramos ese certificado.');
       if (!(await repositorio.puedeDescargar(actor.id, certificado.usuarioId))) throw error(403, 'SIN_PERMISO', 'No tienes permiso para descargar este certificado.');
       if (certificado.estado !== 'VALIDO') throw error(409, 'CERTIFICADO_NO_VIGENTE', 'El certificado fue anulado o reemplazado. Consulta su verificación pública.');
+      if (archivo && certificado.datos.tipo === 'PROGRAMA') {
+        const pdf = await crearConstancia(certificado.datos, codigo, certificado.emitidoEn);
+        return { ...certificado, archivo: Buffer.from(pdf) };
+      }
       return certificado;
     },
 
@@ -282,6 +316,11 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
         const curso = await cursoAdministrable(cliente, inicial.cursoId, actor);
         const actual = await repositorio.buscarCertificado(codigo, cliente);
         if (!actual || actual.estado !== 'VALIDO') throw error(409, 'CERTIFICADO_NO_VIGENTE', 'El certificado ya fue anulado o reemplazado.');
+        if (actual.datos.tipo === 'APROBACION') {
+          for (const programa of await programas.bloquearProgramas(cliente, curso.id)) {
+            await programas.actualizarVigencia(cliente, programa.id, actual.usuarioId, nombre);
+          }
+        }
         if (!nombre) {
           await repositorio.anularCertificado(cliente, codigo);
           await repositorio.auditar(cliente, actor, curso.id, 'ANULAR', codigo, motivo); return null;

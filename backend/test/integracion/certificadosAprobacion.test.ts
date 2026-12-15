@@ -108,6 +108,7 @@ after(async () => {
     const admin = personas.get('admin')?.id;
     if (!admin) return;
     const propios = 'select id from cursos where creador_id=$1';
+    await pool.query('delete from programas where "creadorId"=$1', [admin]);
     await pool.query(`delete from "entregasConstancia" where "cursoId" in (${propios})`, [admin]);
     await pool.query(`delete from "auditoriaCertificados" where "cursoId" in (${propios})`, [admin]);
     await pool.query(`delete from classes where curso_id in (${propios})`, [admin]);
@@ -258,4 +259,122 @@ test('HU19-06/07: el certificado refleja solo intentos aceptados antes de finali
   const documento = await pedir('primera', 'GET', `/api/certificados/${codigo}/documento`);
   assert.equal(documento.json().nota, otroIntento.statusCode === 200 ? 20 : 15);
   assert.equal((await entregar(curso, 'primera', 4)).json().code, 'RESULTADO_FINALIZADO');
+});
+
+const programas = '/api/admin/programas';
+const propios = '/api/mis-programas/certificados';
+test('HU-46: dos aprobaciones simultáneas emiten una sola especialización privada con QR propio', async () => {
+  const primero = await prepararCurso('GRABADO');
+  const segundo = await prepararCurso('GRABADO');
+  const entrada = { nombre: correo, horasMinimas: 16, cursos: [primero.id, segundo.id] };
+  for (const actor of ['primera', 'docente']) {
+    assert.equal((await pedir(actor, 'POST', programas, entrada)).statusCode, 403);
+    assert.equal((await pedir(actor, 'GET', programas)).statusCode, 403);
+  }
+  const alta = await pedir('admin', 'POST', programas, entrada);
+  assert.equal(alta.statusCode, 201, alta.body);
+  assert.equal((await pedir('admin', 'POST', programas, entrada)).statusCode, 409);
+  assert.equal((await pedir('admin', 'POST', programas, { ...entrada, cursos: [primero.id, primero.id] })).statusCode, 422);
+  assert.equal((await pedir('admin', 'POST', programas, { ...entrada, horasMinimas: 0 })).statusCode, 422);
+  for (const curso of [primero, segundo]) {
+    await inscribir(curso, 'primera');
+    await completarLeccion(curso, 'primera');
+    await entregar(curso, 'primera', curso === primero ? 3 : 4);
+  }
+  assert.deepEqual((await pedir('primera', 'GET', propios)).json(), []);
+  const horas = async () => (await pedir('primera', 'GET', '/api/colegiados/' + persona('primera').id + '/historial')).json().horasAcumuladas.total;
+  const iniciales = await horas();
+  const aprobaciones = await Promise.all([primero, segundo].map(curso => evaluar(curso, 'primera')));
+  for (const respuesta of aprobaciones) assert.equal(respuesta.statusCode, 200, respuesta.body);
+  await evaluar(primero, 'primera');
+  const lista = (await pedir('primera', 'GET', propios)).json();
+  assert.equal(lista.length, 1);
+  assert.equal(await horas(), iniciales + 16);
+  const codigo = lista[0].codigo;
+  assert.match(codigo, /^CPPP-P-/);
+  assert.deepEqual((await pedir('segunda', 'GET', propios)).json(), []);
+  for (const respuesta of aprobaciones) {
+    assert.notEqual(respuesta.json().codigo, codigo);
+    assert.equal((await pedir(null, 'GET', '/api/certificados/' + respuesta.json().codigo)).json().estado, 'VALIDO');
+  }
+  const ruta = '/api/certificados/' + codigo;
+  const publico = (await pedir(null, 'GET', ruta)).json();
+  assert.equal(publico.tipo, 'PROGRAMA');
+  assert.equal(publico.estado, 'VALIDO');
+  assert.equal(publico.horasLectivas, 16);
+  assert.ok(!('nota' in publico || 'cursos' in publico || 'dniEnmascarado' in publico));
+  const documento = (await pedir('primera', 'GET', ruta + '/documento')).json();
+  assert.equal(documento.nota, 17.5);
+  assert.equal(documento.cursos.length, 2);
+  assert.equal((await pedir('segunda', 'GET', ruta + '/archivo')).statusCode, 403);
+  const pdf = await pedir('primera', 'GET', ruta + '/archivo');
+  assert.equal(pdf.rawPayload.subarray(0, 5).toString(), '%PDF-');
+  const fuente = '/api/certificados/' + aprobaciones[1]!.json().codigo;
+  const otraFuente = '/api/certificados/' + aprobaciones[0]!.json().codigo;
+  const correccion = await pedir('admin', 'POST', otraFuente + '/corregir', { motivo: 'Error de nombre', nombre: 'Nombre correcto' });
+  assert.equal(correccion.statusCode, 201, correccion.body);
+  const anterior = (await pedir(null, 'GET', ruta)).json();
+  assert.equal(anterior.estado, 'REEMPLAZADO');
+  const vigente = '/api/certificados/' + anterior.reemplazadoPor;
+  assert.equal((await pedir(null, 'GET', vigente)).json().nombre, 'Nombre correcto');
+  const posterior = await pedir('admin', 'POST', programas, { ...entrada, nombre: correo + 'posterior' });
+  assert.equal(posterior.statusCode, 201, posterior.body);
+  const nuevo = (await pedir('primera', 'GET', propios)).json()[0];
+  assert.equal((await pedir(null, 'GET', '/api/certificados/' + nuevo.codigo)).json().nombre, 'Nombre correcto');
+  assert.equal(await horas(), iniciales + 16);
+  assert.equal((await pedir('admin', 'POST', fuente + '/anular', { motivo: 'Revisión de nota' })).statusCode, 204);
+  assert.equal((await pedir(null, 'GET', vigente)).json().estado, 'ANULADO');
+  assert.equal((await pedir('primera', 'GET', vigente + '/archivo')).statusCode, 409);
+  assert.deepEqual((await pedir('primera', 'GET', propios)).json(), []);
+});
+
+test('HU-46: al crear se consideran horas certificadas, el aniversario en Lima y solo aprobaciones', async () => {
+  const primero = await prepararCurso('GRABADO');
+  const segundo = await prepararCurso('GRABADO');
+  for (const curso of [primero, segundo]) {
+    await inscribir(curso, 'primera', 'segunda', 'tercera');
+    for (const titular of ['primera', 'segunda', 'tercera']) {
+      const tipo = titular === 'tercera' && curso === segundo ? 'PARTICIPACION' : 'APROBACION';
+      const datos = { nombre: titular, curso: curso.id, tipo, nota: 16, horasLectivas: 7.5, fechaInicio: '2024-02-29' };
+      const fecha = titular === 'segunda' ? '2025-03-01T05:00:00Z' : '2025-03-01T04:59:59Z';
+      await pool.query(`insert into certificados_curso(curso_id,usuario_id,codigo,tipo,emitido_en,archivo,datos)
+        values($1,$2,$3,$4,$5,'%PDF-',$6)`, [curso.id, persona(titular).id, randomUUID(), tipo, fecha, datos]);
+    }
+  }
+  const cantidad = async (titular: string) => (await pedir(titular, 'GET', propios)).json()
+    .filter((item: { nombre: string }) => [correo + '16', correo + '15'].includes(item.nombre)).length;
+  for (const horasMinimas of [16, 15]) {
+    const alta = await pedir('admin', 'POST', programas, { nombre: correo + horasMinimas, horasMinimas, cursos: [primero.id, segundo.id] });
+    assert.equal(alta.statusCode, 201, alta.body);
+    assert.equal(await cantidad('primera'), horasMinimas === 15 ? 1 : 0);
+    assert.equal(await cantidad('segunda'), 0);
+    assert.equal(await cantidad('tercera'), 0);
+  }
+});
+
+test('HU-46: la aprobación retenida solo cuenta al liberarse por pago', async () => {
+  const base = await prepararCurso('GRABADO');
+  const final = await prepararCurso('GRABADO', 30);
+  const entrada = { nombre: correo + 'pago', cursos: [base.id, final.id], horasMinimas: 8 };
+  assert.equal((await pedir('admin', 'POST', programas, { ...entrada, horasMinimas: 17 })).statusCode, 422);
+  assert.equal((await pedir('admin', 'POST', programas, entrada)).statusCode, 201);
+  assert.ok((await pedir('admin', 'GET', programas)).json().some((p: { nombre: string }) => p.nombre === entrada.nombre));
+  for (const curso of [base, final]) {
+    await inscribir(curso, 'segunda');
+    await completarLeccion(curso, 'segunda');
+    await entregar(curso, 'segunda', 4);
+  }
+  await evaluar(base, 'segunda');
+  const retenida = (await evaluar(final, 'segunda')).json();
+  assert.equal(retenida.retenida, true);
+  assert.deepEqual((await pedir('segunda', 'GET', propios)).json(), []);
+  const pago = await pedir('admin', 'POST', '/api/pagos/' + retenida.pagoId + '/efectivo', {
+    referencia: 'HU46-' + final.id, importeCentimos: 3000, fechaRecepcion: '2026-01-01'
+  });
+  assert.equal(pago.statusCode, 200, pago.body);
+  await liberarRetenidas();
+  await liberarRetenidas();
+  const lista = (await pedir('segunda', 'GET', propios)).json();
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].horasLectivas, 16);
 });

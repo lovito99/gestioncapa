@@ -26,11 +26,18 @@ export type CertificadoDocumento = {
   temario?: readonly { titulo: string; expositor: string; horas: number }[]
 }
 
-export type CertificadoPublico = Pick<CertificadoDocumento, 'codigo' | 'estado' | 'reemplazadoPor' | 'tipo' | 'nombre' | 'curso' | 'horasLectivas' | 'emitidoEn' | 'demo'>
+export type DocumentoPrograma = Omit<CertificadoDocumento, 'tipo' | 'modalidad' | 'dniEnmascarado' | 'instructorNombre' | 'temario'> & {
+  tipo: 'PROGRAMA'
+  cursos: { titulo: string; horasLectivas: number }[]
+  nota: number
+}
+
+export type Documento = CertificadoDocumento | DocumentoPrograma
+export type CertificadoPublico = Pick<Documento, 'codigo' | 'estado' | 'reemplazadoPor' | 'tipo' | 'nombre' | 'curso' | 'horasLectivas' | 'emitidoEn' | 'demo'>
 
 export function useDocumentoCertificado(codigo: string, actorId?: string) {
   return useQuery({ queryKey: ['certificadoDocumento', actorId, codigo], queryFn: async () =>
-    (await api.get<CertificadoDocumento>(`/certificados/${encodeURIComponent(codigo)}/documento`)).data, enabled: !!actorId, retry: false })
+    (await api.get<Documento>(`/certificados/${encodeURIComponent(codigo)}/documento`)).data, enabled: !!actorId, retry: false })
 }
 export async function descargarCertificado(codigo: string) {
   return (await api.get<Blob>(`/certificados/${encodeURIComponent(codigo)}/archivo`, { responseType: 'blob' })).data
@@ -46,4 +53,13 @@ export function useCertificado(codigo: string | undefined) {
     enabled: !!codigo,
     retry: false,
   })
+}
+
+type ProgramaEntrada = { nombre: string; horasMinimas: number; cursos: string[] }
+type ProgramaPropio = { codigo: string; nombre: string; horasLectivas: number; nota: number }
+
+export const programas = {
+  listar: async () => (await api.get<(ProgramaEntrada & { id: string })[]>('/admin/programas')).data,
+  crear: async (datos: ProgramaEntrada) => (await api.post<{ id: string }>('/admin/programas', datos)).data,
+  propios: async () => (await api.get<ProgramaPropio[]>('/mis-programas/certificados')).data,
 }

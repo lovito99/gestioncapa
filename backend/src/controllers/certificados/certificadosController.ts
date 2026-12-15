@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { anulacionEntrada, cierreEntrada, codigoCertificado, correccionEntrada, evaluacionInscripcionEntrada, excepcionEntrada } from '../../dto/certificados/certificadoDto.js';
+import { anulacionEntrada, cierreEntrada, codigoCertificado, correccionEntrada, evaluacionInscripcionEntrada, excepcionEntrada, programaEntrada } from '../../dto/certificados/certificadoDto.js';
 import { idCurso } from '../../dto/cursos/cursoDto.js';
 import type { CertificadosService } from '../../services/certificados/certificadosService.js';
 import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
@@ -44,12 +44,19 @@ export function certificadosController(servicio: CertificadosService): FastifyPl
       return reply.code(201).send({ codigo: certificado.codigo, retenida: certificado.retenida, ...('pagoId' in certificado ? { pagoId: certificado.pagoId } : {}) });
     });
 
+    app.get('/api/admin/programas', async () => servicio.listarProgramas());
+    app.post('/api/admin/programas', async (request, reply) => {
+      const programa = await servicio.crearPrograma(programaEntrada.parse(request.body), request.usuario!.id);
+      return reply.code(201).send(programa);
+    });
+    app.get('/api/mis-programas/certificados', async request => servicio.programasPropios(request.usuario!.id));
+
     app.get('/api/certificados/:codigo', async (request: ConCodigo) => servicio.verificar(codigoDe(request, true)));
 
     for (const archivo of [false, true]) app.get(`/api/certificados/:codigo/${archivo ? 'archivo' : 'documento'}`, async (request: ConCodigo, reply) => {
       const certificado = await servicio.documento(codigoDe(request), request.usuario!, archivo);
       if (archivo) {
-        const nombre = certificado.datos.tipo === 'APROBACION' ? 'certificado' : 'constancia';
+        const nombre = certificado.datos.tipo === 'PARTICIPACION' ? 'constancia' : 'certificado';
         return reply.type('application/pdf').header('Content-Disposition', `attachment; filename="${nombre}-${certificado.codigo}.pdf"`).send(certificado.archivo);
       }
       return { ...certificado.datos, codigo: certificado.codigo, estado: certificado.estado, reemplazadoPor: certificado.reemplazadoPor, emitidoEn: certificado.emitidoEn };
