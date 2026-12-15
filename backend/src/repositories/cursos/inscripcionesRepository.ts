@@ -84,7 +84,7 @@ async function leerPadron<T>(cliente: PoolClient, consulta: () => Promise<T>) {
   }
 }
 
-function transaccion(cliente: PoolClient): InscripcionTransaccion {
+export function transaccionInscripcion(cliente: PoolClient): InscripcionTransaccion {
   return {
     verificaciones: verificaciones(cliente),
     async bloquearCurso(cursoId, usuarioId) {
@@ -133,7 +133,7 @@ function transaccion(cliente: PoolClient): InscripcionTransaccion {
 export const inscripcionesRepository: InscripcionesRepository = {
   pendientesDeCurso,
   estadoRevision: verificaciones(pool).estado,
-  enTransaccion: (trabajo) => conTransaccion(pool, (cliente) => trabajo(transaccion(cliente))),
+  enTransaccion: (trabajo) => conTransaccion(pool, (cliente) => trabajo(transaccionInscripcion(cliente))),
   async padronVigente() {
     return Boolean(await conTransaccion(pool, cliente => leerPadron(cliente, async () =>
       (await cliente.query(`select 1 from "controlPadronCppp" r where ${padronVigente}`)).rowCount)));

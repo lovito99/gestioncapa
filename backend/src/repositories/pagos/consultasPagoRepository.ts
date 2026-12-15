@@ -11,10 +11,16 @@ export type FilaComprobante = {
 
 /** Contexto de la obligación: curso, participante y si todavía se puede cobrar. */
 export async function contextoPago(pagoId: string) {
-  return (await pool.query(`select c.titulo as "cursoTitulo",u.name as "participanteNombre",t."venceEn",
-      case when p.concepto='CURSO' then c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
+  return (await pool.query(`select coalesce('Paquete · '||pa.nombre,c.titulo) as "cursoTitulo",
+      p.cupon,cu."descuentoCentimos"::float8,
+      case when pa.id is not null then json_build_object('nombre',pa.nombre,'cursos',
+        (select json_agg(curso.titulo order by curso.id) from "cursosPaquete" cp join cursos curso on curso.id=cp."cursoId"
+         where cp."paqueteId"=pa.id)) end as paquete,u.name as "participanteNombre",t."venceEn",
+      case when pa.id is not null then "paqueteVigente"(p.id,clock_timestamp())
+        when p.concepto='CURSO' then c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
         else exists(select 1 from "entregasConstancia" e where e."pagoId"=p.id and e.estado='RETENIDA') end as exigible
       from "obligacionesPago" p join cursos c on c.id=p."cursoId" join users u on u.id=p."usuarioId"
+      left join cupones cu on cu.codigo=p.cupon left join paquetes pa on pa.id=p."paqueteId"
       left join "intentosInscripcion" t on t.id=p."intentoId" left join inscripciones_curso i on i.curso_id=c.id and i.usuario_id=u.id where p.id=$1`,[pagoId])).rows[0];
 }
 export async function operacionesRecientes(pagoId: string) {
@@ -46,7 +52,7 @@ export async function leerSesionCifrada(operacionId: string, entorno: Entorno) {
     join "intentosInscripcion" t on t.id=p."intentoId"
     left join inscripciones_curso ins on ins.curso_id=t."cursoId" and ins.usuario_id=t."usuarioId"
     where o.id=$1 and o.entorno=$2 and o.estado='INICIADO' and p.estado='PENDIENTE' and o."sesionVenceEn">clock_timestamp()
-    and (case when p.concepto='CURSO' then t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and ins."intentoId"=t.id
+    and (case when p."paqueteId" is not null then "paqueteVigente"(p.id,clock_timestamp()) when p.concepto='CURSO' then t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and ins."intentoId"=t.id
       else exists(select 1 from "entregasConstancia" e where e."pagoId"=p.id and e.estado='RETENIDA') end)
     and not exists(select 1 from "incidenciasPago" i where i."pagoId"=o."pagoId")
     and not exists(select 1 from "operacionesPago" tr where tr."pagoId"=o."pagoId" and tr.medio='TRANSFERENCIA' and tr.estado in ('INICIADO','INCIERTO','DECLARADO'))`,[operacionId,entorno])).rows[0]?.sesionCifrada;
@@ -84,7 +90,7 @@ export async function leerComprobante(pagoId: string) {
   return (await pool.query<FilaComprobante>(`select h."operacionId",h.medio,o.instrumento,h.referencia,
       coalesce(r."fechaRecepcion"::text,t."fechaOperacion"::text,h."verificadoEn"::text) as fecha,
       p."importeCentimos"::float8 as "baseCentimos",h."importeCentimos"::float8 as "totalCentimos",
-      c.titulo as curso,p.concepto,n.estado as "estadoCorreo",n.texto
+      coalesce((select 'Paquete · '||nombre from paquetes where id=p."paqueteId"),c.titulo) as curso,p.concepto,n.estado as "estadoCorreo",n.texto
     from "obligacionesPago" p join cursos c on c.id=p."cursoId"
     join "hechosPago" h on h."pagoId"=p.id and h.medio=p.medio
     join "operacionesPago" o on o.id=h."operacionId"

@@ -1,0 +1,13 @@
+id: promociones
+nombre: Promociones
+numero: null
+estado: propuesto
+instrucciones: AGENTS.md
+historias:
+  - id: HU-48
+    jira: SCRUM-159
+    titulo: Cupones de descuento y paquetes de cursos
+    estado: implementada-pendiente-build
+    especificacion: hu-48/SPEC.md
+    plan: hu-48/plan.md
+    seguimiento: hu-48/todo.md

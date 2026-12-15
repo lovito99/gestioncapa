@@ -57,9 +57,11 @@ function estadoTrasRevision(resultado: ResultadoInscripcion) {
   return "RECONFIRMAR";
 }
 
+type ReservaPaquete = { intentoId: string; plazo: number; precio: number };
+
 export function crearInscripcionService({ repositorio, configuracion }: InscripcionServiceDeps) {
   async function tramitar(tx: InscripcionTransaccion, cursoId: string, usuarioId: number,
-    versionCobro?: number, tipoPrecio?: TipoPrecio, revisorId?: number): Promise<ResultadoInscripcion> {
+    versionCobro?: number, tipoPrecio?: TipoPrecio, revisorId?: number, paquete?: ReservaPaquete): Promise<ResultadoInscripcion> {
     // El bloqueo del curso serializa todas las solicitudes a la última plaza.
     const curso = await tx.bloquearCurso(cursoId, usuarioId);
     if (!curso) return "NO_EXISTE";
@@ -97,10 +99,11 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
     const importe = cotizacion.miPrecio.importe;
 
     const pendiente = modalidadCobro === "PREVIO";
-    const intentoId = randomUUID();
-    const importeCentimos = aCentimos(importe);
+    const intentoId = paquete?.intentoId ?? randomUUID();
+    const importeCentimos = paquete?.precio ?? aCentimos(importe);
     await tx.registrarIntento({ intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro: curso.versionCobro,
-      plazoPagoMinutos: curso.plazoPagoMinutos, pendiente, tipoPrecio: tarifa });
+      plazoPagoMinutos: paquete?.plazo ?? curso.plazoPagoMinutos, pendiente, tipoPrecio: tarifa });
+    if (paquete) return "INSCRITO_PENDIENTE";
     if (pendiente) await tx.crearObligacionPago({ cursoId, usuarioId, intentoId, importeCentimos });
     else await tx.confirmarAcceso(cursoId, usuarioId, intentoId);
     return pendiente ? "INSCRITO_PENDIENTE" : "INSCRITO";
@@ -120,6 +123,11 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
 
     inscribir(cursoId: string, usuarioId: number, versionCobro?: number, tipoPrecio?: TipoPrecio): Promise<ResultadoInscripcion> {
       return repositorio.enTransaccion(tx => tramitar(tx, cursoId, usuarioId, versionCobro, tipoPrecio));
+    },
+
+    reservarEnPaquete(tx: InscripcionTransaccion, cursoId: string, usuarioId: number, version: number, reserva: ReservaPaquete) {
+      const tarifa = configuracion.inscripcionExternaHabilitada ? "COLEGIADO" : undefined;
+      return tramitar(tx, cursoId, usuarioId, version, tarifa, undefined, reserva);
     },
 
     estadoRevision: repositorio.estadoRevision,

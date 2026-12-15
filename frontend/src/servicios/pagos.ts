@@ -28,6 +28,9 @@ export type RevisionTransferencia = {decision:'RECHAZAR';motivo:string} | {
   decision:'CONFIRMAR';referencia:string;fechaOperacion:string;importeCentimos:number;moneda:'PEN';verificado:true
 }
 export type Pago = {
+  cupon?: string | null
+  descuentoCentimos?: number | null
+  paquete?: { nombre: string; cursos: string[] } | null
   id:string;cursoId:string;concepto:'CURSO'|'CONSTANCIA';importeCentimos:number;moneda:'PEN';estado:'PENDIENTE'|'PAGADO';
   cursoTitulo:string;participanteNombre:string;exigible:boolean;
   operaciones:{id:string;medio:string;estado:EstadoOperacion;referenciaExterna:string|null;clave?:string;sesionRecuperable?:boolean;instrumento?:InstrumentoPago|null;

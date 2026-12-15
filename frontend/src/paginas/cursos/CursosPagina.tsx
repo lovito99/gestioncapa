@@ -1,3 +1,5 @@
+import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { PaquetesCatalogo } from './PaquetesCatalogo'
 import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react'
 import { Award, BookOpen, Calendar, ChevronRight, Clock, Filter, Search, Users } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -71,6 +73,7 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
       <h1 className="font-serif text-xl leading-7 font-bold text-ink sm:text-2xl sm:leading-8">Catálogo de cursos</h1>
       <p className="text-sm leading-5 text-muted">Cursos publicados del CPPP Región Cusco. Toca una tarjeta para ver el detalle.</p>
     </div>}
+    {!publico && !modoDemoActivo && usuario?.rol === 'AGREMIADO' && <PaquetesCatalogo />}
     <form onSubmit={buscarCurso} role="search" className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_repeat(4,10rem)] lg:items-end">
       <Campo etiqueta="Buscar curso">
         <EntradaBusqueda value={texto} onChange={e => cambiarTexto(e.target.value)} />

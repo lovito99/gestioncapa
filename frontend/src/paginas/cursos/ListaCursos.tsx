@@ -1,3 +1,4 @@
+import { PromocionesAdmin } from './PromocionesAdmin'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -47,6 +48,7 @@ export function ListaCursos() {
       <h1 className="font-serif text-2xl font-bold text-ink">{admin ? 'Cursos' : 'Mis cursos'}</h1>
       <p className="text-sm text-muted">{admin ? 'Crea, edita y publica los cursos.' : 'Los cursos que tienes asignados.'}</p>
     </header>
+    {admin && !modoDemoActivo && consulta.isSuccess && <PromocionesAdmin cursos={consulta.data} />}
     <Campo etiqueta="Buscar">
       <Entrada type="search" value={buscar} onChange={(e) => cambiarBuscar(e.target.value)} placeholder="Nombre del curso" maxLength={160} />
     </Campo>

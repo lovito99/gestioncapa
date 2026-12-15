@@ -9,7 +9,7 @@ const proximas = `${activas} and s.fecha + s.hora_fin > ${ahoraLima}`;
 const columnasSesion = `s.id::text,s.nombre,c.id::text as "cursoId",c.titulo as "cursoTitulo",
   to_char(s.fecha,'YYYY-MM-DD') as fecha,to_char(s.hora_inicio,'HH24:MI') as "horaInicio",
   to_char(s.hora_fin,'HH24:MI') as "horaFin",s.lugar`;
-const columnasPago = `p.id::text,c.id::text as "cursoId",c.titulo as "cursoTitulo",p.concepto,
+const columnasPago = `p.id::text,c.id::text as "cursoId",coalesce((select 'Paquete · '||nombre from paquetes where id=p."paqueteId"),c.titulo) as "cursoTitulo",p.concepto,
   p."importeCentimos"::float8`;
 
 /** Selección acotada, con total exacto y orden explícito. Las consultas son constantes del módulo. */
@@ -33,7 +33,7 @@ const consultaAgremiado = `select 'AGREMIADO' as rol,
     left join "intentosInscripcion" t on t.id=p."intentoId"
     left join inscripciones_curso i on i.curso_id=c.id and i.usuario_id=$1
     where p."usuarioId"=$1 and p.estado='PENDIENTE' and (
-      (p.concepto='CURSO' and c.estado='PUBLICADO' and ${convocatoriaVigente} and i."intentoId"=t.id and t.estado='PENDIENTE_PAGO' and t."venceEn">now())
+      (p.concepto='CURSO' and (p."paqueteId" is null or "paqueteVigente"(p.id,now())) and c.estado='PUBLICADO' and ${convocatoriaVigente} and i."intentoId"=t.id and t.estado='PENDIENTE_PAGO' and t."venceEn">now())
       or (p.concepto='CONSTANCIA' and exists (
         select 1 from "entregasConstancia" e where e."pagoId"=p.id and e.estado='RETENIDA'
       ))

@@ -6,7 +6,7 @@ import type { DatosCorreo } from '../../entities/notificaciones/correo.js';
 
 export async function encolarAvisoPago(cliente:PoolClient,pago:Pago,operacionId:string,tipo:'COMPROBANTE'|'RECHAZO',motivo?:string) {
   const contexto=(await cliente.query<{email:string;nombre:string;curso:string;medio:string;instrumento:string|null;referencia:string;fecha:string;conciliar:boolean;totalCentimos:number|null}>(`
-    select u.email,u.name as nombre,c.titulo as curso,o.medio,coalesce(t.referencia,h.referencia,'') as referencia,
+    select u.email,u.name as nombre,coalesce((select 'Paquete · '||nombre from paquetes where id=p."paqueteId"),c.titulo) as curso,o.medio,coalesce(t.referencia,h.referencia,'') as referencia,
       o.instrumento,h."importeCentimos"::float8 as "totalCentimos",
       coalesce(r."fechaRecepcion"::text,t."fechaOperacion"::text,h."verificadoEn"::text,p."pagadoEn"::text,'') as fecha,
       exists(select 1 from "incidenciasPago" i where i."pagoId"=p.id) as conciliar

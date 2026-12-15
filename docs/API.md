@@ -1087,3 +1087,56 @@ certificado de programa vigente y la anulación de una aprobación lo invalida.
 Las operaciones de corrección y anulación se hacen sobre certificados de curso.
 Los documentos del programa tienen código propio con prefijo `CPPP-P-`, llevan
 la marca de demostración y quedan fuera del total de horas de HU-34.
+
+## HU-48 · Cupones y paquetes de cursos
+
+[Reglas y alcance](esp/sprints/promociones/hu-48/SPEC.md). Requiere la
+migración `0060-promociones.sql`. Los importes de la API son enteros en
+céntimos de PEN. El administrador gestiona las promociones en Cursos.
+
+| Ruta | Permiso | Contrato |
+| --- | --- | --- |
+| `POST /api/admin/cupones` | ADMIN | Recibe codigo, descuentoCentimos, usos y vence. Devuelve 201 con codigo. |
+| `GET /api/admin/cupones` | ADMIN | Devuelve código, descuento, fecha y usos disponibles. |
+| `POST /api/pagos/:id/cupon` | AGREMIADO titular | Recibe codigo y devuelve importeCentimos actualizado. |
+| `POST /api/admin/paquetes` | ADMIN | Recibe nombre, precioCentimos y cursos. Devuelve 201 con id. |
+| `GET /api/paquetes` | ADMIN o AGREMIADO | Lista id, nombre, precioCentimos y títulos de cursos publicados de pago previo. |
+| `POST /api/paquetes/:id/comprar` | AGREMIADO | Cuerpo vacío. Devuelve cursoId para abrir la pantalla de pago y pagoId compartido. |
+
+### Cupón
+
+Ejemplo de creación para descontar S/ 10.50 en hasta 20 órdenes.
+
+```json
+{ "codigo": "DOCENTE-10", "descuentoCentimos": 1050, "usos": 20, "vence": "2027-03-31" }
+```
+
+El código admite hasta 40 letras sin tildes, dígitos o guiones y se compara
+en mayúsculas. La vigencia incluye el último día en Lima. Solo se aplica
+un cupón por orden pendiente y exigible, antes de la primera operación.
+El uso se consume al aplicar el descuento y se conserva si la reserva vence.
+La repetición del mismo código en esa orden devuelve el importe ya calculado.
+Un código inexistente devuelve 404, vencido o agotado devuelve 409 y un
+descuento que no deje saldo positivo devuelve 422. Las comisiones se calculan
+sobre el importe descontado. El cliente debe volver a consultar la orden
+para obtener la nueva cotización.
+
+### Paquete
+
+Ejemplo de alta con dos identificadores de cursos distintos.
+
+```json
+{ "nombre": "Didáctica y evaluación", "precioCentimos": 15000, "cursos": ["12", "34"] }
+```
+
+El paquete admite de 2 a 100 cursos. Al comprar se bloquean los cursos por
+id, se validan las condiciones de inscripción de cada uno y se reserva el
+conjunto con el menor plazo. Si falla una reserva, se revierte todo el
+conjunto. Repetir la compra mientras la reserva sigue vigente devuelve la
+misma orden. Cada curso comparte el mismo pagoId y el importe de la orden.
+Para calcular el total se cuenta cada orden una sola vez.
+
+`GET /api/pagos/:id` incluye cupon, descuentoCentimos y paquete (nombre y
+cursos), nulos cuando no corresponden. Solo una confirmación con todas las
+reservas vigentes habilita el acceso a todos los cursos y sus sesiones. Un
+abono tardío se registra para conciliación sin activar matrículas parciales.
