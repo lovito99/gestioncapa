@@ -1,3 +1,7 @@
+import { promocionesController } from '../controllers/pagos/promocionesController.js';
+import * as promociones from '../repositories/pagos/promocionesRepository.js';
+import { crearPromocionesService } from '../services/pagos/promocionesService.js';
+import { reservarEnPaquete } from './cursos.routes.js';
 import { env } from '../config/env.js';
 import { pagosController } from '../controllers/pagos/pagosController.js';
 import * as culqi from '../providers/pagos/culqi.js';
@@ -22,6 +26,7 @@ const servicio = crearPagosService({
   pagos, consultas, transferencias, vouchers, procesarColaCorreo
 });
 
+export const registrarPromociones = promocionesController(crearPromocionesService(promociones, reservarEnPaquete));
 export const registrarPagos = pagosController(servicio);
 
 /** Piezas compuestas para los procesos periódicos, los scripts y las pruebas. */

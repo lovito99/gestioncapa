@@ -33,7 +33,7 @@ function lectura(consultor: Consultor): HistorialLectura {
         case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() then 'CANCELADA' else i.estado end as estado,
         (coalesce(p.estado='PENDIENTE',i.estado='PENDIENTE_PAGO') and i.estado<>'CANCELADA'
           and (t."venceEn" is null or t."venceEn">clock_timestamp() or t."modalidadCobro"='CERTIFICADO')) as "pagoPendiente",
-        t."pagoId"::text,t."modalidadCobro",t."importeCentimos"::float8,t."venceEn"::text,e.estado as "estadoEntrega",
+        t."pagoId"::text,t."modalidadCobro",coalesce(p."importeCentimos",t."importeCentimos")::float8 as "importeCentimos",t."venceEn"::text,e.estado as "estadoEntrega",
         case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp()) then 'VENCIDO'
           when t."modalidadCobro"='GRATUITO' then 'EXENTO' when p.estado='PENDIENTE' then 'PENDIENTE'
           when t."modalidadCobro"='CERTIFICADO' then 'NOEXIGIBLE' else 'SINREGISTRO' end as "estadoFinanciero",

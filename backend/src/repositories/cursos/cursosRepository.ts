@@ -67,7 +67,7 @@ export async function obtenerCurso(id: string, usuarioId?: number, ocultarFuente
     sesiones: await listarSesiones(id, usuarioId), modulos: modulos.map(modulo => ({ ...modulo, materiales: materiales.filter(a => a.moduloId === modulo.id) })) };
 }
 export async function obtenerMiInscripcion(cursoId:string,usuarioId:number) {
-  return (await pool.query(`select t.id as "intentoId",t."modalidadCobro",t."importeCentimos"::float8,t.moneda,t."versionCobro",t."plazoPagoMinutos",t."tipoPrecio",
+  return (await pool.query(`select t.id as "intentoId",t."modalidadCobro",coalesce(p."importeCentimos",t."importeCentimos")::float8 as "importeCentimos",t.moneda,t."versionCobro",t."plazoPagoMinutos",t."tipoPrecio",
     t."inscritoEn",t."venceEn",t."pagoId"::text,e.estado as "estadoEntrega",
     case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() then 'CANCELADA' else i.estado end as estado,
     case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp()) then 'VENCIDO' when t."modalidadCobro"='GRATUITO' then 'EXENTO'

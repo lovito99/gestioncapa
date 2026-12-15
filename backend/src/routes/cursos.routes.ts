@@ -26,3 +26,4 @@ export const registrarCursos = cursosController(crearCursosService({
 
 /** Inscripción compuesta para los scripts de demostración y las pruebas. */
 export const inscribirseEnCurso = inscripciones.inscribir;
+export const reservarEnPaquete = inscripciones.reservarEnPaquete;

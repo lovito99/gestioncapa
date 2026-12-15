@@ -12,7 +12,7 @@ import type { ConsultarYoutube } from './providers/lecciones/youtubeProvider.js'
 import { registrarAccesoSesiones } from './plugins/accesoSesiones.js';
 import { registrarHistorial } from './routes/historial.routes.js';
 import { registrarCursos } from "./routes/cursos.routes.js";
-import { registrarPagos } from './routes/pagos.routes.js';
+import { registrarPagos, registrarPromociones } from './routes/pagos.routes.js';
 import { registrarAvisos, registrarCorreo } from './routes/notificaciones.routes.js';
 import { registrarRutasReuniones } from "./routes/reuniones.routes.js";
 import { registrarEventosJitsi } from "./routes/jitsi.routes.js";
@@ -91,6 +91,7 @@ export async function buildApp(opciones: {
   await app.register(clasesRoutes);
   await app.register(registrarCursos);
   await app.register(registrarPagos);
+  await app.register(registrarPromociones);
   await app.register(registrarCorreo);
   await app.register(registrarAvisos);
   await app.register(registrarHistorial);
