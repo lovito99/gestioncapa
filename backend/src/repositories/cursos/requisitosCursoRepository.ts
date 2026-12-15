@@ -1,3 +1,4 @@
+import { bloquearCadena, guardarPrevio } from './previosCursoRepository.js';
 import { pool, type Consultor } from '../../shared/database.js';
 import { conTransaccion } from '../../shared/transaccion.js';
 import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
@@ -7,7 +8,8 @@ import { consultarResultadosOficiales } from '../evaluaciones/evaluacionesReposi
 const error = (estado: number, codigo: string, mensaje: string) => new ErrorAplicacion(estado, codigo, mensaje);
 
 export const politicaRequisitos = (alias: string) => `(select jsonb_build_object('porcentaje', r.porcentaje, 'notaMinima', r."notaMinima",
-  'documentos', r.documentos, 'previoId', r."previoId"::text) from "requisitosCurso" r where r."cursoId"=${alias}.id)`;
+  'documentos', r.documentos, 'previoId', p."previoId"::text) from "requisitosCurso" r
+  left join "previosCurso" p on p."cursoId"=r."cursoId" where r."cursoId"=${alias}.id)`;
 
 // Los cursos históricos acreditan el requisito con una constancia emitida o retenida.
 export const cursoCompletado = (curso: string, titular: string) => `(exists (
@@ -20,9 +22,10 @@ export const cursoCompletado = (curso: string, titular: string) => `(exists (
     where entrega."cursoId"=${curso} and entrega."usuarioId"=${titular} and entrega.estado='RETENIDA'))`;
 
 async function cursoDeInstructor(cliente: Consultor, id: string, instructor: number, escritura = false) {
-  const curso = (await cliente.query<{ instructorId: string; estado: string; modalidad: string; requisitos: RequisitosCurso | null }>(`
-    select c.instructor_id::text as "instructorId",c.estado,c.modalidad,${politicaRequisitos('c')} as requisitos
-    from cursos c where c.id=$1 ${escritura ? 'for update' : ''}`, [id])).rows[0];
+  const curso = (await cliente.query<{ instructorId: string; previoId: string | null; previoAdministrado: boolean; estado: string; modalidad: string; requisitos: RequisitosCurso | null }>(`
+    select c.instructor_id::text as "instructorId",c.estado,c.modalidad,${politicaRequisitos('c')} as requisitos,
+      p."previoId"::text,coalesce(p.administrado,false) as "previoAdministrado"
+    from cursos c left join "previosCurso" p on p."cursoId"=c.id where c.id=$1 ${escritura ? 'for update of c' : ''}`, [id])).rows[0];
   if (!curso) throw error(404, 'CURSO_NO_EXISTE', 'El curso no existe.');
   if (curso.instructorId !== String(instructor)) throw error(403, 'SIN_PERMISO', 'Solo el instructor asignado configura los requisitos.');
   return curso;
@@ -38,28 +41,25 @@ export async function configuracionRequisitos(id: string, instructor: number) {
   return conTransaccion(pool, async cliente => {
     const curso = await cursoDeInstructor(cliente, id, instructor);
     const disponibles = (await cliente.query<{ id: string; titulo: string }>(`select id::text,titulo from cursos
-      where instructor_id=$1 and id<>$2 and estado in ('PUBLICADO','CERRADO') order by titulo,id`, [instructor, id])).rows;
+      where (instructor_id=$1 or id=$3) and id<>$2 and estado in ('PUBLICADO','CERRADO') order by titulo,id`, [instructor, id, curso.previoId])).rows;
     const documentos = (await cliente.query<{ id: string; titulo: string }>(`select a.id::text,a.titulo from materiales_curso a
       join modulos_curso m on m.id=a.modulo_id where m.curso_id=$1 and a.tipo='PDF' and a.obligatorio
         and not exists(select 1 from "leccionesYoutube" l where l."materialPdfId"=a.id) order by m.orden,a.id`, [id])).rows;
     const examen = (await cliente.query<{ notaMinima: number }>(`select e."notaMinima"::float8 from evaluaciones e
       where e."cursoId"=$1 and e.oficial and e."publicadaEn" is not null`, [id])).rows[0] ?? null;
-    return { requisitos: curso.requisitos, modalidad: curso.modalidad, disponibles, documentos, examen, fija: await requisitosFijos(cliente, id) };
+    return { requisitos: curso.requisitos, previoId: curso.previoId, previoAdministrado: curso.previoAdministrado, modalidad: curso.modalidad, disponibles, documentos, examen, fija: await requisitosFijos(cliente, id) };
   });
 }
 
 export async function guardarRequisitos(id: string, instructor: number, politica: RequisitosCurso) {
   return conTransaccion(pool, async cliente => {
-    // Serializa los cambios del grafo, incluidas dos asignaciones opuestas simultáneas.
-    await cliente.query('select pg_advisory_xact_lock(44, 155)');
+    await bloquearCadena(cliente);
     const curso = await cursoDeInstructor(cliente, id, instructor, true);
     if (await requisitosFijos(cliente, id)) throw error(409, 'REQUISITOS_FIJOS', 'Los requisitos quedan fijos después de evaluar el curso.');
-    if (politica.previoId) {
-      const valido = await cliente.query(`with recursive anteriores(id) as (
-        select $2::bigint union select r."previoId" from "requisitosCurso" r join anteriores a on a.id=r."cursoId" where r."previoId" is not null
-      ) select 1 from cursos where id=$2 and instructor_id=$3 and estado in ('PUBLICADO','CERRADO')
-        and not exists(select 1 from anteriores where id=$1)`, [id, politica.previoId, instructor]);
-      if (!valido.rowCount) throw error(422, 'CURSO_PREVIO_INVALIDO', 'Selecciona un curso previo de tu oferta que no forme un ciclo.');
+    if (curso.previoAdministrado) {
+      if (politica.previoId !== curso.previoId) throw error(409, 'PREVIO_ADMINISTRADO', 'El administrador gestiona el curso previo. Recarga la página.');
+    } else {
+      await guardarPrevio(cliente, id, politica.previoId, instructor);
     }
     if (politica.notaMinima !== null) {
       const publicada = (await cliente.query<{ nota: number }>(`select "notaMinima"::float8 as nota from evaluaciones
@@ -72,9 +72,9 @@ export async function guardarRequisitos(id: string, instructor: number, politica
       (await cliente.query('select 1 from "avanceContenido" where "cursoId"=$1 and "completadaEn" is not null limit 1', [id])).rowCount) {
       throw error(409, 'UMBRAL_EN_USO', 'El porcentaje no puede subir después de acreditar la finalización de un video.');
     }
-    await cliente.query(`insert into "requisitosCurso"("cursoId",porcentaje,"notaMinima",documentos,"previoId") values($1,$2,$3,$4,$5)
-      on conflict("cursoId") do update set porcentaje=excluded.porcentaje,"notaMinima"=excluded."notaMinima",documentos=excluded.documentos,"previoId"=excluded."previoId"`,
-    [id, politica.porcentaje, politica.notaMinima, politica.documentos, politica.previoId]);
+    await cliente.query(`insert into "requisitosCurso"("cursoId",porcentaje,"notaMinima",documentos) values($1,$2,$3,$4)
+      on conflict("cursoId") do update set porcentaje=excluded.porcentaje,"notaMinima"=excluded."notaMinima",documentos=excluded.documentos`,
+    [id, politica.porcentaje, politica.notaMinima, politica.documentos]);
     await cliente.query(`update cursos set tipo_certificado=$2,nota_minima=coalesce($3,nota_minima) where id=$1`,
       [id, politica.notaMinima === null ? 'PARTICIPACION' : 'APROBACION', politica.notaMinima]);
     return politica;
@@ -112,11 +112,12 @@ export async function avanceRequisitos(id: string, usuario: number) {
       select c.id::text,c.modalidad,${politicaRequisitos('c')} as requisitos,"tieneAccesoCurso"(c.id,$2) as acceso,
         ${cursoCompletado('c.id', '$2')} as completado from cursos c where c.id=$1 and c.estado<>'BORRADOR' for share`, [id, usuario])).rows[0];
     if (!curso) throw error(404, 'CURSO_NO_EXISTE', 'El curso no está disponible.');
-    const previo = curso.requisitos?.previoId ? (await cliente.query<{ id: string; titulo: string; completado: boolean }>(`
-      select p.id::text,p.titulo,${cursoCompletado('p.id', '$2')} as completado from cursos p where p.id=$1 and p.estado<>'BORRADOR'`,
-    [curso.requisitos.previoId, usuario])).rows[0] ?? null : null;
+    const previo = (await cliente.query<{ id: string; titulo: string; completado: boolean }>(`
+      select p.id::text,p.titulo,${cursoCompletado('p.id', '$2')} as completado from "previosCurso" r
+      join cursos p on p.id=r."previoId" where r."cursoId"=$1 and p.estado<>'BORRADOR'`,
+    [id, usuario])).rows[0] ?? null;
     const evaluado = curso.acceso && curso.requisitos ? (await resultadosRequisitos(cliente, curso, curso.requisitos, [String(usuario)])).get(String(usuario)) : null;
-    const siguientes = curso.completado ? (await cliente.query<{ id: string; titulo: string }>(`select c.id::text,c.titulo from "requisitosCurso" r
+    const siguientes = curso.completado ? (await cliente.query<{ id: string; titulo: string }>(`select c.id::text,c.titulo from "previosCurso" r
       join cursos c on c.id=r."cursoId" where r."previoId"=$1 and c.estado='PUBLICADO' order by c.titulo,c.id`, [id])).rows : [];
     return { previo, avance: evaluado ? { ...evaluado, completado: curso.completado } : null, siguientes };
   });

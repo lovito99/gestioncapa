@@ -39,3 +39,10 @@ historias:
     especificacion: hu-55/SPEC.md
     plan: hu-55/plan.md
     seguimiento: hu-55/todo.md
+  - id: HU-38
+    jira: SCRUM-149
+    titulo: Curso previo requerido
+    estado: implementada-pendiente-build
+    especificacion: hu-38/SPEC.md
+    plan: hu-38/plan.md
+    seguimiento: hu-38/todo.md

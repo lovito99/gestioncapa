@@ -43,6 +43,7 @@ before(async () => {
 after(async () => {
   await retirarPadron?.();
   try {
+    await pool.query('delete from "previosCurso" where "cursoId"=any($1::bigint[])', [cursos]);
     await pool.query('delete from "requisitosCurso" where "cursoId"=any($1::bigint[])', [cursos]);
     await pool.query('delete from classes where curso_id=any($1::bigint[])', [cursos]);
     await pool.query('delete from cursos where id=any($1::bigint[])', [cursos]);
@@ -126,4 +127,80 @@ test('al cerrar un curso con sesiones solo completa a quienes alcanzan la asiste
   assert.equal((await pedir(3, 'GET', `/api/cursos/${presencial}/requisitos`)).json().avance.completado, true);
   assert.equal((await pedir(4, 'GET', `/api/cursos/${presencial}/requisitos`)).json().avance.completado, false);
   assert.equal((await pedir(1, 'PUT', ruta, politica)).statusCode, 409);
+
+  const nivel = await crearCursoCadena('Especialización', 2);
+  assert.equal((await asignar(nivel, presencial)).statusCode, 200);
+  assert.equal((await asignar(presencial, null)).statusCode, 409);
+  for (const persona of [3, 4]) {
+    const ficha = (await pedir(persona, 'GET', `/api/cursos/${nivel}/requisitos`)).json();
+    assert.equal(ficha.previo.completado, persona === 3);
+    assert.equal((await pedir(persona, 'POST', `/api/cursos/${nivel}/inscribirme`, {})).statusCode, persona === 3 ? 201 : 409);
+  }
+});
+
+async function crearCursoCadena(titulo: string, instructor = 1) {
+  const { rows } = await pool.query<{ id: string }>(`insert into cursos(creador_id,instructor_id,titulo,horas_lectivas,modalidad,costo,cupos,
+    tipo_certificado,estado,"modalidadCobro") values($1,$2,$3,8,'PRESENCIAL',0,12,'PARTICIPACION','PUBLICADO','GRATUITO') returning id::text`,
+  [personas[0], personas[instructor], titulo]);
+  const id = rows[0]!.id;
+  cursos.push(id);
+  return id;
+}
+
+const rutaPrevio = (id: string) => `/api/admin/cursos/${id}/previo`;
+const asignar = (id: string, previoId: string | null, persona = 0) => pedir(persona, 'PUT', rutaPrevio(id), { previoId });
+
+test('HU-38: el administrador encadena ofertas sin cambiar la evaluación ni las inscripciones existentes', async () => {
+  const base = await crearCursoCadena('Fundamentos', 2);
+  const destino = await crearCursoCadena('Aplicaciones');
+  const ruta = `/api/cursos/${destino}`;
+  const inscribir = (titular: number) => pedir(titular, 'POST', ruta + '/inscribirme', {});
+  assert.equal((await inscribir(4)).statusCode, 201);
+  for (const persona of [1, 3]) {
+    assert.equal((await pedir(persona, 'GET', rutaPrevio(destino))).statusCode, 403);
+    assert.equal((await asignar(destino, base, persona)).statusCode, 403);
+  }
+  const oferta = await pedir(0, 'GET', rutaPrevio(destino));
+  assert.equal(oferta.statusCode, 200, oferta.body);
+  assert.ok(oferta.json().disponibles.some((item: { id: string }) => item.id === base));
+  assert.equal((await asignar(destino, base)).statusCode, 200);
+  assert.equal((await pedir(0, 'GET', rutaPrevio(destino))).json().previoId, base);
+  assert.equal((await pedir(0, 'GET', ruta)).json().requisitosConfigurados, false);
+  assert.equal((await inscribir(4)).statusCode, 200);
+  const bloqueo = await inscribir(3);
+  assert.equal(bloqueo.statusCode, 409);
+  assert.equal(bloqueo.json().code, 'CURSO_PREVIO_PENDIENTE');
+  assert.match(bloqueo.json().message, /Fundamentos/);
+  assert.equal((await pool.query('select 1 from inscripciones_curso where curso_id=$1 and usuario_id=$2', [destino, personas[3]])).rowCount, 0);
+  const politica = { porcentaje: 87, notaMinima: null, documentos: true, previoId: base };
+  const configuracion = ruta + '/requisitos/configuracion';
+  assert.equal((await pedir(1, 'GET', configuracion)).json().previoAdministrado, true);
+  assert.equal((await pedir(1, 'PUT', configuracion, politica)).statusCode, 200);
+  assert.equal((await pedir(1, 'PUT', configuracion, { ...politica, previoId: null })).statusCode, 409);
+  assert.equal((await asignar(destino, null)).statusCode, 200);
+  assert.deepEqual((await pedir(1, 'GET', configuracion)).json().requisitos, { ...politica, previoId: null });
+  assert.equal((await inscribir(3)).statusCode, 201);
+});
+
+test('HU-38: impide ciclos directos, indirectos y simultáneos sin perder los vínculos válidos', async () => {
+  const a = await crearCursoCadena('Primer nivel');
+  const b = await crearCursoCadena('Segundo nivel');
+  const c = await crearCursoCadena('Tercer nivel');
+  const borrador = await crearCursoCadena('Borrador');
+  await pool.query("update cursos set estado='BORRADOR' where id=$1", [borrador]);
+  assert.equal((await asignar(a, borrador)).statusCode, 422);
+  assert.equal((await asignar(a, a)).statusCode, 422);
+  assert.equal((await asignar(a, '9999999999')).statusCode, 422);
+  assert.equal((await asignar(b, a)).statusCode, 200);
+  assert.equal((await asignar(c, b)).statusCode, 200);
+  const desdeInstructor = await pedir(1, 'PUT', `/api/cursos/${a}/requisitos/configuracion`,
+    { porcentaje: 80, notaMinima: null, documentos: false, previoId: c });
+  assert.equal(desdeInstructor.json().code, 'CURSO_PREVIO_INVALIDO');
+  const ciclo = await asignar(a, c);
+  assert.equal(ciclo.statusCode, 422);
+  assert.match(ciclo.json().message, /ciclo|circular/i);
+  assert.equal((await pedir(0, 'GET', rutaPrevio(c))).json().previoId, b);
+  assert.equal((await asignar(b, null)).statusCode, 200);
+  const opuestas = await Promise.all([asignar(a, b), asignar(b, a)]);
+  assert.deepEqual(opuestas.map(r => r.statusCode).sort(), [200, 422]);
 });

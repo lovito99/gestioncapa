@@ -287,7 +287,56 @@ export function avisarCambioSesion(sesion: Pick<SesionCurso, 'id' | 'nombre' | '
   }
 }
 
+const previos = new Map<string, string>()
+
+function previoDelCurso(id: string, usuario: string) {
+  const previoId = previos.get(id)
+  if (!previoId) return null
+  const curso = cursosSimulados.find(item => item.id === previoId)!
+  const completado = estadoInscripcionDemo(curso, usuario) === 'TERMINADO'
+    || certificadoDe(previoId, usuario)?.estado === 'VALIDO'
+    || (previoId === idCursoAulaDemo && avanceAulaDemo(usuario) === actividadesAulaDemo.length)
+  return { id: previoId, titulo: curso.titulo, completado }
+}
+
+const opcionPrevia = ({ id, titulo }: DetalleCurso) => ({ id, titulo })
+
 export const handlersCursos = [
+  http.get(`${API}/admin/cursos/:id/previo`, ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const id = String(params.id)
+    if (!cursosSimulados.some(c => c.id === id)) return error(404, 'El curso no existe.')
+    const disponibles = cursosSimulados.filter(c => c.id !== id && c.estado !== 'BORRADOR').map(opcionPrevia)
+      .sort((a, b) => a.titulo.localeCompare(b.titulo))
+    return HttpResponse.json({ previoId: previos.get(id) ?? null, disponibles })
+  }),
+  http.put(`${API}/admin/cursos/:id/previo`, async ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const curso = cursosSimulados.find(c => c.id === params.id)
+    if (!curso) return error(404, 'El curso no existe.')
+    if (curso.estado === 'CERRADO') return error(409, 'El curso está cerrado y conserva su curso previo.', 'CURSO_CERRADO')
+    const entrada = z.strictObject({ previoId: z.string().min(1).nullable() }).safeParse(await request.json())
+    if (!entrada.success) return error(422, 'Revisa el curso previo.')
+    const { previoId } = entrada.data
+    if (previoId) {
+      const invalido = () => error(422, 'Selecciona un curso previo disponible que no forme un ciclo.', 'CURSO_PREVIO_INVALIDO')
+      if (!cursosSimulados.some(c => c.id === previoId && c.estado !== 'BORRADOR')) return invalido()
+      for (let actual: string | undefined = previoId; actual; actual = previos.get(actual)) {
+        if (actual === curso.id) return invalido()
+      }
+      previos.set(curso.id, previoId)
+    } else previos.delete(curso.id)
+    return HttpResponse.json({ previoId })
+  }),
+  http.get(`${API}/cursos/:id/requisitos`, ({ request, params }) => {
+    const auth = acceso(request, ['AGREMIADO']); if (auth.fallo) return auth.fallo
+    const id = String(params.id)
+    if (!cursosSimulados.some(c => c.id === id && c.estado !== 'BORRADOR')) return error(404, 'El curso no está disponible.')
+    const usuario = auth.usuario.id
+    const siguientes = cursosSimulados.filter(c => c.estado === 'PUBLICADO' && previos.get(c.id) === id
+      && previoDelCurso(c.id, usuario)?.completado).map(opcionPrevia)
+    return HttpResponse.json({ previo: previoDelCurso(id, usuario), avance: null, siguientes })
+  }),
   http.get(`${API}/admin/catalogo`, ({ request }) => {
     const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
     return HttpResponse.json({ categorias: [...categorias].sort(), etiquetas: [...etiquetas].sort() })
@@ -468,6 +517,8 @@ export const handlersCursos = [
     liberarVencidos(curso)
     const inscritos = inscripcionesCursosDemo.get(curso.id) ?? new Set<string>()
     const yaInscrito = inscritos.has(auth.usuario!.id)
+    const previo = previoDelCurso(curso.id, auth.usuario.id)
+    if (!yaInscrito && previo && !previo.completado) return error(409, `Completa «${previo.titulo}» antes de inscribirte.`, 'CURSO_PREVIO_PENDIENTE')
     const cuerpo = await request.text()
     let confirmacion: unknown = {}
     if (cuerpo) {
