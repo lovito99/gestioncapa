@@ -1,0 +1,12 @@
+id: notificaciones
+nombre: Notificaciones
+numero: null
+estado: propuesto
+instrucciones: AGENTS.md
+historias:
+  - id: HU-31
+    titulo: Notificaciones dentro de la plataforma
+    estado: implementada-pendiente-build
+    especificacion: hu-31/SPEC.md
+    plan: hu-31/plan.md
+    seguimiento: hu-31/todo.md

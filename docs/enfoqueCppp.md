@@ -41,7 +41,7 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-10 | Implementado | Catálogo paginado, búsqueda sin tildes, modalidad y categoría; pruebas `catalogo.test.ts` | 1/3 |
 | RF-11 | Parcial | Transacción y bloqueo de última plaza; HU-16 añade reserva pendiente para cursos con costo y HU-43 guarda la tarifa confirmada. Faltan la fuente oficial de T-22 y la validación operativa del pago. | 2/5 |
 | RF-12 | Implementado | Sesiones por curso, horarios y rechazo de solapamientos; pruebas `sesionesCurso` y `solapamiento` | 3 |
-| RF-13 | Parcial | Programación de clases existente; faltan avisos persistentes y correo al cancelar/reprogramar | 3 |
+| RF-13 | Implementado | HU-24 y HU-31 conservan avisos en la campana y encolan el correo al cancelar o reprogramar | 3 |
 | RF-14 | Implementado | `backend/src/*/qr`, QR firmado rotatorio de 30 segundos | 3 |
 | RF-15 | Implementado | Registro móvil y persistencia por colegiado/sesión; pruebas de asistencia | 3 |
 | RF-16 | Parcial | Consulta de administración/coordinador; instructor todavía necesita autorización por sesión propia | 3 |
@@ -64,7 +64,7 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-33 | Parcial | Listado restringido de colegiados en historial; faltan búsqueda por nombre/DNI y paginación en servidor | 8 |
 | RF-34 | Pendiente | PDF individual no sustituye reportes agregados de inscritos, asistencia, pagos y certificados en PDF/Excel | 8 |
 | RF-35 | Parcial | Existen paneles y listas por rol; faltan pendientes consolidados reales | 8 |
-| RF-36 | Parcial | HU-29 registra y procesa cinco avisos por SMTP con seguimiento administrativo. Falta activar y verificar el correo institucional. | 3/5/6 |
+| RF-36 | Parcial | HU-31 incorpora la campana personal. HU-29 procesa los correos con seguimiento administrativo. Falta activar y verificar el correo institucional. | 3/5/6 |
 | RF-37 | Pendiente | Falta foro por sesión con permisos, paginación y moderación | 4 |
 
 ## Requisitos no funcionales

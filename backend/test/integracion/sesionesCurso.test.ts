@@ -21,6 +21,54 @@ async function curso(modalidad = 'PRESENCIAL') {
   return respuesta.json();
 }
 const sesion = (cambios = {}) => ({ nombre: 'Práctica presencial', fecha: '2033-06-10', horaInicio: '10:00', horaFin: '11:00', lugar: 'Auditorio CPPP', ...cambios });
+test('HU-31: la campana es personal, paginada y conserva la primera lectura', async () => {
+  const ruta = '/api/notificaciones';
+  const listar = (actor: string, parametros = '') => llamar(actor, 'GET', ruta + parametros);
+  assert.equal((await llamar(null, 'GET', ruta)).statusCode, 401);
+  for (const actor of ['colegiado', 'admin', 'docente']) {
+    const vacia = await listar(actor);
+    assert.equal(vacia.statusCode, 200, vacia.body);
+    assert.deepEqual(vacia.json(), { items: [], noLeidas: 0, siguiente: null });
+  }
+  const c = await curso();
+  await llamar('admin', 'POST', '/api/cursos/' + c.id + '/publicar');
+  const inscribir = () => llamar('colegiado', 'POST', '/api/cursos/' + c.id + '/inscribirme');
+  assert.equal((await inscribir()).statusCode, 201);
+  assert.equal((await inscribir()).statusCode, 200);
+  const alta = await llamar('admin', 'POST', '/api/cursos/' + c.id + '/sesiones', sesion({ fecha: '2034-08-02' }));
+  assert.equal(alta.statusCode, 201, alta.body);
+  const claseId = alta.json().id;
+  await llamar('admin', 'POST', '/api/clases/' + claseId + '/cancelar', { motivo: 'Cierre de sede' });
+  const primera = await listar('colegiado', '?limite=1');
+  assert.equal(primera.headers['cache-control'], 'private, no-store');
+  const { items: [aviso], noLeidas, siguiente } = primera.json();
+  assert.equal(noLeidas, 2);
+  assert.equal(siguiente, aviso.id);
+  assert.equal(aviso.tipo, 'sesionCancelada');
+  assert.equal(aviso.claseId, claseId);
+  assert.equal(aviso.leidoEn, null);
+  assert.deepEqual(Object.keys(aviso).sort(), ['id','tipo','nombre','cursoId','claseId','creadoEn','leidoEn'].sort());
+  const segunda = (await listar('colegiado', '?antesDe=' + siguiente)).json();
+  assert.equal(segunda.noLeidas, 2);
+  assert.equal(segunda.siguiente, null);
+  assert.equal(segunda.items[0].tipo, 'inscripcion');
+  assert.equal(segunda.items[0].cursoId, c.id);
+  assert.equal((await listar('colegiadoAjeno')).json().noLeidas, 0);
+  assert.equal((await listar('colegiado', '?usuarioId=1')).statusCode, 422);
+  assert.equal((await listar('colegiado', '?antesDe=0')).statusCode, 422);
+  const leer = (actor: string | null) => llamar(actor, 'PUT', ruta + '/' + aviso.id + '/lectura');
+  assert.equal((await leer(null)).statusCode, 401);
+  for (const actor of ['colegiadoAjeno', 'admin', 'docente']) assert.equal((await leer(actor)).statusCode, 404);
+  const lecturas = await Promise.all([leer('colegiado'), leer('colegiado')]);
+  assert.equal(lecturas[0].statusCode, 200);
+  assert.ok(lecturas[0].json().leidoEn);
+  assert.deepEqual(lecturas[0].json(), lecturas[1].json());
+  const final = (await listar('colegiado')).json();
+  assert.equal(final.items[0].leidoEn, lecturas[0].json().leidoEn);
+  assert.equal(final.noLeidas, 1);
+  assert.equal(final.items[1].leidoEn, null);
+});
+
 test('HU29: un cambio real y la cancelación avisan una vez al inscrito del curso', async () => {
   const c = await curso();
   assert.equal((await llamar('admin', 'POST', `/api/cursos/${c.id}/publicar`)).statusCode, 200);
@@ -231,4 +279,7 @@ test('HU-24: el instructor reprograma sin perder asistencia y cancela con aviso 
   assert.deepEqual(avisos.map(fila => fila.usuarioId), [alumno, alumno]);
   assert.match(avisos[0].detalles.join(' '), /2035-05-10.*2035-05-11/);
   assert.match(avisos[1].detalles.join(' '), /Cierre del auditorio/);
+  const campana = (await llamar('colegiado', 'GET', '/api/notificaciones')).json();
+  assert.deepEqual(campana.items.filter((item: { claseId: string }) => item.claseId === id)
+    .map((item: { tipo: string }) => item.tipo), ['sesionCancelada', 'sesionModificada']);
 });

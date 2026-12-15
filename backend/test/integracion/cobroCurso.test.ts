@@ -136,6 +136,11 @@ test('HU53-09/12: reserva congela condiciones y el efectivo confirma el acceso s
   assert.equal(confirmado.cuposDisponibles,0);
   const avisos=await pool.query(`select tipo from "notificacionesCorreo" where "eventoId"=$1`,[alta.json().intentoId]);
   assert.deepEqual(avisos.rows,[{tipo:'INSCRIPCION_CONFIRMADA'}]);
+  const campana = await llamar('alumno', 'GET', '/api/notificaciones');
+  assert.equal(campana.statusCode, 200, campana.body);
+  const propios = campana.json().items.filter((item: { cursoId: string }) => item.cursoId === curso.id);
+  assert.deepEqual(propios.map((item: { tipo: string }) => item.tipo), ['inscripcion', 'pago', 'reserva']);
+  assert.ok(propios.every((item: { leidoEn: string | null }) => item.leidoEn === null));
 });
 
 test('HU53-11/13: vencimiento libera cupo y un pago tardío no reactiva la reserva', async () => {
@@ -273,6 +278,7 @@ test('HU29: el IPN firmado de un rechazo definitivo encola un solo aviso', async
     const respuestas=await Promise.all([enviar('51'),enviar('51')]);
     for (const respuesta of respuestas) assert.deepEqual(respuesta.json(),{estado:'RECHAZADO'});
     assert.deepEqual((await pool.query('select tipo from "notificacionesPago" where "operacionId"=$1',[op.id])).rows,[{tipo:'RECHAZO'}]);
+    assert.equal((await llamar('alumno','GET','/api/notificaciones')).json().items[0].tipo, 'rechazo');
     assert.equal((await obtenerPago(alta.pagoId))?.estado,'PENDIENTE');
     assert.equal((await pool.query('select 1 from "notificacionesCorreo" where "eventoId"=$1',[alta.intentoId])).rowCount,0);
   } finally { Object.assign(env,anterior); }

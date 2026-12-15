@@ -1,3 +1,4 @@
+import { registrarAviso } from '../notificaciones/avisosRepository.js';
 import type { PoolClient } from 'pg';
 import { pool, type Consultor } from '../../shared/database.js';
 import { conTransaccion } from '../../shared/transaccion.js';
@@ -57,6 +58,7 @@ export async function insertarCertificado(cliente: PoolClient, datos: { cursoId:
 }
 
 export async function avisarConstancia(cliente: PoolClient, cursoId: string, usuarioId: string, eventoId: string, detalles: string[]) {
+  await registrarAviso(cliente, { tipo: 'certificado', cursoId, usuarioId, eventoId });
   await encolarAvisoCurso(cliente, { tipo: 'CONSTANCIA_EMITIDA', cursoId, usuarioId, eventoId, detalles });
 }
 
@@ -159,12 +161,19 @@ export async function buscarCertificado(codigo: string, cliente: Consultor = poo
       'modalidad',c.modalidad,'fechaInicio',coalesce(c.fecha_inicio,(select min(fecha) from classes where curso_id=c.id))::text,'fechaFin',coalesce(c.fecha_fin,(select max(fecha) from classes where curso_id=c.id))::text,'instructorNombre',i.name,'demo',true)) as datos
     from certificados_curso cert join cursos c on c.id=cert.curso_id join users u on u.id=cert.usuario_id join users i on i.id=c.instructor_id where cert.codigo=$1`, [codigo, incluirArchivo])).rows[0];
 }
+async function cambiarVigencia(cliente: PoolClient, codigo: string, estado: 'ANULADO' | 'REEMPLAZADO', reemplazo?: string) {
+  const { rows } = await cliente.query<{ cursoId: string; usuarioId: string; eventoId: string }>(`
+    update certificados_curso set estado=$2,"reemplazadoPor"=$3 where codigo=$1
+    returning curso_id::text as "cursoId", usuario_id::text as "usuarioId", id::text as "eventoId"`, [codigo, estado, reemplazo ?? null]);
+  await registrarAviso(cliente, { ...rows[0]!, tipo: estado === 'ANULADO' ? 'anulacion' : 'correccion' });
+}
+
 export async function anularCertificado(cliente: PoolClient, codigo: string) {
-  await cliente.query(`update certificados_curso set estado='ANULADO' where codigo=$1`, [codigo]);
+  await cambiarVigencia(cliente, codigo, 'ANULADO');
 }
 /** Se libera el índice parcial antes de insertar el reemplazo. El FK se comprueba al commit. */
 export async function reemplazarCertificado(cliente: PoolClient, codigo: string, nuevoCodigo: string, emitidoEn: string, archivo: Uint8Array, datos: DatosDocumento) {
-  await cliente.query(`update certificados_curso set estado='REEMPLAZADO',"reemplazadoPor"=$2 where codigo=$1`, [codigo, nuevoCodigo]);
+  await cambiarVigencia(cliente, codigo, 'REEMPLAZADO', nuevoCodigo);
   await cliente.query(`insert into certificados_curso(curso_id,usuario_id,codigo,tipo,emitido_en,archivo,datos,"porExcepcion")
       select curso_id,usuario_id,$2,tipo,$3,$4,$5,"porExcepcion" from certificados_curso where codigo=$1`, [codigo, nuevoCodigo, emitidoEn, archivo, datos]);
 }

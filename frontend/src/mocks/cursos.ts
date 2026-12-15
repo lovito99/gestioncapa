@@ -1,3 +1,4 @@
+import { avisar } from './avisos'
 import { categoriasCatalogo, CATEGORIAS_CURSO } from '@/servicios/cursos'
 import { crearCursosDemo } from './cursosDemo'
 import { academicoPorUsuario } from './academico'
@@ -271,6 +272,21 @@ export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PA
   }
 }
 
+export function avisarCambioSesion(sesion: Pick<SesionCurso, 'id' | 'nombre' | 'estado'>, cursoId?: string) {
+  const directos = inscripciones[sesion.id] ?? []
+  const curso = cursosSimulados.find(c => c.id === cursoId)
+  const destinatarios = new Set(directos)
+  if (curso) {
+    for (const id of inscripcionesCursosDemo.get(curso.id) ?? []) {
+      if (estadoInscripcionDemo(curso, id) !== 'PENDIENTE_PAGO') destinatarios.add(id)
+    }
+  }
+  for (const usuario of destinatarios) {
+    const claseId = directos.includes(usuario) ? sesion.id : null
+    avisar(usuario, sesion.estado === 'CANCELADA' ? 'sesionCancelada' : 'sesionModificada', sesion.nombre, cursoId ?? null, claseId)
+  }
+}
+
 export const handlersCursos = [
   http.get(`${API}/admin/catalogo`, ({ request }) => {
     const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
@@ -473,6 +489,7 @@ export const handlersCursos = [
     if (!yaInscrito) {
       registrarFechaInscripcion(curso.id, auth.usuario!.id)
       const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
+      avisar(auth.usuario.id, pagoPrevio ? 'reserva' : 'inscripcion', curso.titulo, curso.id)
       estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
       cuposLiberados.delete(`${curso.id}:${auth.usuario!.id}`)
       if (pagoPrevio) {
@@ -691,8 +708,10 @@ export const handlersCursos = [
       if ([...agenda, ...extras ?? []].some(c => c.id !== sesion.id && c.estado === 'PROGRAMADA' && c.fecha === fecha && c.horaInicio < horaFin && horaInicio < c.horaFin)) {
         return error(409, 'El instructor ya tiene una clase en ese horario.', 'CONFLICTO_HORARIO')
       }
+      if (sesion.fecha === fecha && sesion.horaInicio === horaInicio && sesion.horaFin === horaFin) return HttpResponse.json(sesion)
       Object.assign(sesion, datos.data)
     }
+    avisarCambioSesion(sesion, curso?.id)
     return HttpResponse.json(sesion)
   })),
   // Editar una sesión del curso (S3 6.1): las clases sueltas siguen en handlers.ts (este devuelve undefined y pasa).
@@ -705,11 +724,16 @@ export const handlersCursos = [
     const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
     const datos = esquemaSesion(fecha).safeParse(cuerpo)
     if (!datos.success) return error(422, 'Completa los datos de la sesión con una fecha y un horario válidos.')
-    if (demo) { Object.assign(demo.sesion, datos.data); return HttpResponse.json(demo.sesion) }
+    if (demo) {
+      Object.assign(demo.sesion, datos.data)
+      avisarCambioSesion(demo.sesion, didactica.id)
+      return HttpResponse.json(demo.sesion)
+    }
     if (clases.some(c => c.id !== clase!.id && c.estado === 'PROGRAMADA' && c.instructor.id === clase!.instructor.id && c.fecha === datos.data.fecha && c.horaInicio < datos.data.horaFin && datos.data.horaInicio < c.horaFin)) {
       return error(409, 'El instructor ya tiene una clase en ese horario. Elige otro horario.', 'CONFLICTO_HORARIO')
     }
     Object.assign(clase!, datos.data)
+    avisarCambioSesion(clase!, cuerpo.cursoId)
     return HttpResponse.json(clase)
   }),
   http.post(`${API}/cursos/:id/sesiones`, async ({ request, params }) => {

@@ -219,10 +219,14 @@ export async function buscarParticipante(email: string) {
 export async function inscribir(claseId: number, participanteId: string) {
   return conClaseBloqueada(claseId, async (cliente) => {
     const resultado = await cliente.query(
-      `insert into enrollments (class_id, user_id)
+      `with alta as (
+       insert into enrollments (class_id, user_id)
        select $1, $2 from classes where id = $1 and estado = 'PROGRAMADA'
          and (curso_id is null or (exists(select 1 from users where id=$2 and active and role='agremiado') and "tieneAccesoCurso"(curso_id,$2)))
-       on conflict do nothing`,
+       on conflict do nothing returning class_id,user_id
+      )
+      insert into "avisosUsuario" ("usuarioId",tipo,"eventoId","claseId")
+      select user_id,'inscripcionClase',class_id::text,class_id from alta`,
       [claseId, participanteId]
     );
     return resultado.rowCount === 1;

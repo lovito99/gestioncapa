@@ -1,3 +1,4 @@
+import { avisar, handlersAvisos } from './avisos'
 import { handlersUsuarios } from './usuarios'
 import { handlersCuenta } from './cuenta'
 import { panelInicioDemo } from './inicio'
@@ -9,7 +10,7 @@ import { handlersCertificados } from './certificados'
 import { handlersConstancias } from './constancias'
 import { dniPorUsuario, handlersAsistenciaPuerta, metodoDeMarca } from './asistenciaPuerta'
 import { handlersPagos } from './pagos'
-import { cursosSimulados, handlersCursos } from './cursos'
+import { avisarCambioSesion, cursosSimulados, handlersCursos } from './cursos'
 import { delay, http, HttpResponse } from 'msw'
 import { fechaLarga, horaRegistro } from '@/lib/formato'
 import type {
@@ -160,6 +161,7 @@ function guardar(entrada: ClaseEntrada, id?: string) {
     const clase = clases.find((c) => c.id === id)
     if (!clase) return claseNoExiste()
     Object.assign(clase, datos)
+    avisarCambioSesion(clase, curso.id)
     return HttpResponse.json(conInscritos(clase))
   }
   const nueva = { id: `c-${Date.now()}`, estado: 'PROGRAMADA' as const, ...datos }
@@ -177,6 +179,7 @@ export const handlers = [
   ...handlersCertificados,
   ...handlersAsistenciaPuerta,
   ...handlersPagos,
+  ...handlersAvisos(usuarioDe),
   ...handlersCorreos(peticion => exigirRol(peticion, 'ADMIN').respuesta),
   // ---------- Salud ----------
   http.get(`${API}/health`, () =>
@@ -339,6 +342,7 @@ export const handlers = [
       })
     }
     ids.push(participante.id)
+    avisar(participante.id, 'inscripcionClase', clase.nombre, null, clase.id)
     return HttpResponse.json(participante, { status: 201 })
   }),
 

@@ -1,3 +1,4 @@
+import { registrarAviso } from '../notificaciones/avisosRepository.js';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { lineasImporte, type Pago } from '../../entities/pagos/pago.js';
@@ -13,6 +14,10 @@ export async function encolarAvisoPago(cliente:PoolClient,pago:Pago,operacionId:
     join "operacionesPago" o on o.id=$2 left join "transferenciasPago" t on t."operacionId"=o.id
     left join "recepcionesEfectivo" r on r."operacionId"=o.id left join "hechosPago" h on h."operacionId"=o.id
     where p.id=$1 order by h.id limit 1`,[pago.id,operacionId])).rows[0]!;
+  await registrarAviso(cliente, {
+    usuarioId: pago.usuarioId, cursoId: pago.cursoId, eventoId: operacionId,
+    tipo: tipo === 'RECHAZO' ? 'rechazo' : contexto.conciliar ? 'conciliacion' : 'pago',
+  });
   const transferencia = contexto.medio === 'TRANSFERENCIA';
   const medio = [contexto.medio, contexto.instrumento].filter(Boolean).join(' · ');
   const importe = tipo === 'COMPROBANTE' ? lineasImporte(pago.importeCentimos, contexto.totalCentimos ?? pago.importeCentimos)

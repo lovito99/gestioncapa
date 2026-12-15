@@ -1,3 +1,4 @@
+import { registrarAviso } from '../notificaciones/avisosRepository.js';
 import { padronVigente } from "./padron.js";
 import { verificaciones, pendientesDeCurso } from "./verificacionesRepository.js";
 import type { PoolClient } from "pg";
@@ -117,6 +118,7 @@ function transaccion(cliente: PoolClient): InscripcionTransaccion {
     async crearObligacionPago({ cursoId, usuarioId, intentoId, importeCentimos }) {
       const pago = await crearObligacion(cliente, { cursoId, usuarioId, intentoId, concepto: "CURSO", importeCentimos, moneda: "PEN" });
       await cliente.query('update "intentosInscripcion" set "pagoId"=$2 where id=$1', [intentoId, pago.id]);
+      await registrarAviso(cliente, { tipo: 'reserva', cursoId, usuarioId, eventoId: intentoId });
       return pago.id;
     },
     async confirmarAcceso(cursoId, usuarioId, intentoId) {

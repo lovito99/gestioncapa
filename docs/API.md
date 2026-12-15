@@ -716,6 +716,39 @@ Campos nuevos de `GET /api/pagos/:id`:
 - `POST /api/pagos/:id/efectivo` con un importe distinto del pago → `422 IMPORTE_NO_COINCIDE` con `fields.importe`.
 - El rechazo de un voucher envía uno de los motivos de `MOTIVOS_RECHAZO` (`servicios/pagos.ts`) o un texto libre.
 
+## HU-31 · Notificaciones personales
+
+La campana aparece en el encabezado con sesión. La actualización ocurre al
+abrirla, al volver a la pestaña y cada 30 segundos con la página visible.
+Abrir la lista mantiene el contador. Seleccionar un aviso registra la primera
+lectura antes de navegar. Si la solicitud falla, el panel permite reintentar.
+
+| Método y ruta | Comportamiento |
+|---|---|
+| `GET /api/notificaciones` | Devuelve `{ items, noLeidas, siguiente }` del titular en orden descendente de ID. `limite` admite 1–50 y por defecto vale 15. Pasar `siguiente` como `antesDe` para consultar la página anterior en el tiempo. Un cursor nulo indica el final. |
+| `PUT /api/notificaciones/:id/lectura` | Sin parámetros de usuario. Devuelve `200 { leidoEn }` y conserva la fecha en solicitudes repetidas. Un ID ajeno o inexistente devuelve 404. |
+
+Ambas rutas requieren autenticación (401) y devuelven `Cache-Control: private,
+no-store`. Las entradas inválidas devuelven 422. El contador incluye toda la
+bandeja. Cada aviso contiene `id`, `tipo`, `nombre` del curso o sesión,
+`cursoId`, `claseId`, `creadoEn` y `leidoEn`. Las fechas son ISO 8601.
+La lectura y los identificadores que no correspondan son nulos.
+
+| Tipo | Destino al abrir |
+|---|---|
+| `inscripcion` | Curso confirmado |
+| `inscripcionClase`, `sesionModificada`, `sesionCancelada` | Detalle de la clase |
+| `reserva`, `pago`, `rechazo` | Pago del curso |
+| `conciliacion` | Estado del curso, sin dar por confirmada la inscripción |
+| `certificado`, `correccion` | Mis certificados |
+| `anulacion` | Historial |
+
+La migración `0056-avisosUsuario.sql` inicia las bandejas vacías. Cada evento
+nuevo se guarda en su transacción y se deduplica por titular, tipo y evento.
+La reserva y su posterior confirmación son eventos distintos. El envío SMTP
+y la lectura personal son independientes. La demo conserva avisos en memoria
+durante la sesión de la aplicación y se reinicia al recargar.
+
 ## SCRUM-211 — Plantillas de correo con la identidad del CPPP (HU-29)
 
 Las cinco plantillas del Figma S3 10.1–10.5 están en [docs/correos](correos/README.md):
