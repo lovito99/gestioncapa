@@ -1,8 +1,5 @@
 import type { ModalidadCurso, ModalidadSesion } from "./modalidad.js";
 
-/** Lista fija del Sprint 2, basada en los datos de demostración. Gestión: HU-15. */
-export const categoriasCatalogo = ["Educación", "General", "Seguridad y salud", "Tecnología"] as const;
-
 export const modalidadesCobro = ["PREVIO", "CERTIFICADO", "GRATUITO"] as const;
 export type ModalidadCobro = (typeof modalidadesCobro)[number];
 export const tiposPrecio = ["COLEGIADO", "GENERAL"] as const;
@@ -13,7 +10,7 @@ export type Curso = {
   precioGeneral: number | null;
   id: string; instructorId: string; instructorNombre: string;
   titulo: string; descripcion: string; horasLectivas: number; modalidad: string; costo: number;
-  categoria: string; fechaInicio: string | null; fechaFin: string | null; cuposDisponibles: number; inscrito?: boolean;
+  categoria: string; etiquetas?: string[]; fechaInicio: string | null; fechaFin: string | null; cuposDisponibles: number; inscrito?: boolean;
   estadoInscripcion?: "EN_CURSO" | "TERMINADO" | "PENDIENTE_PAGO" | "CANCELADA" | null;
   cupos: number; tipoCertificado: string; notaMinima: number; estado: "BORRADOR" | "PUBLICADO" | "CERRADO";
   portadaUrl?: string | null; portadaFuentes?: { url: string; ancho: number }[];
@@ -26,7 +23,7 @@ export type Curso = {
 export type OfertaCurso = Pick<Curso, "estado" | "cupos" | "costo" | "precioGeneral" | "modalidadCobro" | "plazoPagoMinutos" | "versionCobro" | "estadoConvocatoria"> & { previoPendiente?: string | null };
 
 export type NuevoCurso = {
-  titulo: string; descripcion: string; instructorId: string; categoria: string;
+  titulo: string; descripcion: string; instructorId: string; categoria: string; etiquetas?: string[] | undefined;
   fechaInicio: string | null; fechaFin: string | null; horasLectivas: number; modalidad: ModalidadCurso;
   costo: number; cupos: number; tipoCertificado: "PARTICIPACION" | "APROBACION"; notaMinima: number;
   modulos: { titulo: string }[]; modalidadCobro: ModalidadCobro | null; precioGeneral?: number | undefined; plazoPagoMinutos: number | null;
@@ -37,7 +34,7 @@ export type NuevoMaterial =
   | { titulo: string; tipo: "PDF"; contenidoBase64: string }
   | { titulo: string; tipo: "ENLACE" | "VIDEO"; url: string };
 
-export type FiltroCatalogo = { buscar: string; modalidad?: ModalidadCurso | undefined; categoria?: string | undefined; pagina: number; tamanoPagina: number };
+export type FiltroCatalogo = { buscar: string; modalidad?: ModalidadCurso | undefined; categoria?: string | undefined; etiqueta?: string | undefined; cobro?: ModalidadCobro | undefined; pagina: number; tamanoPagina: number };
 
 export type CambioCobro = { modalidadCobro: ModalidadCobro; costo: number; precioGeneral?: number | undefined; plazoPagoMinutos: number | null; versionCobro: number };
 

@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn'
 import { CPPP } from '@/lib/cppp'
 import { loginDelCursoActual } from '@/lib/retornoCurso'
 import { LogoInsignia } from './Logo'
+import { Campana } from './Campana'
 import { CajonNavegacion } from './Navegacion'
 
 export function BotonCerrarSesion({ className }: { className?: string }) {
@@ -24,7 +25,7 @@ export function BotonCerrarSesion({ className }: { className?: string }) {
       )}
     >
       <LogOut className="size-3.5" aria-hidden />
-      Cerrar sesión
+      <span>Cerrar sesión</span>
     </button>
   )
 }
@@ -88,7 +89,8 @@ export function Encabezado({ variante = 'completo' }: { variante?: VarianteEncab
                 <Link to="/perfil" className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold whitespace-nowrap text-brand hover:bg-surface-3 max-lg:hidden">
                   <UserRound className="size-4" aria-hidden /> Mi perfil
                 </Link>
-                <BotonCerrarSesion className="max-sm:px-0" />
+                {!usuario.consentimientoPendiente && !usuario.debeCambiarContrasena && <Campana key={usuario.id} usuarioId={usuario.id} />}
+                <BotonCerrarSesion className="max-sm:size-10 max-sm:justify-center max-sm:px-0 max-sm:[&>span]:sr-only" />
               </>
             )}
           </div>

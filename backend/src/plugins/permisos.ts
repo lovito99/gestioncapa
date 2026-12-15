@@ -19,6 +19,11 @@ const rolesGestionClases: Rol[] = ["ADMIN"];
  * de lo contrario el servidor no arranca.
  */
 export const permisos: Permiso[] = [
+  { metodo: "GET", ruta: "/api/admin/catalogo", acceso: ["ADMIN"] },
+  { metodo: "POST", ruta: "/api/admin/catalogo/categorias", acceso: ["ADMIN"], critica: true },
+  { metodo: "POST", ruta: "/api/admin/catalogo/etiquetas", acceso: ["ADMIN"], critica: true },
+  { metodo: "DELETE", ruta: "/api/admin/catalogo/categorias", acceso: ["ADMIN"], critica: true },
+  { metodo: "PUT", ruta: "/api/admin/cursos/:id/clasificacion", acceso: ["ADMIN"], critica: true },
   { metodo: "GET", ruta: "/api/admin/cursos/:id/verificaciones", acceso: ["ADMIN"] },
   { metodo: "POST", ruta: "/api/admin/cursos/:id/verificaciones/:solicitudId", acceso: ["ADMIN"], critica: true },
   { metodo: 'GET', ruta: '/api/admin/cursos/:id/convocatoria', acceso: ['ADMIN'] },
@@ -70,6 +75,8 @@ export const permisos: Permiso[] = [
   { metodo:'POST',ruta:'/api/pagos/:id/transferencias/:operacionId/revision',acceso:['ADMIN'],critica:true },
   { metodo:'POST',ruta:'/api/pagos/:id/conciliar',acceso:['ADMIN'],critica:true },
   { metodo:'POST',ruta:'/api/pagos/notificaciones/:proveedor',acceso:'publico',critica:true },
+  { metodo: 'GET', ruta: '/api/notificaciones', acceso: 'autenticado' },
+  { metodo: 'PUT', ruta: '/api/notificaciones/:id/lectura', acceso: 'autenticado', critica: true },
   { metodo:'GET',ruta:'/api/admin/notificaciones/correo',acceso:['ADMIN'] },
   { metodo: 'GET', ruta: '/api/usuarios', acceso: ['ADMIN'] },
   { metodo: 'POST', ruta: '/api/usuarios', acceso: ['ADMIN'], critica: true },

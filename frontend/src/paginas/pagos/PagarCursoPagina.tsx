@@ -46,7 +46,7 @@ export function PagarCursoPagina() {
   const [paso, setPaso] = useState<Paso>('elegir')
   useEffect(() => {
     if (pago.data?.estado === 'PAGADO') {
-      void Promise.all(['curso', 'historial', 'participante'].map(clave => cache.invalidateQueries({ queryKey: [clave] })))
+      void Promise.all(['curso', 'historial', 'participante', 'avisos'].map(clave => cache.invalidateQueries({ queryKey: [clave] })))
     }
   }, [cache, pago.data?.estado])
 

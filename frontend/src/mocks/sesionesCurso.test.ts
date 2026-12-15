@@ -98,3 +98,21 @@ it('SCRUM-202 demo: guarda sede, aula, encargado y reglas de la sala, y edita la
   expect(editada.sesiones[0].sede).toBeUndefined()
   expect(editada.modalidad).toBe('VIRTUAL')
 })
+
+it('HU-31: la campana de la demo separa titulares y conserva la primera lectura', async () => {
+  const cursoId = await crear()
+  await llamar('POST', '/cursos/' + cursoId + '/publicar')
+  const inscribir = () => llamar('POST', '/cursos/' + cursoId + '/inscribirme', 'p-1', {})
+  expect((await inscribir()).status).toBe(201)
+  await inscribir()
+  const consultar = () => llamar('GET', '/notificaciones', 'p-1')
+  const pagina = (await consultar()).datos
+  const avisos = pagina.items.filter((aviso: { cursoId: string }) => aviso.cursoId === cursoId)
+  expect(avisos).toMatchObject([{ tipo: 'inscripcion', leidoEn: null }])
+  const ruta = '/notificaciones/' + avisos[0].id + '/lectura'
+  expect((await llamar('PUT', ruta, 'p-7')).status).toBe(404)
+  const respuesta = await llamar('PUT', ruta, 'p-1')
+  expect(respuesta.status).toBe(200)
+  expect((await llamar('PUT', ruta, 'p-1')).datos).toEqual(respuesta.datos)
+  expect((await consultar()).datos.noLeidas).toBe(pagina.noLeidas - 1)
+})

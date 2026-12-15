@@ -21,13 +21,13 @@ import { capacidades } from '@/lib/capacidades'
 import { cn } from '@/lib/cn'
 import { fechaCorta, rangoHorario } from '@/lib/formato'
 import { CobroCursoFormulario, EditarCobroCurso } from './CobroCursoFormulario'
+import { ClasificacionCurso } from './ClasificacionCurso'
 import { CampoPortada } from './CampoPortada'
 import { CompartirCurso } from './CompartirCurso'
 import { PlazoPagoCurso } from './PlazoPagoCurso'
 import { precioGeneralDe, precioGeneralParaEnviar, validarCobro, type CambioPortada, type ErroresCobro } from './reglasCurso'
 import { ETIQUETA_MODALIDAD_SESION } from './formatoCurso'
 import {
-  CATEGORIAS_CURSO,
   CERTIFICADOS_CURSO,
   cursos,
   leerPdfBase64,
@@ -44,6 +44,7 @@ const esquema = z
   .object({
     titulo: z.string().trim().min(1, 'Ingresa el nombre del curso.').max(160),
     descripcion: z.string().trim().min(1, 'Ingresa la descripción del curso.').max(5000),
+    etiquetas: z.array(z.string()),
     categoria: z.string().min(1, 'Selecciona una categoría.'),
     instructorId: z.string().min(1, 'Selecciona un instructor.'),
     fechaInicio: z.string().min(1, 'Ingresa la fecha de inicio.'),
@@ -68,6 +69,7 @@ const valoresDe = (curso?: DetalleCurso): Partial<Formulario> =>
         titulo: curso.titulo,
         descripcion: curso.descripcion,
         categoria: curso.categoria,
+        etiquetas: curso.etiquetas ?? [],
         instructorId: curso.instructorId,
         fechaInicio: curso.fechaInicio ?? '',
         fechaFin: curso.fechaFin ?? '',
@@ -77,7 +79,7 @@ const valoresDe = (curso?: DetalleCurso): Partial<Formulario> =>
         notaMinima: curso.notaMinima,
       }
     : // Selectores sin opción elegida, como en el Figma; zod rechaza el valor vacío
-      { categoria: '', instructorId: '', tipoCertificado: 'PARTICIPACION', notaMinima: 14 }
+      { categoria: '', etiquetas: [], instructorId: '', tipoCertificado: 'PARTICIPACION', notaMinima: 14 }
 
 const cobroDe = (curso?: DetalleCurso): PoliticaCobro => ({
   modalidadCobro: curso?.modalidadCobro ?? '',
@@ -190,17 +192,31 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     handleSubmit,
     reset,
     setError,
+    setValue,
+    getValues,
     control,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, dirtyFields },
   } = useForm<Formulario>({ resolver: zodResolver(esquema), defaultValues: valoresDe(curso) })
   // La vista previa de la portada por defecto cambia con el nombre y la categoría
-  const [titulo, categoria, inicio] = useWatch({ control, name: ['titulo', 'categoria', 'fechaInicio'] })
+  const [titulo, categoria, inicio, etiquetas] = useWatch({ control, name: ['titulo', 'categoria', 'fechaInicio', 'etiquetas'] })
   const sugerencia = z.iso.date().safeParse(inicio).success ? new Date(`${inicio}T00:00:00Z`) : null
   sugerencia?.setUTCDate(sugerencia.getUTCDate() - 3)
   const configurarCupo = !curso && modalidadNueva !== 'GRABADO' && !modoDemoActivo
 
+  const modulosGuardados = modulosDe(curso)
+  const cambioModulos = modulos.length !== modulosGuardados.length ||
+    modulos.some(({ id, titulo }, indice) => id !== modulosGuardados[indice]?.id || titulo.trim() !== modulosGuardados[indice]?.titulo)
+  // La clasificación también se puede cambiar en cursos antiguos sin fechas o descripción.
+  const cambioClasificacion = Boolean(dirtyFields.categoria || dirtyFields.etiquetas)
+  const soloClasificacion = curso && cambioClasificacion && !cambioModulos &&
+    Object.keys(dirtyFields).every(campo => campo === 'categoria' || campo === 'etiquetas')
+
   const guardar = useMutation({
     mutationFn: async ({ datos, publicar }: { datos: Formulario; publicar: boolean }) => {
+      if (curso && soloClasificacion) {
+        const actualizado = await cursos.clasificar(curso.id, { categoria: datos.categoria, etiquetas: datos.etiquetas })
+        return publicar ? cursos.publicar(curso.id) : actualizado
+      }
       // El cobro de un curso existente se guarda en su propia sección («Cobro»)
       const condiciones = curso ? cobroDe(curso) : cobro
       const entrada: CursoEntrada = {
@@ -215,9 +231,6 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
         modulos: modulos.map(({ id, titulo: nombre }) => ({ id, titulo: nombre.trim() })),
       }
       if (!curso) return cursos.crear({ ...entrada, ...(portada.tipo === 'nueva' && { portada: portada.entrada }) })
-      const modulosGuardados = modulosDe(curso)
-      const cambioModulos = modulos.length !== modulosGuardados.length ||
-        modulos.some(({ id, titulo }, indice) => id !== modulosGuardados[indice]?.id || titulo.trim() !== modulosGuardados[indice]?.titulo)
       if (publicar && !isDirty && !cambioModulos) return cursos.publicar(curso.id)
       const guardado = await cursos.actualizar(curso.id, entrada)
       return publicar ? cursos.publicar(guardado.id) : guardado
@@ -279,8 +292,12 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     cambiarErrorModulos(mensaje)
     return !mensaje && Object.keys(nuevosCobro).length === 0 && !errorPortada
   }
-  const enviar = (publicar: boolean) =>
-    handleSubmit(
+  const enviar = (publicar: boolean) => {
+    if (soloClasificacion && categoria) return (evento?: FormEvent) => {
+      evento?.preventDefault()
+      guardar.mutate({ datos: getValues(), publicar })
+    }
+    return handleSubmit(
       (datos) => {
         const errores: typeof erroresConvocatoria = {}
         if (configurarCupo) {
@@ -295,6 +312,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
       },
       () => validarExtra(),
     )
+  }
 
   const camposConError = [
     ...Object.keys(errors),
@@ -371,20 +389,12 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
           <Campo etiqueta="Descripción" obligatorio error={errors.descripcion?.message}>
             <Entrada placeholder="Describe de qué trata el curso" maxLength={5000} estado={estado('descripcion')} {...register('descripcion')} />
           </Campo>
+          <ClasificacionCurso valor={{ categoria, etiquetas }} categoriaGuardada={curso?.categoria} cerrado={cerrado} error={errors.categoria?.message}
+            cambiar={valor => {
+              setValue('categoria', valor.categoria, { shouldDirty: true, shouldValidate: true })
+              setValue('etiquetas', valor.etiquetas, { shouldDirty: true })
+            }} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Campo etiqueta="Categoría" obligatorio error={errors.categoria?.message}>
-              <Selector estado={estado('categoria')} {...register('categoria')}>
-                <option value="" disabled>
-                  Selecciona una categoría
-                </option>
-                {/* Un curso antiguo puede tener una categoría que ya no está en la lista */}
-                {[...new Set([...CATEGORIAS_CURSO, ...(curso ? [curso.categoria] : [])])].map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </Selector>
-            </Campo>
             <Campo etiqueta="Instructor asignado" obligatorio error={errors.instructorId?.message}>
               <Selector estado={estado('instructorId')} disabled={instructores.isPending || instructores.isError} {...register('instructorId')}>
                 <option value="" disabled>

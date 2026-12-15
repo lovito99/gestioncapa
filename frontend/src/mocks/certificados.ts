@@ -1,3 +1,4 @@
+import { avisar } from './avisos'
 import { pdfTextoDemo } from './pdfTexto'
 import { http, HttpResponse } from 'msw'
 import type { CertificadoDocumento } from '@/servicios/certificados'
@@ -67,9 +68,10 @@ function nuevoCodigo() {
 }
 
 /** Emite un certificado nuevo (lo usa el cierre del curso, 2.4) y devuelve su código. */
-export function emitirCertificado(datos: Omit<CertificadoGuardado, 'codigo' | 'estado' | 'reemplazadoPor' | 'emitidoEn'>) {
+export function emitirCertificado(datos: Omit<CertificadoGuardado, 'codigo' | 'estado' | 'reemplazadoPor' | 'emitidoEn'>, tipo: 'certificado' | 'correccion' = 'certificado') {
   const certificado: CertificadoGuardado = { ...datos, codigo: nuevoCodigo(), estado: 'VALIDO', reemplazadoPor: null, emitidoEn: new Date().toISOString() }
   certificados.push(certificado)
+  if (datos.agremiadoId) avisar(datos.agremiadoId, tipo, datos.curso, datos.cursoId ?? null)
   return certificado
 }
 
@@ -129,6 +131,7 @@ export const handlersCertificados = [
     if (!motivo.trim()) return error(422, 'VALIDACION', 'Ingresa el motivo de la anulación.', { motivo: 'Ingresa el motivo de la anulación.' })
     const { certificado, fallo: noVigente } = vigente(String(params.codigo))
     if (noVigente) return noVigente
+    if (certificado?.agremiadoId) avisar(certificado.agremiadoId, 'anulacion', certificado.curso, certificado.cursoId ?? null)
     Object.assign(certificado!, { estado: 'ANULADO', motivo: motivo.trim() })
     return new HttpResponse(null, { status: 204 })
   }),
@@ -145,7 +148,7 @@ export const handlersCertificados = [
     const { certificado, fallo: noVigente } = vigente(String(params.codigo))
     if (noVigente) return noVigente
     const { codigo: _codigo, estado: _estado, reemplazadoPor: _r, emitidoEn: _e, ...resto } = certificado!
-    const nuevo = emitirCertificado({ ...resto, nombre: nombre.trim(), motivo: motivo.trim() })
+    const nuevo = emitirCertificado({ ...resto, nombre: nombre.trim(), motivo: motivo.trim() }, 'correccion')
     Object.assign(certificado!, { estado: 'REEMPLAZADO', reemplazadoPor: nuevo.codigo })
     return HttpResponse.json({ codigo: nuevo.codigo }, { status: 201 })
   }),

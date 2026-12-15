@@ -44,6 +44,7 @@ export function DetalleCursoPagina() {
   const consulta = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id),
     refetchInterval:query=>query.state.data?.miInscripcion?.estadoEntrega==='RETENIDA' && query.state.data.miInscripcion.estadoFinanciero==='PAGADO'?3000:false })
   const inscripcion = useMutation({ mutationFn: () => cursos.inscribirme(id, consulta.data?.versionCobro, consulta.data?.miPrecio?.tipo), onSuccess: async (resultado) => {
+    void cache.invalidateQueries({ queryKey: ['avisos'] })
     await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] }), cache.invalidateQueries({ queryKey: ['historial'] }), cache.invalidateQueries({ queryKey: ['participante', 'clases'] })])
     cambiarConfirmando(false)
     if (resultado.estado === 'PENDIENTE_VERIFICACION') toast.info('Inscripción pendiente de verificación.')

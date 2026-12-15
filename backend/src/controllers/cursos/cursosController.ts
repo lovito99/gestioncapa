@@ -7,6 +7,21 @@ type ConPortada = FastifyRequest<{ Params: { id: string; version: string; varian
 /** `limiteCuerpoPortada` admite la portada en base64 dentro del JSON. */
 export function cursosController(servicio: CursosService, opciones: { limiteCuerpoPortada: number; origenWebCppp?: string }): FastifyPluginAsync {
   return async (app) => {
+    app.get("/api/admin/catalogo", async () => servicio.opcionesCatalogo());
+
+    for (const tipo of ["categorias", "etiquetas"] as const) {
+      app.post(`/api/admin/catalogo/${tipo}`, async (request, reply) =>
+        reply.code(201).send(await servicio.crearOpcion(tipo, request.body)));
+    }
+
+    app.delete("/api/admin/catalogo/categorias", async (request, reply) => {
+      await servicio.eliminarCategoria(request.query);
+      return reply.code(204).send();
+    });
+
+    app.put("/api/admin/cursos/:id/clasificacion", async (request: ConId) =>
+      servicio.actualizarClasificacion(request.params.id, request.body));
+
     app.put("/api/cursos/:id/portada", { bodyLimit: opciones.limiteCuerpoPortada }, async (request: ConId) => {
       const resultado = await servicio.guardarPortada(request.params.id, request.body);
       request.log.info({ cursoId: request.params.id, usuarioId: request.usuario!.id }, "Portada guardada");

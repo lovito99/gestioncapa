@@ -136,14 +136,30 @@ El frontend ya tiene estas pantallas con datos simulados. Su contrato completo e
 
 ## Base CPPP: catálogo público y sesiones
 
-`GET /api/publico/cursos` admite los filtros del catálogo paginado: `buscar`,
-`modalidad` (`PRESENCIAL`, `VIRTUAL`, `HIBRIDA`), `categoria`, `pagina` (1–100000)
-y `tamanoPagina` (1–50, por defecto 6). No requiere sesión. Devuelve
-`{ items, total, pagina, tamanoPagina, totalPaginas, categorias }`. Cada item
-incluye únicamente id, título, descripción, nombre del instructor, horas,
-modalidad, costo, cupos, cupos disponibles, categoría y fechas. Solo publica
-cursos publicados del CPPP con fecha final vigente o por confirmar.
-No incluye módulos, materiales, inscritos ni identificadores internos de personas.
+### HU-15 · Clasificación de cursos
+
+`GET /api/publico/cursos` y `GET /api/catalogo/cursos/pagina` admiten
+`buscar`, `modalidad` (`PRESENCIAL`, `VIRTUAL`, `HIBRIDA`, `GRABADO`),
+`categoria`, `etiqueta`, `cobro` (`PREVIO`, `CERTIFICADO`, `GRATUITO`),
+`pagina` (1–100000) y `tamanoPagina` (1–50, por defecto 6). Los filtros se
+combinan. Ambas rutas devuelven
+`{ items, total, pagina, tamanoPagina, totalPaginas, categorias, etiquetas }`.
+Las opciones de clasificación se calculan antes de filtrar. Cada curso incluye
+la categoría y las etiquetas manuales, opcionales en la ficha pública si
+están vacías. `etiqueta=Gratuito` selecciona los cursos de costo cero.
+La ruta pública no requiere sesión y solo lista publicaciones vigentes o
+sin fecha final. Omite materiales, módulos, inscritos e identificadores de personas.
+
+| Operación exclusiva de ADMIN | Datos y respuesta |
+|---|---|
+| `GET /api/admin/catalogo` | `200 { categorias, etiquetas }` con opciones manuales, incluidas las que aún no tienen cursos |
+| `POST /api/admin/catalogo/categorias` o `POST /api/admin/catalogo/etiquetas` | `{ nombre }` de 1 a 80 caracteres. Devuelve 201, 409 por nombre repetido sin distinguir mayúsculas o 422 por etiqueta reservada «Gratuito» |
+| `PUT /api/admin/cursos/:id/clasificacion` | Reemplaza `{ categoria, etiquetas }` por nombre en una transacción. Devuelve el curso, 404 si no existe, 409 si está cerrado o 422 por clasificación inválida. Usar `[]` para quitar las etiquetas |
+| `DELETE /api/admin/catalogo/categorias?nombre=Arte` | 204 si se eliminó, 404 si no existe o 409 `CATEGORIA_EN_USO` hasta reasignar borradores y publicados. Se conserva el historial de los cerrados |
+
+`POST /api/cursos` acepta `etiquetas` como lista de nombres distintos. Al enviarla
+se validan la categoría y las etiquetas registradas. Si se omite, se conserva el
+alta anterior con categoría libre y valor predeterminado `General`.
 
 HU-56 ofrece `GET /api/publico/cursos/vigentes`, con datos limitados a las tarjetas
 para la web del CPPP, paginación y enlaces absolutos. La consulta entre orígenes
@@ -699,6 +715,39 @@ Campos nuevos de `GET /api/pagos/:id`:
 - `venceEn`: fin del plazo para pagar (cuenta regresiva de la pantalla).
 - `POST /api/pagos/:id/efectivo` con un importe distinto del pago → `422 IMPORTE_NO_COINCIDE` con `fields.importe`.
 - El rechazo de un voucher envía uno de los motivos de `MOTIVOS_RECHAZO` (`servicios/pagos.ts`) o un texto libre.
+
+## HU-31 · Notificaciones personales
+
+La campana aparece en el encabezado con sesión. La actualización ocurre al
+abrirla, al volver a la pestaña y cada 30 segundos con la página visible.
+Abrir la lista mantiene el contador. Seleccionar un aviso registra la primera
+lectura antes de navegar. Si la solicitud falla, el panel permite reintentar.
+
+| Método y ruta | Comportamiento |
+|---|---|
+| `GET /api/notificaciones` | Devuelve `{ items, noLeidas, siguiente }` del titular en orden descendente de ID. `limite` admite 1–50 y por defecto vale 15. Pasar `siguiente` como `antesDe` para consultar la página anterior en el tiempo. Un cursor nulo indica el final. |
+| `PUT /api/notificaciones/:id/lectura` | Sin parámetros de usuario. Devuelve `200 { leidoEn }` y conserva la fecha en solicitudes repetidas. Un ID ajeno o inexistente devuelve 404. |
+
+Ambas rutas requieren autenticación (401) y devuelven `Cache-Control: private,
+no-store`. Las entradas inválidas devuelven 422. El contador incluye toda la
+bandeja. Cada aviso contiene `id`, `tipo`, `nombre` del curso o sesión,
+`cursoId`, `claseId`, `creadoEn` y `leidoEn`. Las fechas son ISO 8601.
+La lectura y los identificadores que no correspondan son nulos.
+
+| Tipo | Destino al abrir |
+|---|---|
+| `inscripcion` | Curso confirmado |
+| `inscripcionClase`, `sesionModificada`, `sesionCancelada` | Detalle de la clase |
+| `reserva`, `pago`, `rechazo` | Pago del curso |
+| `conciliacion` | Estado del curso, sin dar por confirmada la inscripción |
+| `certificado`, `correccion` | Mis certificados |
+| `anulacion` | Historial |
+
+La migración `0056-avisosUsuario.sql` inicia las bandejas vacías. Cada evento
+nuevo se guarda en su transacción y se deduplica por titular, tipo y evento.
+La reserva y su posterior confirmación son eventos distintos. El envío SMTP
+y la lectura personal son independientes. La demo conserva avisos en memoria
+durante la sesión de la aplicación y se reinicia al recargar.
 
 ## SCRUM-211 — Plantillas de correo con la identidad del CPPP (HU-29)
 

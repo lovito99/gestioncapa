@@ -1,0 +1,12 @@
+id: catalogo
+nombre: Catálogo
+numero: null
+estado: propuesto
+instrucciones: AGENTS.md
+historias:
+  - id: HU-15
+    titulo: Categorías y etiquetas de cursos
+    estado: implementada-pendiente-build
+    especificacion: hu-15/SPEC.md
+    plan: hu-15/plan.md
+    seguimiento: hu-15/todo.md

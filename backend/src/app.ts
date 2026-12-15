@@ -12,7 +12,7 @@ import { registrarAccesoSesiones } from './plugins/accesoSesiones.js';
 import { registrarHistorial } from './routes/historial.routes.js';
 import { registrarCursos } from "./routes/cursos.routes.js";
 import { registrarPagos } from './routes/pagos.routes.js';
-import { registrarCorreo } from './routes/notificaciones.routes.js';
+import { registrarAvisos, registrarCorreo } from './routes/notificaciones.routes.js';
 import { registrarRutasReuniones } from "./routes/reuniones.routes.js";
 import { registrarEventosJitsi } from "./routes/jitsi.routes.js";
 import Fastify from "fastify";
@@ -91,6 +91,7 @@ export async function buildApp(opciones: {
   await app.register(registrarCursos);
   await app.register(registrarPagos);
   await app.register(registrarCorreo);
+  await app.register(registrarAvisos);
   await app.register(registrarHistorial);
   await app.register(registrarUsuarios);
   await app.register(registrarInicio);

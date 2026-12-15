@@ -185,6 +185,7 @@ describe("Característica: Programar clase presencial", () => {
     const ruta = `/api/clases/${clase.id}`;
     const email = "maria.quispe@demo.cpppregion-cusco.com";
     assert.equal((await pedir("ADMIN", "POST", ruta + "/inscritos", { email })).statusCode, 201);
+    assert.equal((await pedir("ADMIN", "POST", ruta + "/inscritos", { email })).statusCode, 409);
     const horario = { fecha: "2031-03-11", horaInicio: "12:00", horaFin: "13:00" };
     assert.equal((await pedir("INSTRUCTOR", "POST", ruta + "/reprogramar", horario)).statusCode, 200);
     const motivo = "Cierre de sala <A>";
@@ -192,6 +193,9 @@ describe("Característica: Programar clase presencial", () => {
     const avisos = (await pool.query(`select tipo, destinatario, datos from "notificacionesCorreo"
       where "claseId"=$1 order by "creadoEn"`, [clase.id])).rows;
     assert.deepEqual(avisos.map(aviso => aviso.destinatario), [email, email]);
+    const campana = (await pedir("AGREMIADO", "GET", "/api/notificaciones")).json();
+    assert.deepEqual(campana.items.filter((item: { claseId: string }) => item.claseId === clase.id)
+      .map((item: { tipo: string }) => item.tipo), ["sesionCancelada", "sesionModificada", "inscripcionClase"]);
     const aviso = avisos[1];
     const correo = contenidoCorreo(aviso.tipo, "https://prueba.local", aviso.datos);
     assert.ok(correo.texto.includes(motivo));

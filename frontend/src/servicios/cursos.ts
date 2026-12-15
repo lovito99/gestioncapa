@@ -31,7 +31,7 @@ export type Curso = {
   impedimentoInscripcion?: { codigo: string; mensaje: string };
   id: string; titulo: string; descripcion: string; instructorId: string; instructorNombre: string;
   horasLectivas: number; modalidad: ModalidadCurso; costo: number; cupos: number;
-  categoria: string; fechaInicio: string | null; fechaFin: string | null; cuposDisponibles: number; inscrito?: boolean;
+  categoria: string; etiquetas?: string[]; fechaInicio: string | null; fechaFin: string | null; cuposDisponibles: number; inscrito?: boolean;
   tipoCertificado: 'PARTICIPACION' | 'APROBACION'; notaMinima: number; estado: 'BORRADOR' | 'PUBLICADO' | 'CERRADO';
   estadoInscripcion?: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'CANCELADA' | null;
   accesoContenido?: boolean;
@@ -68,11 +68,11 @@ export type FilaCertificado = { agremiado: { id: string; nombre: string }; cumpl
 export type CertificadosCurso = { curso: DetalleCurso; filas: FilaCertificado[]; evaluacionIndividual?: boolean }
 export type CursoEntrada = Pick<Curso, 'titulo' | 'descripcion' | 'instructorId' | 'horasLectivas' | 'modalidad' | 'costo' | 'cupos' | 'tipoCertificado'> & {
   modalidadCobro?: ModalidadCobro; plazoPagoMinutos?: number | null; precioGeneral?: number;
-  categoria?: string; fechaInicio?: string | null; fechaFin?: string | null;
+  categoria?: string; etiquetas?: string[]; fechaInicio?: string | null; fechaFin?: string | null;
   notaMinima?: number; modulos: ModuloEntrada[]
   cupoMinimo?: number | null; fechaCorte?: string | null;
 }
-/** Categorías que ofrece el formulario de curso; pendientes de confirmar con el CPPP */
+/** Opciones iniciales de la demostración. */
 export const CATEGORIAS_CURSO = ['Educación', 'Evaluación', 'Didáctica', 'Gestión escolar', 'Tecnología educativa', 'Seguridad y salud', 'General']
 export const MODALIDADES_CURSO = { PRESENCIAL: 'Presencial', VIRTUAL: 'Virtual', HIBRIDA: 'Híbrida', GRABADO: 'Grabado' } as const
 export const CERTIFICADOS_CURSO = { PARTICIPACION: 'Constancia de participación', APROBACION: 'Certificado de aprobación' } as const
@@ -88,14 +88,14 @@ export function leerPdfBase64(archivo: File): Promise<string> {
   })
 }
 export type MaterialEntrada = { titulo: string } & ({ tipo: 'PDF'; contenidoBase64: string } | { tipo: 'ENLACE' | 'VIDEO'; url: string })
-export type FiltrosCatalogo = { buscar?: string; modalidad?: string; categoria?: string; cobro?: string; pagina?: number; tamanoPagina?: number }
+export type FiltrosCatalogo = { buscar?: string; modalidad?: string; categoria?: string; etiqueta?: string; cobro?: string; pagina?: number; tamanoPagina?: number }
 /** Portada que se sube con el curso: JPG, PNG o WebP de hasta 1 MB (SCRUM-182). */
 export type PortadaEntrada = { nombre: string; tipo: 'image/jpeg' | 'image/png' | 'image/webp'; contenidoBase64: string }
 /** Enlace para compartir que abre la ficha pública del curso. */
 export type EnlaceCompartir = { url: string; enlaceCorto: string
   vistaPrevia?: { titulo: string; descripcion: string; categoria: string; imagen: { url: string; ancho: number; alto: number; tipo: string } | null } }
 export type CursoPublico = Pick<Curso, 'id' | 'titulo' | 'descripcion' | 'instructorNombre' | 'horasLectivas' | 'modalidad'
-  | 'costo' | 'cupos' | 'cuposDisponibles' | 'categoria' | 'fechaInicio' | 'fechaFin' | 'modalidadCobro' | 'plazoPagoMinutos'
+  | 'costo' | 'cupos' | 'cuposDisponibles' | 'categoria' | 'etiquetas' | 'fechaInicio' | 'fechaFin' | 'modalidadCobro' | 'plazoPagoMinutos'
   | 'versionCobro' | 'precioGeneral' | 'admiteExternos' | 'portadaUrl' | 'portadaFuentes'>
 /**
  * SCRUM-187 · Detalle público del curso (sin sesión). Las sesiones no traen la sala virtual,
@@ -105,7 +105,7 @@ export type CursoPublicoDetalle = CursoPublico & Pick<Curso, 'tipoCertificado' |
   /** `false` cuando ya pasó la fecha de fin: la ficha se consulta, pero no admite inscripciones (HU-40). */
   vigente?: boolean
   sesiones: Pick<SesionCurso, 'id' | 'nombre' | 'fecha' | 'horaInicio' | 'horaFin' | 'lugar' | 'modalidad'>[] }
-export type PaginaCatalogo<T = Curso> = { items: T[]; total: number; pagina: number; tamanoPagina: number; totalPaginas: number; categorias: string[] }
+export type PaginaCatalogo<T = Curso> = { items: T[]; total: number; pagina: number; tamanoPagina: number; totalPaginas: number; categorias: string[]; etiquetas?: string[] }
 /** Porcentaje de asistencia que pide el Figma cuando el curso no indica otro */
 export const REQUISITO_ASISTENCIA_POR_DEFECTO = 80
 
@@ -127,7 +127,16 @@ async function publicoDetalle(id: string): Promise<CursoPublicoDetalle> {
   return (await api.get<CursoPublicoDetalle>(`/publico/cursos/${id}`)).data
 }
 
+export type Clasificacion = { categoria: string; etiquetas: string[] }
+export type OpcionesCatalogo = { categorias: string[]; etiquetas: string[] }
+
 export const cursos = {
+  opciones: async () => (await api.get<OpcionesCatalogo>('/admin/catalogo')).data,
+  crearOpcion: async (tipo: keyof OpcionesCatalogo, nombre: string) =>
+    (await api.post<{ nombre: string }>(`/admin/catalogo/${tipo}`, { nombre })).data,
+  eliminarCategoria: async (nombre: string) => { await api.delete('/admin/catalogo/categorias', { params: { nombre } }) },
+  clasificar: async (id: string, datos: Clasificacion) =>
+    conValoresNuevos((await api.put<DetalleCurso>(`/admin/cursos/${id}/clasificacion`, datos)).data),
   definirPlazoPago: async (id: string, limite: string | null) =>
     conValoresNuevos((await api.put<DetalleCurso>(`/cursos/${id}/plazo-pago`, { limite })).data),
   reabrirPago: async (id: string, entrada: { limite: string; cuposAdicionales: number }) =>

@@ -1,4 +1,5 @@
-import { categoriasCatalogo } from '@/servicios/cursos'
+import { avisar } from './avisos'
+import { categoriasCatalogo, CATEGORIAS_CURSO } from '@/servicios/cursos'
 import { crearCursosDemo } from './cursosDemo'
 import { academicoPorUsuario } from './academico'
 import { http, HttpResponse } from 'msw'
@@ -186,10 +187,15 @@ const esquemaSesion = (fecha: z.ZodType<string>) => z.object({ nombre: titulo, f
   .transform(v => ({ ...v, lugar: v.lugar || 'Aula virtual', ...(v.modalidad === 'VIRTUAL' && { sede: undefined, aula: undefined, encargadoId: undefined, qrRotatorio: undefined }),
     ...(v.modalidad === 'PRESENCIAL' && { sala: undefined }) }))
 const fechaOpcional = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => { const d = new Date(`${v}T00:00:00Z`); return v.slice(0,4) !== '0000' && Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === v }).nullable().default(null)
+const categorias = new Set<string>([...categoriasCatalogo, ...CATEGORIAS_CURSO, ...cursosSimulados.map(c => c.categoria)])
+const etiquetas = new Set<string>()
+const nombreOpcion = z.string().trim().min(1).max(80)
+const asignadas = z.array(nombreOpcion.refine(valor => etiquetas.has(valor))).refine(lista => new Set(lista).size === lista.length)
+const clasificacion = z.object({ categoria: nombreOpcion.refine(valor => categorias.has(valor)), etiquetas: asignadas }).strict()
 const esquema = z.object({
   modalidadCobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(),
   plazoPagoMinutos: z.number().int().min(1).max(525600).nullable().optional(),
-  categoria: z.string().trim().min(1).max(80).default('General'),
+  categoria: nombreOpcion.default('General'), etiquetas: asignadas.optional(),
   fechaInicio: fechaOpcional, fechaFin: fechaOpcional,
   titulo, descripcion: z.string().trim().max(5000).default(''), instructorId: z.string(),
   horasLectivas: z.number().positive().max(10000), modalidad: z.enum(modalidadesCurso),
@@ -228,19 +234,23 @@ function resumenPublico(curso: DetalleCurso) {
   const { id, titulo, descripcion, instructorNombre, horasLectivas, modalidad, costo, cupos,
     cuposDisponibles, categoria, fechaInicio, fechaFin } = curso
   return { id, titulo, descripcion, instructorNombre, horasLectivas, modalidad, costo, cupos,
-    cuposDisponibles, categoria, fechaInicio, fechaFin, modalidadCobro: curso.modalidadCobro ?? (costo === 0 ? 'GRATUITO' : null),
+    cuposDisponibles, categoria, ...(curso.etiquetas?.length && { etiquetas: curso.etiquetas }), fechaInicio, fechaFin, modalidadCobro: curso.modalidadCobro ?? (costo === 0 ? 'GRATUITO' : null),
     precioGeneral: curso.precioGeneral ?? costo, portadaUrl: curso.portadaUrl ?? null, admiteExternos: true,
     plazoPagoMinutos: curso.plazoPagoMinutos ?? null, versionCobro: curso.versionCobro ?? 1 }
 }
 function catalogoPaginado(request: Request, publico = false, usuarioId = '') {
-  const consulta = z.object({ buscar: z.string().trim().max(160).default(''), categoria: z.string().min(1).max(80).optional(), modalidad: z.enum(modalidadesCurso).optional(), cobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(), pagina: z.coerce.number().int().min(1).max(100000).default(1), tamanoPagina: z.coerce.number().int().min(1).max(50).default(6) }).strict().safeParse(Object.fromEntries(new URL(request.url).searchParams))
+  const consulta = z.object({ buscar: z.string().trim().max(160).default(''), categoria: nombreOpcion.optional(), etiqueta: nombreOpcion.optional(), modalidad: z.enum(modalidadesCurso).optional(), cobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(), pagina: z.coerce.number().int().min(1).max(100000).default(1), tamanoPagina: z.coerce.number().int().min(1).max(50).default(6) }).strict().safeParse(Object.fromEntries(new URL(request.url).searchParams))
   if (!consulta.success) return error(422, 'Revisa los filtros y la página solicitada.')
-  const { buscar, categoria, modalidad, cobro, pagina, tamanoPagina } = consulta.data
+  const { buscar, categoria, etiqueta, modalidad, cobro, pagina, tamanoPagina } = consulta.data
   const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })
   const publicados = cursosSimulados.filter(c => c.estado === 'PUBLICADO' && (!publico || !c.fechaFin || c.fechaFin >= hoy))
-  const filtrados = publicados.filter(c => normalizar(c.titulo).includes(normalizar(buscar)) && (!categoria || c.categoria === categoria) && (!modalidad || disponibilidad(c).modalidad === modalidad) && (!cobro || modalidadCobroDe(c) === cobro)).sort((a,b) => Number(b.id)-Number(a.id))
-  return HttpResponse.json({ items: filtrados.slice((pagina-1)*tamanoPagina,pagina*tamanoPagina).map(c => publico ? resumenPublico(disponibilidad(c, '')) : disponibilidad(c, usuarioId)), total: filtrados.length, pagina, tamanoPagina, totalPaginas: Math.ceil(filtrados.length/tamanoPagina), categorias: [...categoriasCatalogo] })
+  const filtrados = publicados.filter(c => normalizar(c.titulo).includes(normalizar(buscar)) && (!categoria || c.categoria === categoria)
+    && (!etiqueta || (etiqueta === 'Gratuito' ? c.costo === 0 : c.etiquetas?.includes(etiqueta)))
+    && (!modalidad || disponibilidad(c).modalidad === modalidad) && (!cobro || modalidadCobroDe(c) === cobro)).sort((a,b) => Number(b.id)-Number(a.id))
+  return HttpResponse.json({ items: filtrados.slice((pagina-1)*tamanoPagina,pagina*tamanoPagina).map(c => publico ? resumenPublico(disponibilidad(c, '')) : disponibilidad(c, usuarioId)), total: filtrados.length, pagina, tamanoPagina, totalPaginas: Math.ceil(filtrados.length/tamanoPagina),
+    categorias: [...new Set([...categoriasCatalogo.filter(c => categorias.has(c)), ...publicados.map(c => c.categoria)])].sort(),
+    etiquetas: [...new Set(['Gratuito', ...publicados.flatMap(c => c.etiquetas ?? [])])].sort() })
 }
 
 function alcanceCertificacion(curso: DetalleCurso) {
@@ -262,7 +272,58 @@ export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PA
   }
 }
 
+export function avisarCambioSesion(sesion: Pick<SesionCurso, 'id' | 'nombre' | 'estado'>, cursoId?: string) {
+  const directos = inscripciones[sesion.id] ?? []
+  const curso = cursosSimulados.find(c => c.id === cursoId)
+  const destinatarios = new Set(directos)
+  if (curso) {
+    for (const id of inscripcionesCursosDemo.get(curso.id) ?? []) {
+      if (estadoInscripcionDemo(curso, id) !== 'PENDIENTE_PAGO') destinatarios.add(id)
+    }
+  }
+  for (const usuario of destinatarios) {
+    const claseId = directos.includes(usuario) ? sesion.id : null
+    avisar(usuario, sesion.estado === 'CANCELADA' ? 'sesionCancelada' : 'sesionModificada', sesion.nombre, cursoId ?? null, claseId)
+  }
+}
+
 export const handlersCursos = [
+  http.get(`${API}/admin/catalogo`, ({ request }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    return HttpResponse.json({ categorias: [...categorias].sort(), etiquetas: [...etiquetas].sort() })
+  }),
+  ...(['categorias', 'etiquetas'] as const).map(tipo => http.post(`${API}/admin/catalogo/${tipo}`, async ({ request }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const datos = z.object({ nombre: nombreOpcion }).strict().safeParse(await request.json())
+    if (!datos.success) return error(422, 'Indica un nombre válido.')
+    const { nombre } = datos.data
+    const opciones = tipo === 'categorias' ? categorias : etiquetas
+    if (tipo === 'etiquetas' && nombre.toLowerCase() === 'gratuito') return error(422, 'Gratuito se aplica según el costo.')
+    if ([...opciones].some(opcion => opcion.toLowerCase() === nombre.toLowerCase())) return error(409, 'Ya existe ese nombre.')
+    opciones.add(nombre)
+    return HttpResponse.json({ nombre }, { status: 201 })
+  })),
+  http.delete(`${API}/admin/catalogo/categorias`, ({ request }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const nombre = new URL(request.url).searchParams.get('nombre')?.trim()
+    if (!nombre || !categorias.has(nombre)) return error(404, 'La categoría ya no existe.')
+    if (cursosSimulados.some(c => c.estado !== 'CERRADO' && c.categoria === nombre)) {
+      return error(409, 'Reasigna los cursos en borrador o publicados antes de eliminar la categoría.')
+    }
+    categorias.delete(nombre)
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.put(`${API}/admin/cursos/:id/clasificacion`, async ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const curso = cursosSimulados.find(c => c.id === params.id)
+    if (!curso) return error(404, 'El curso no existe.')
+    if (curso.id === idCursoAulaDemo) return errorCursoAulaFijo()
+    if (curso.estado === 'CERRADO') return error(409, 'El curso está cerrado.')
+    const datos = clasificacion.safeParse(await request.json())
+    if (!datos.success) return error(422, 'Revisa la categoría y las etiquetas.')
+    Object.assign(curso, datos.data)
+    return HttpResponse.json(disponibilidad(curso, auth.usuario!.id))
+  }),
   http.get(`${API}/cursos/:id/aula`, ({ request, params }) => {
     const acceso = accesoAula(request, params.id)
     if ('fallo' in acceso) return acceso.fallo
@@ -428,6 +489,7 @@ export const handlersCursos = [
     if (!yaInscrito) {
       registrarFechaInscripcion(curso.id, auth.usuario!.id)
       const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
+      avisar(auth.usuario.id, pagoPrevio ? 'reserva' : 'inscripcion', curso.titulo, curso.id)
       estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
       cuposLiberados.delete(`${curso.id}:${auth.usuario!.id}`)
       if (pagoPrevio) {
@@ -449,6 +511,8 @@ export const handlersCursos = [
     if (!instructor) return error(422, 'Selecciona un instructor válido.')
     const curso: DetalleCurso = { ...datos.data, cuposDisponibles: datos.data.cupos, id: nuevoId(), instructorNombre: instructor.nombre, estado: 'BORRADOR', requisitoAsistencia: 80, sesiones: [],
       portadaUrl: portada.url, modulos: datos.data.modulos.map((m, i) => ({ ...m, id: nuevoId(), orden: i + 1, materiales: [] })) }
+    if (curso.etiquetas && !categorias.has(curso.categoria)) return error(422, 'Selecciona una categoría disponible.')
+    categorias.add(curso.categoria)
     cursosSimulados.push(curso)
     return HttpResponse.json(curso, { status: 201 })
   }),
@@ -644,8 +708,10 @@ export const handlersCursos = [
       if ([...agenda, ...extras ?? []].some(c => c.id !== sesion.id && c.estado === 'PROGRAMADA' && c.fecha === fecha && c.horaInicio < horaFin && horaInicio < c.horaFin)) {
         return error(409, 'El instructor ya tiene una clase en ese horario.', 'CONFLICTO_HORARIO')
       }
+      if (sesion.fecha === fecha && sesion.horaInicio === horaInicio && sesion.horaFin === horaFin) return HttpResponse.json(sesion)
       Object.assign(sesion, datos.data)
     }
+    avisarCambioSesion(sesion, curso?.id)
     return HttpResponse.json(sesion)
   })),
   // Editar una sesión del curso (S3 6.1): las clases sueltas siguen en handlers.ts (este devuelve undefined y pasa).
@@ -658,11 +724,16 @@ export const handlersCursos = [
     const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
     const datos = esquemaSesion(fecha).safeParse(cuerpo)
     if (!datos.success) return error(422, 'Completa los datos de la sesión con una fecha y un horario válidos.')
-    if (demo) { Object.assign(demo.sesion, datos.data); return HttpResponse.json(demo.sesion) }
+    if (demo) {
+      Object.assign(demo.sesion, datos.data)
+      avisarCambioSesion(demo.sesion, didactica.id)
+      return HttpResponse.json(demo.sesion)
+    }
     if (clases.some(c => c.id !== clase!.id && c.estado === 'PROGRAMADA' && c.instructor.id === clase!.instructor.id && c.fecha === datos.data.fecha && c.horaInicio < datos.data.horaFin && datos.data.horaInicio < c.horaFin)) {
       return error(409, 'El instructor ya tiene una clase en ese horario. Elige otro horario.', 'CONFLICTO_HORARIO')
     }
     Object.assign(clase!, datos.data)
+    avisarCambioSesion(clase!, cuerpo.cursoId)
     return HttpResponse.json(clase)
   }),
   http.post(`${API}/cursos/:id/sesiones`, async ({ request, params }) => {
