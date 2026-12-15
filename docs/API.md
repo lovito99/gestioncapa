@@ -994,6 +994,43 @@ pago cuando corresponda. El curso anterior se considera completado por mérito
 académico aunque su certificado esté retenido. El despliegue aplica primero la
 migración `0050-requisitosCurso.sql`. [Especificación de HU-44](esp/sprints/aprendizaje/hu-44/SPEC.md)
 
+## HU-45 · Trabajo final obligatorio
+
+El instructor asignado activa **Trabajo final obligatorio** en **Configurar
+requisitos**. La ficha del curso muestra el formulario de entrega al colegiado
+y la lista de trabajos al instructor. Esta funcionalidad usa la API real,
+igual que la configuración de HU-44.
+
+`PUT /api/cursos/:id/requisitos/configuracion` acepta el campo opcional
+`trabajo`. Por ejemplo, `{"plazo":"2035-08-12T18:30:00-05:00","notaMinima":14}`.
+El plazo lleva zona horaria y la interfaz usa la hora de Lima. Omitir el
+campo conserva la política anterior. El valor `null` desactiva el trabajo.
+La primera entrega fija ambas condiciones y la consulta de configuración
+devuelve `trabajoFijo: true`. El mínimo se aplica solo al trabajo.
+
+| Método y ruta | Acceso | Contrato |
+| --- | --- | --- |
+| `GET /api/cursos/:id/trabajos` | Instructor asignado o titular con acceso | Devuelve `{ trabajo, entregas }`. La política incluye plazo, nota mínima y `vencido`, o es nula. El colegiado ve solo su entrega. El PDF se descarga por separado. |
+| `POST /api/cursos/:id/trabajos` | Colegiado inscrito con acceso | Recibe `{ contenidoBase64 }` sin prefijo de URL. Devuelve 201 con `estado: ENTREGADO` y `entregadoEn`. |
+| `GET /api/cursos/:id/trabajos/:usuarioId/pdf` | Titular o instructor asignado | Devuelve el PDF adjunto como `trabajo.pdf`. |
+| `PUT /api/cursos/:id/trabajos/:usuarioId/calificacion` | Instructor asignado | Recibe `{ nota, comentario }`. Devuelve 200 con `estado: CALIFICADO` y `calificadoEn`. |
+
+La API comprueba que el archivo sea un PDF legible sin contraseña con al
+menos una página. El máximo es 5 MB (5 242 880 bytes antes de codificar).
+Devuelve 413 por exceso de tamaño, 422 por formato o campos inválidos, 403
+por falta de permiso y 409 por plazo vencido, entrega duplicada o calificación
+ya registrada. Las respuestas son privadas y llevan `Cache-Control: private,
+no-store`. La calificación admite de 0 a 20 con dos decimales y comentario
+obligatorio de hasta 2000 caracteres. El instructor puede calificar una
+entrega después de su vencimiento y antes del cierre.
+
+El avance y la certificación muestran `TRABAJO` entre los pendientes hasta
+alcanzar el mínimo. El cierre colectivo espera a que terminen las entregas
+pendientes con plazo abierto y se califiquen los trabajos recibidos.
+El instructor debe prever tiempo para la revisión dentro del plazo de cierre
+de siete días de HU-20. El despliegue requiere la migración
+`0058-trabajosCurso.sql`. [Especificación de HU-45](esp/sprints/aprendizaje/hu-45/SPEC.md)
+
 ## HU-42 — Convocatorias y pagos ante cancelaciones
 
 La creación del curso acepta `cupoMinimo` y `fechaCorte` opcionales. Si se

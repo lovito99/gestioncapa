@@ -70,3 +70,9 @@ sprint sin asignar hasta que el equipo lo confirme.
 Consulta la [especificación](hu-38/SPEC.md), el [plan](hu-38/plan.md) y el
 [seguimiento](hu-38/todo.md). Comprueba las cadenas de HU-44, los permisos
 por rol y los ciclos simultáneos.
+
+## HU-45
+
+Consulta la [especificación](hu-45/SPEC.md), el [plan](hu-45/plan.md) y el
+[seguimiento](hu-45/todo.md). Verifica el plazo, la privacidad del PDF y de
+la calificación, y el efecto en los requisitos de HU-44 y la emisión de HU-20.

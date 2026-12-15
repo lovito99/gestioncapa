@@ -8,7 +8,10 @@ import { consultarResultadosOficiales } from '../evaluaciones/evaluacionesReposi
 const error = (estado: number, codigo: string, mensaje: string) => new ErrorAplicacion(estado, codigo, mensaje);
 
 export const politicaRequisitos = (alias: string) => `(select jsonb_build_object('porcentaje', r.porcentaje, 'notaMinima', r."notaMinima",
-  'documentos', r.documentos, 'previoId', p."previoId"::text) from "requisitosCurso" r
+  'documentos', r.documentos, 'previoId', p."previoId"::text)
+  || case when r."plazoTrabajo" is null then '{}'::jsonb else jsonb_build_object('trabajo',
+    jsonb_build_object('plazo',r."plazoTrabajo",'notaMinima',r."notaMinimaTrabajo")) end
+  from "requisitosCurso" r
   left join "previosCurso" p on p."cursoId"=r."cursoId" where r."cursoId"=${alias}.id)`;
 
 // Los cursos históricos acreditan el requisito con una constancia emitida o retenida.
@@ -47,7 +50,8 @@ export async function configuracionRequisitos(id: string, instructor: number) {
         and not exists(select 1 from "leccionesYoutube" l where l."materialPdfId"=a.id) order by m.orden,a.id`, [id])).rows;
     const examen = (await cliente.query<{ notaMinima: number }>(`select e."notaMinima"::float8 from evaluaciones e
       where e."cursoId"=$1 and e.oficial and e."publicadaEn" is not null`, [id])).rows[0] ?? null;
-    return { requisitos: curso.requisitos, previoId: curso.previoId, previoAdministrado: curso.previoAdministrado, modalidad: curso.modalidad, disponibles, documentos, examen, fija: await requisitosFijos(cliente, id) };
+    const trabajoFijo = Boolean((await cliente.query('select 1 from "trabajosCurso" where "cursoId"=$1 limit 1', [id])).rowCount);
+    return { trabajoFijo, requisitos: curso.requisitos, previoId: curso.previoId, previoAdministrado: curso.previoAdministrado, modalidad: curso.modalidad, disponibles, documentos, examen, fija: await requisitosFijos(cliente, id) };
   });
 }
 
@@ -72,12 +76,24 @@ export async function guardarRequisitos(id: string, instructor: number, politica
       (await cliente.query('select 1 from "avanceContenido" where "cursoId"=$1 and "completadaEn" is not null limit 1', [id])).rowCount) {
       throw error(409, 'UMBRAL_EN_USO', 'El porcentaje no puede subir después de acreditar la finalización de un video.');
     }
-    await cliente.query(`insert into "requisitosCurso"("cursoId",porcentaje,"notaMinima",documentos) values($1,$2,$3,$4)
-      on conflict("cursoId") do update set porcentaje=excluded.porcentaje,"notaMinima"=excluded."notaMinima",documentos=excluded.documentos`,
-    [id, politica.porcentaje, politica.notaMinima, politica.documentos]);
+    const anterior = curso.requisitos?.trabajo;
+    const trabajo = politica.trabajo === undefined ? anterior : politica.trabajo;
+    const plazoAnterior = anterior ? Date.parse(anterior.plazo) : null;
+    const nuevoPlazo = trabajo ? Date.parse(trabajo.plazo) : null;
+    if (anterior?.notaMinima !== trabajo?.notaMinima || plazoAnterior !== nuevoPlazo) {
+      if ((await cliente.query('select 1 from "trabajosCurso" where "cursoId"=$1 limit 1', [id])).rowCount) {
+        throw error(409, 'TRABAJO_EN_USO', 'El trabajo ya tiene entregas. Conserva su plazo y nota mínima.');
+      }
+      if (nuevoPlazo !== null && nuevoPlazo <= Date.now()) throw error(422, 'PLAZO_INVALIDO', 'Elige un plazo de entrega futuro.');
+    }
+    await cliente.query(`insert into "requisitosCurso"("cursoId",porcentaje,"notaMinima",documentos,"plazoTrabajo","notaMinimaTrabajo")
+      values($1,$2,$3,$4,$5,$6) on conflict("cursoId") do update set porcentaje=excluded.porcentaje,
+      "notaMinima"=excluded."notaMinima",documentos=excluded.documentos,
+      "plazoTrabajo"=excluded."plazoTrabajo","notaMinimaTrabajo"=excluded."notaMinimaTrabajo"`,
+    [id, politica.porcentaje, politica.notaMinima, politica.documentos, trabajo?.plazo, trabajo?.notaMinima]);
     await cliente.query(`update cursos set tipo_certificado=$2,nota_minima=coalesce($3,nota_minima) where id=$1`,
       [id, politica.notaMinima === null ? 'PARTICIPACION' : 'APROBACION', politica.notaMinima]);
-    return politica;
+    return trabajo ? { ...politica, trabajo } : politica;
   });
 }
 
@@ -87,8 +103,10 @@ export async function resultadosRequisitos(cliente: Consultor, curso: { id: stri
     with materiales as (select a.* from materiales_curso a join modulos_curso m on m.id=a.modulo_id
       where m.curso_id=$1 and a.obligatorio and not exists(select 1 from "leccionesYoutube" l where l."materialVideoId"=a.id or l."materialPdfId"=a.id))
     select persona.id::text as titular,c."avanceMedido" as medido,s.sesiones,s.presentes,m.videos,m.documentos,
-      m."videosPendientes",m."documentosPendientes"
+      m."videosPendientes",m."documentosPendientes",
+      t."entregadoEn" is not null as "trabajoEntregado",t.nota::float8 as "notaTrabajo"
     from cursos c cross join unnest($2::bigint[]) persona(id)
+    left join "trabajosCurso" t on t."cursoId"=c.id and t."usuarioId"=persona.id
     cross join lateral (
       select count(*)::int as sesiones,count(a.id)::int as presentes from classes s
       left join attendances a on a.class_id=s.id and a.user_id=persona.id where s.curso_id=c.id and s.estado='PROGRAMADA'

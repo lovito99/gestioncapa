@@ -1,3 +1,4 @@
+import { crearPdfTexto } from '../../src/shared/pdf.js';
 import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -203,4 +204,98 @@ test('HU-38: impide ciclos directos, indirectos y simultáneos sin perder los v�
   assert.equal((await asignar(b, null)).statusCode, 200);
   const opuestas = await Promise.all([asignar(a, b), asignar(b, a)]);
   assert.deepEqual(opuestas.map(r => r.statusCode).sort(), [200, 422]);
+});
+
+test('HU-45: entrega privada, nota y comentario, con efecto en avance y certificación', async () => {
+  const id = await crearCursoCadena('Trabajo final');
+  const ruta = '/api/cursos/' + id;
+  const requisitos = ruta + '/requisitos';
+  const configurar = requisitos + '/configuracion';
+  const trabajos = ruta + '/trabajos';
+  const entrega = trabajos + '/' + personas[3];
+  const politica = { porcentaje: 80, documentos: false, previoId: null, notaMinima: null,
+    trabajo: { plazo: new Date(Date.now() + 86400000).toISOString(), notaMinima: 14 } };
+  const archivo = crearPdfTexto('Entrega', ['Conclusiones']);
+  const subir = (persona: number, pdf: Buffer) => pedir(persona, 'POST', trabajos, { contenidoBase64: pdf.toString('base64') });
+  const guardado = await pedir(1, 'PUT', configurar, politica);
+  assert.equal(guardado.statusCode, 200, guardado.body);
+  assert.equal((await pedir(3, 'GET', trabajos)).statusCode, 403);
+  await pool.query('insert into inscripciones_curso(curso_id,usuario_id) values($1,$2),($1,$3)', [id, personas[3], personas[4]]);
+  const sesion = (await pool.query(`insert into classes(curso_id,instructor_id,nombre,fecha,hora_inicio,hora_fin,lugar)
+    values($1,$2,'Final',(now() at time zone 'America/Lima')::date-1,'08:00','09:00','Aula') returning id`, [id, personas[1]])).rows[0].id;
+  for (const persona of [3, 4]) {
+    await pool.query('insert into enrollments(class_id,user_id) values($1,$2)', [sesion, personas[persona]]);
+    await pool.query('insert into attendances(class_id,user_id,created_by) values($1,$2,$3)', [sesion, personas[persona], personas[1]]);
+  }
+  const avance = async (persona: number) => (await pedir(persona, 'GET', requisitos)).json().avance;
+  assert.equal((await avance(3)).pendientes[0].tipo, 'TRABAJO');
+  for (const invalido of [Buffer.from('texto'), Buffer.from('%PDF-1.4\narchivo falso\n%%EOF')]) {
+    const fallo = await subir(3, invalido);
+    assert.equal(fallo.statusCode, 422);
+    assert.match(fallo.json().message, /PDF/);
+  }
+  const grande = await subir(3, Buffer.alloc(5242881));
+  assert.equal(grande.statusCode, 413);
+  assert.match(grande.json().message, /5 MB/);
+  const simultaneas = await Promise.all([subir(3, archivo), subir(3, archivo)]);
+  assert.deepEqual(simultaneas.map(r => r.statusCode).sort(), [201, 409]);
+  const anterior = { porcentaje: 80, documentos: false, previoId: null, notaMinima: null };
+  assert.equal((await pedir(1, 'PUT', configurar, anterior)).json().trabajo.notaMinima, 14);
+  const propia = await pedir(3, 'GET', trabajos);
+  assert.equal(propia.headers['cache-control'], 'private, no-store');
+  assert.equal(propia.json().entregas[0].estado, 'ENTREGADO');
+  assert.deepEqual((await pedir(4, 'GET', trabajos)).json().entregas, []);
+  assert.equal((await pedir(2, 'GET', trabajos)).statusCode, 403);
+  assert.equal((await pedir(0, 'GET', trabajos)).statusCode, 403);
+  for (const intruso of [0, 2, 4]) assert.equal((await pedir(intruso, 'GET', entrega + '/pdf')).statusCode, 403);
+  const pdf = await pedir(1, 'GET', entrega + '/pdf');
+  assert.deepEqual(pdf.rawPayload, archivo);
+  assert.match(pdf.headers['content-disposition'] as string, /attachment/);
+  assert.equal((await pedir(1, 'PUT', configurar, { ...politica, trabajo: null })).statusCode, 409);
+  const calificar = (persona: number, nota: number, comentario = 'Muy buen análisis.') =>
+    pedir(persona, 'PUT', entrega + '/calificacion', { nota, comentario });
+  for (const intruso of [0, 2, 3]) assert.equal((await calificar(intruso, 18)).statusCode, 403);
+  assert.equal((await calificar(1, 21)).statusCode, 422);
+  assert.equal((await calificar(1, 14, '  ')).statusCode, 422);
+  assert.equal((await avance(3)).cumple, false);
+  const cerrar = () => pedir(0, 'POST', ruta + '/cerrar', { excepciones: [] });
+  assert.equal((await cerrar()).json().code, 'TRABAJOS_SIN_CALIFICAR');
+  assert.equal((await calificar(1, 14)).statusCode, 200);
+  assert.equal((await cerrar()).json().code, 'PLAZO_TRABAJO_ABIERTO');
+  assert.equal((await calificar(1, 15)).statusCode, 409);
+  assert.equal((await avance(3)).cumple, true);
+  assert.equal((await subir(4, archivo)).statusCode, 201);
+  assert.equal((await pedir(1, 'GET', trabajos)).json().entregas.length, 2);
+  await pool.query(`update "requisitosCurso" set "plazoTrabajo"=now()-interval '1 second' where "cursoId"=$1`, [id]);
+  assert.equal((await pedir(1, 'PUT', trabajos + '/' + personas[4] + '/calificacion', { nota: 12.5, comentario: 'Revisa la conclusión.' })).statusCode, 200);
+  assert.equal((await avance(4)).cumple, false);
+  const cierre = await pedir(0, 'POST', ruta + '/cerrar', { excepciones: [] });
+  assert.equal(cierre.json().emitidos, 1, cierre.body);
+  const resultado = (await pedir(3, 'GET', trabajos)).json().entregas;
+  assert.equal(resultado.length, 1);
+  assert.equal(resultado[0].estado, 'CALIFICADO');
+  assert.equal(resultado[0].nota, 14);
+  assert.equal(resultado[0].comentario, 'Muy buen análisis.');
+  assert.equal((await avance(3)).completado, true);
+  assert.equal((await avance(4)).completado, false);
+});
+
+test('HU-45: la fecha del servidor y la inscripción controlan la entrega', async () => {
+  const id = await crearCursoCadena('Plazo final');
+  const ruta = '/api/cursos/' + id;
+  const enviar = () => pedir(3, 'POST', ruta + '/trabajos', { contenidoBase64: crearPdfTexto('Entrega', ['Texto']).toString('base64') });
+  const politica = { porcentaje: 80, documentos: false, previoId: null, notaMinima: null,
+    trabajo: { plazo: new Date(Date.now() + 86400000).toISOString(), notaMinima: 11 } };
+  assert.equal((await pedir(1, 'PUT', ruta + '/requisitos/configuracion', politica)).statusCode, 200);
+  assert.equal((await enviar()).statusCode, 403);
+  await pool.query('insert into inscripciones_curso(curso_id,usuario_id) values($1,$2)', [id, personas[3]]);
+  await pool.query(`update cursos set "estadoConvocatoria"='POSTERGADA' where id=$1`, [id]);
+  assert.equal((await pedir(3, 'GET', ruta + '/trabajos')).statusCode, 403);
+  assert.equal((await enviar()).statusCode, 403);
+  await pool.query(`update cursos set "estadoConvocatoria"='PENDIENTE' where id=$1`, [id]);
+  await pool.query(`update "requisitosCurso" set "plazoTrabajo"=now()-interval '1 second' where "cursoId"=$1`, [id]);
+  const tarde = await enviar();
+  assert.equal(tarde.statusCode, 409);
+  assert.match(tarde.json().message, /plazo/i);
+  assert.deepEqual((await pedir(3, 'GET', ruta + '/trabajos')).json().entregas, []);
 });

@@ -18,7 +18,7 @@ export function ConfiguracionRequisitosPagina() {
   const consulta = useQuery({ queryKey: clave, queryFn: () => requisitosCurso.configuracion(id), retry: false })
   const curso = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id) })
   const guardar = useMutation({ mutationFn: (datos: RequisitosCurso) => requisitosCurso.guardar(id, datos), onSuccess: async () => {
-    await Promise.all([clave, ['curso', id], ['cursos'], ['requisitosCurso'], ['avance', id]].map(queryKey => cache.invalidateQueries({ queryKey })))
+    await Promise.all([clave, ['curso', id], ['cursos'], ['requisitosCurso'], ['trabajos', id], ['avance', id]].map(queryKey => cache.invalidateQueries({ queryKey })))
   } })
 
   return <section className="mx-auto max-w-160 space-y-5 px-4 py-6 sm:py-10">
@@ -35,6 +35,7 @@ export function ConfiguracionRequisitosPagina() {
 
 function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRequisitos; guardar: (politica: RequisitosCurso) => Promise<unknown> }) {
   const inicial = datos.requisitos
+  const [trabajo, cambiarTrabajo] = useState(Boolean(inicial?.trabajo))
   const [examen, cambiarExamen] = useState(inicial ? inicial.notaMinima !== null : datos.examen !== null)
   const [ocupado, cambiarOcupado] = useState(false)
   const [guardado, cambiarGuardado] = useState(false)
@@ -48,6 +49,10 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
     try {
       await guardar({ porcentaje: Number(valores.get('porcentaje')), documentos: valores.has('documentos'),
         notaMinima: examen ? datos.examen?.notaMinima ?? Number(valores.get('nota')) : null,
+        trabajo: datos.trabajoFijo ? inicial?.trabajo ?? null : trabajo ? {
+          plazo: new Date(String(valores.get('plazoTrabajo')) + '-05:00').toISOString(),
+          notaMinima: Number(valores.get('notaTrabajo')),
+        } : null,
         previoId: datos.previoAdministrado ? datos.previoId : String(valores.get('previo') ?? '') || null })
       cambiarGuardado(true)
     } catch (fallo) {
@@ -77,6 +82,26 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
         <input name="documentos" type="checkbox" defaultChecked={inicial?.documentos ?? false} className="size-4 accent-brand" />
         Pide documentos obligatorios
       </label>
+      <fieldset disabled={datos.trabajoFijo} className="min-w-0 space-y-3">
+        <label className="flex items-center gap-3 text-sm font-medium text-ink">
+          <input type="checkbox" checked={trabajo} onChange={evento => cambiarTrabajo(evento.target.checked)} className="size-4 accent-brand" />
+          Trabajo final obligatorio
+        </label>
+        {trabajo && <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+          <Campo obligatorio etiqueta="Plazo de entrega (hora de Lima)">
+            <Entrada name="plazoTrabajo" type="datetime-local" required className="min-w-0"
+              defaultValue={inicial?.trabajo ? new Date(Date.parse(inicial.trabajo.plazo) - 5 * 3600000).toISOString().slice(0, 16) : ''} />
+          </Campo>
+          <Campo obligatorio etiqueta="Nota mínima del trabajo" ayuda="Sobre 20, independiente del examen.">
+            <Entrada name="notaTrabajo" type="number" min={0} max={20} step="0.01" required defaultValue={inicial?.trabajo?.notaMinima ?? 14} />
+          </Campo>
+        </div>}
+      </fieldset>
+      {trabajo && !datos.trabajoFijo && <p className="text-sm text-muted">
+        El plazo y la nota mínima quedarán fijos con la primera entrega.
+        {!grabado && ' Deja tiempo para calificar y cerrar el curso dentro de los siete días siguientes a la última sesión.'}
+      </p>}
+      {datos.trabajoFijo && <p className="text-sm text-muted">El plazo y la nota mínima están fijos porque ya hay entregas.</p>}
       <Campo etiqueta="Curso previo" ayuda={datos.previoAdministrado ? 'El administrador gestiona este vínculo.' : 'El colegiado debe completar este curso antes de inscribirse aquí.'}>
         <Selector name="previo" disabled={datos.previoAdministrado} defaultValue={datos.previoId ?? inicial?.previoId ?? ''}>
           <option value="">Ninguno</option>

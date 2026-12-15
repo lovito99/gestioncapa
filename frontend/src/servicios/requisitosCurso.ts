@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
-export type RequisitosCurso = { porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null }
-export type RequisitoPendiente = { tipo: 'ASISTENCIA' | 'VIDEO' | 'EXAMEN' | 'DOCUMENTOS'; mensaje: string; materiales?: string[] }
+export type PoliticaTrabajo = { plazo: string; notaMinima: number }
+export type RequisitosCurso = { trabajo?: PoliticaTrabajo | null; porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null }
+export type RequisitoPendiente = { tipo: 'ASISTENCIA' | 'VIDEO' | 'EXAMEN' | 'DOCUMENTOS' | 'TRABAJO'; mensaje: string; materiales?: string[] }
 type Opcion = { id: string; titulo: string }
 type PrevioCurso = { previoId: string | null; disponibles: Opcion[] }
-export type ConfiguracionRequisitos = { previoId: string | null; previoAdministrado: boolean; requisitos: RequisitosCurso | null; modalidad: string; disponibles: Opcion[];
+export type ConfiguracionRequisitos = { trabajoFijo: boolean; previoId: string | null; previoAdministrado: boolean; requisitos: RequisitosCurso | null; modalidad: string; disponibles: Opcion[];
   documentos: Opcion[]; examen: { notaMinima: number } | null; fija: boolean }
 type AvanceRequisitos = { previo: (Opcion & { completado: boolean }) | null; siguientes: Opcion[];
   avance: { cumple: boolean; completado: boolean; pendientes: RequisitoPendiente[] } | null }
