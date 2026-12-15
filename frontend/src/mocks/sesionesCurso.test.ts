@@ -116,3 +116,19 @@ it('HU-31: la campana de la demo separa titulares y conserva la primera lectura'
   expect((await llamar('PUT', ruta, 'p-1')).datos).toEqual(respuesta.datos)
   expect((await consultar()).datos.noLeidas).toBe(pagina.noLeidas - 1)
 })
+
+it('HU-38: demo valida la cadena y usa la finalización del titular', async () => {
+  const curso = await crear()
+  const ruta = '/admin/cursos/' + curso + '/previo'
+  await llamar('POST', '/cursos/' + curso + '/publicar')
+  const opciones = await llamar('GET', ruta)
+  const base = opciones.datos.disponibles.find((opcion: { titulo: string }) => opcion.titulo === 'Demo · Seguridad y primeros auxilios')
+  expect((await llamar('PUT', ruta, 'i-1', { previoId: base.id })).status).toBe(403)
+  expect((await llamar('PUT', ruta, 'u-admin-1', { previoId: base.id })).status).toBe(200)
+  expect((await llamar('PUT', '/admin/cursos/' + base.id + '/previo', 'u-admin-1', { previoId: curso })).status).toBe(422)
+  const inscribir = (usuario: string) => llamar('POST', '/cursos/' + curso + '/inscribirme', usuario, {})
+  expect((await inscribir('p-7')).datos).toMatchObject({ code: 'CURSO_PREVIO_PENDIENTE', message: expect.stringContaining(base.titulo) })
+  expect((await inscribir('p-1')).status).toBe(201)
+  expect((await llamar('PUT', ruta, 'u-admin-1', { previoId: null })).status).toBe(200)
+  expect((await inscribir('p-7')).status).toBe(201)
+})

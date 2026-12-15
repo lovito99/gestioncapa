@@ -64,3 +64,9 @@ sprint sin asignar hasta que el equipo lo confirme.
 - Registra rojo y verde por tarea y conserva las pruebas nuevas localmente.
   Aplica las listas de calidad y de seguridad del repositorio al revisar la
   entrega. El usuario ejecuta el build y las operaciones Git manualmente.
+
+## HU-38
+
+Consulta la [especificación](hu-38/SPEC.md), el [plan](hu-38/plan.md) y el
+[seguimiento](hu-38/todo.md). Comprueba las cadenas de HU-44, los permisos
+por rol y los ciclos simultáneos.

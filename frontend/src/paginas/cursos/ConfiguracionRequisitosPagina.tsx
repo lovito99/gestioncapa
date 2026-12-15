@@ -48,7 +48,7 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
     try {
       await guardar({ porcentaje: Number(valores.get('porcentaje')), documentos: valores.has('documentos'),
         notaMinima: examen ? datos.examen?.notaMinima ?? Number(valores.get('nota')) : null,
-        previoId: String(valores.get('previo') ?? '') || null })
+        previoId: datos.previoAdministrado ? datos.previoId : String(valores.get('previo') ?? '') || null })
       cambiarGuardado(true)
     } catch (fallo) {
       cambiarError(mensajeDeError(fallo, 'No pudimos guardar los requisitos.'))
@@ -77,8 +77,8 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
         <input name="documentos" type="checkbox" defaultChecked={inicial?.documentos ?? false} className="size-4 accent-brand" />
         Pide documentos obligatorios
       </label>
-      <Campo etiqueta="Curso previo" ayuda="El colegiado debe completar este curso antes de inscribirse aquí.">
-        <Selector name="previo" defaultValue={inicial?.previoId ?? ''}>
+      <Campo etiqueta="Curso previo" ayuda={datos.previoAdministrado ? 'El administrador gestiona este vínculo.' : 'El colegiado debe completar este curso antes de inscribirse aquí.'}>
+        <Selector name="previo" disabled={datos.previoAdministrado} defaultValue={datos.previoId ?? inicial?.previoId ?? ''}>
           <option value="">Ninguno</option>
           {datos.disponibles.map(curso => <option key={curso.id} value={curso.id}>{curso.titulo}</option>)}
         </Selector>

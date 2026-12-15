@@ -948,15 +948,47 @@ inscripciones y sus filas las agrupan por curso. Las fechas y horas de sesión
 usan el calendario de Lima y los pagos se expresan en céntimos. Véase la
 [especificación del panel](esp/sprints/acceso/hu-12/SPEC.md).
 
+## HU-38 · Curso previo requerido
+
+En la ficha del curso, el administrador selecciona **Curso previo requerido**
+y pulsa **Guardar curso previo**. La opción **Ninguno** elimina el vínculo.
+Se admiten cursos de otros instructores y un solo previo directo por curso.
+
+| Método y ruta | Acceso | Contrato |
+| --- | --- | --- |
+| `GET /api/admin/cursos/:id/previo` | Administrador | Devuelve `{ previoId, disponibles }`. Cada opción incluye `id` y `titulo`. Se ofrecen cursos publicados o cerrados, excepto el propio. |
+| `PUT /api/admin/cursos/:id/previo` | Administrador | Recibe y devuelve `{ previoId }` como cadena de dígitos o `null`. Se admite editar un borrador o un curso publicado. |
+| `GET /api/cursos/:id/requisitos` | Agremiado | Incluye `previo` con `id`, `titulo` y `completado`, o `null` si el curso carece de previo. |
+
+La gestión responde 403 a otros roles, 404 si falta el curso de destino y
+409 si se intenta editar uno cerrado. Un previo inexistente, en borrador o
+que forme un ciclo directo o indirecto produce `422 CURSO_PREVIO_INVALIDO`.
+Los cambios de HU-38 y HU-44 comparten el bloqueo de escritura de la cadena.
+
+La inscripción valida el previo del titular antes de reservar un cupo o
+crear un pago. El error `409 CURSO_PREVIO_PENDIENTE` identifica el curso
+que debe terminar. Las inscripciones vigentes conservan sus condiciones.
+Se aplica el criterio académico de HU-44. Para los cursos históricos con
+cierre colectivo se comprueba la constancia válida o retenida.
+
+La migración `0057-previosCurso.sql` traslada los vínculos de HU-44 a
+`previosCurso` y conserva la política de evaluación. Coordinar el cambio
+con la actualización del backend porque la columna `previoId` pasa a la
+nueva tabla. La demo conserva los vínculos en memoria hasta la recarga.
+[Especificación de HU-38](esp/sprints/aprendizaje/hu-38/SPEC.md)
+
 ## HU-44 — Requisitos para completar un curso
 
 | Método y ruta | Acceso | Contrato |
 | --- | --- | --- |
-| `GET /api/cursos/:id/requisitos/configuracion` | Instructor asignado | Política guardada, modalidad, PDF obligatorios, nota del examen oficial publicado, cursos previos disponibles y estado de edición. |
+| `GET /api/cursos/:id/requisitos/configuracion` | Instructor asignado | Política guardada, modalidad, PDF obligatorios, nota del examen oficial publicado, cursos previos disponibles, estado de edición, `previoId` y `previoAdministrado`. |
 | `PUT /api/cursos/:id/requisitos/configuracion` | Instructor asignado | `porcentaje` entero de 1 a 90, `notaMinima` de 0 a 20 o `null` para prescindir del examen, `documentos` booleano y `previoId` de la misma oferta o `null`. |
 | `GET /api/cursos/:id/requisitos` | Agremiado | Requisito de inscripción del titular, avance académico de su inscripción vigente y cursos siguientes publicados. |
 
-Una nueva inscripción con un curso previo pendiente responde `409 CURSO_PREVIO_PENDIENTE`.
+Cuando `previoAdministrado` es verdadero, el instructor debe conservar
+el `previoId` asignado por administración al editar la evaluación. Intentar
+cambiarlo devuelve `409 PREVIO_ADMINISTRADO`. Al retirar el vínculo, el
+instructor puede volver a elegir uno de su oferta.
 La emisión usa los requisitos de la inscripción y mantiene la retención por
 pago cuando corresponda. El curso anterior se considera completado por mérito
 académico aunque su certificado esté retenido. El despliegue aplica primero la
