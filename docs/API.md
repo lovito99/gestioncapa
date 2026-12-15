@@ -1052,3 +1052,38 @@ El proceso periódico encola el aviso de corte. Las decisiones y sus mensajes
 se guardan en la misma transacción. Las solicitudes conservan el pago de
 origen para su atención administrativa. En destino se aplica primero la
 migración `0051-convocatorias.sql`. [Especificación de HU-42](esp/sprints/programacion/hu-42/SPEC.md)
+
+## HU-46 · Programas de especialización
+
+La API real requiere la migración `0059-programas.sql`. Aplica las
+[reglas v2](esp/sprints/programas/hu-46/SPEC.md) en la transacción de alta
+y en la de emisión de cada aprobación, incluida la liberación por pago.
+
+| Método y ruta | Permiso | Resultado |
+| --- | --- | --- |
+| `GET /api/admin/programas` | ADMIN | Lista de programas con id, nombre, horasMinimas y títulos de los cursos. |
+| `POST /api/admin/programas` | ADMIN | Recibe nombre, horasMinimas y cursos (identificadores de texto). Responde 201 con el id. |
+| `GET /api/mis-programas/certificados` | AGREMIADO | Certificados vigentes propios con codigo, nombre del programa, horasLectivas y nota promedio. |
+| `GET /api/certificados/:codigo` | Público | Para el tipo PROGRAMA, curso contiene el nombre del programa. Se conservan los campos de estado, titular, horas y emisión. |
+| `GET /api/certificados/:codigo/documento` | Titular o ADMIN | Añade cursos con titulo y horasLectivas, fechas y nota promedio. |
+| `GET /api/certificados/:codigo/archivo` | Titular o ADMIN | Genera el PDF desde los datos guardados, con QR a /verificar/:codigo. |
+
+Ejemplo de alta con dos cursos de aprobación de 30 horas cada uno.
+
+```json
+{ "nombre": "Didáctica de las ciencias", "horasMinimas": 60, "cursos": ["12", "34"] }
+```
+
+El nombre es único sin distinguir mayúsculas (409). El mínimo debe ser positivo
+y alcanzable con los cursos seleccionados. Se admiten entre 2 y 100 cursos
+distintos de aprobación por solicitud. La validación devuelve 422 ante datos
+inválidos y el control de roles devuelve 403 para usuarios sin permiso.
+
+Cada certificado vigente de curso aporta sus horas y su nota acreditadas.
+La última aprobación debe emitirse como máximo en el aniversario del primer
+inicio, en fechas de Lima. Si la instantánea carece de inicio se usa la fecha
+del curso y, si falta, la inscripción. La corrección del nombre reemplaza el
+certificado de programa vigente y la anulación de una aprobación lo invalida.
+Las operaciones de corrección y anulación se hacen sobre certificados de curso.
+Los documentos del programa tienen código propio con prefijo `CPPP-P-`, llevan
+la marca de demostración y quedan fuera del total de horas de HU-34.

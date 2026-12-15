@@ -23,3 +23,10 @@ export function aFilaCierre(fila: { id: string; nombre: string; presentes: numbe
     porcentaje: fila.sesiones ? Math.round(fila.presentes * 10000 / fila.sesiones) / 100 : 0,
     cumple: fila.sesiones > 0 && fila.presentes * 100 >= fila.sesiones * requisitoAsistencia };
 }
+
+export type ProgramaEntrada = { nombre: string; horasMinimas: number; cursos: string[] };
+export type DocumentoPrograma = Pick<DatosDocumento, 'nombre' | 'curso' | 'horasLectivas' | 'fechaInicio' | 'fechaFin' | 'demo'> & {
+  tipo: 'PROGRAMA';
+  nota: number;
+  cursos: { titulo: string; horasLectivas: number }[];
+};
