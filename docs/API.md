@@ -258,14 +258,46 @@ Al completarse la revisión se vuelve al estado habitual de inscripción.
 
 Ver [operación de HU-33](esp/inscripcionCurso.md#hu-33--verificación-del-padrón).
 
+## HU-27 · Búsqueda de colegiados
+
+En **Usuarios**, el administrador busca cuentas con `GET /api/usuarios`.
+Los instructores y agremiados reciben 403 `SIN_PERMISO`.
+La respuesta lleva `Cache-Control: private, no-store`.
+
+| Parámetro | Comportamiento |
+| --- | --- |
+| `buscar` | Hasta 180 caracteres. Coincidencia parcial en nombre o correo sin distinguir mayúsculas. El DNI se compara como texto con los ocho dígitos, incluidos los ceros iniciales. |
+| `rol` | Opcional. Admite `agremiado`, `instructor` o `admin`. Si se omite se conservan todos los roles. |
+| `pagina` | Desde 1. La primera es la predeterminada. |
+| `tamanoPagina` | Entre 1 y 50, con 20 por defecto. |
+
+La respuesta contiene `{ items, total, pagina, tamanoPagina }`. El total incluye
+solo las cuentas que coinciden con los filtros. Sin coincidencias se devuelve
+200 con `items: []` y `total: 0`. La lista se ordena por nombre e identificador.
+
+Cada elemento contiene `id`, `nombre`, `email`, `rol`, `activo`, `dniParcial` y
+`habilitacion`. El listado sustituye el DNI íntegro por `dniParcial` con formato
+`•••• 1234` o `null`. En la edición se omite `dni` para conservar el documento registrado.
+
+La habilitación es independiente de la activación de la cuenta. Se obtiene del
+padrón de HU-33 sin registrar una solicitud de inscripción.
+
+| Habilitación | Significado |
+| --- | --- |
+| `HABILITADO` | DNI habilitado y vinculado a esta cuenta. |
+| `INHABILITADO` | El padrón vigente indica que el DNI está inhabilitado. |
+| `SIN_VINCULO` | Falta verificar que la cuenta sea del titular habilitado. |
+| `NO_ENCONTRADO` | El DNI no figura en el padrón vigente. |
+| `SIN_DNI` | La cuenta no tiene DNI registrado. |
+| `NO_DISPONIBLE` | El padrón está vacío, ausente o fuera de vigencia. |
+
+Ver [especificación y criterios de HU-27](esp/sprints/acceso/hu-27/SPEC.md).
+
 ## HU-35 · Usuarios y roles del CPPP
 
-Roles del contrato: `ADMIN`, `INSTRUCTOR`, `AGREMIADO`; en la base: `admin`,
-`instructor`, `agremiado`. `GET /usuarios` solo para administrador, paginado con
-`pagina`, `tamanoPagina` (máximo 50) y `buscar` por nombre/correo. Devuelve
-`{ items: [{ id, nombre, email, rol, activo }], total, pagina, tamanoPagina }`.
+Los roles de sesión son `ADMIN`, `INSTRUCTOR` y `AGREMIADO`. En la gestión
+de usuarios se usan `admin`, `instructor` y `agremiado`.
 
-<<<<<<< Updated upstream
 `POST /usuarios` crea una cuenta con `{ nombre, email, rol, activo, password,
 motivo }`; `PUT /usuarios/:id` actualiza los mismos campos sin `password`. El rol
 se envía en minúsculas. Ambos requieren motivo y registran actor y fecha en
@@ -275,7 +307,9 @@ administrativo ni desactivarla. Agremiados e instructores reciben 403.
 
 La lista de asistencia de sesión admite al administrador y al instructor
 asignado. El instructor ajeno recibe 403, incluso en sesiones sin curso.
-=======
+
+### HU-20 · Constancias
+
 La emisión de constancias presenciales gratuitas, el PDF privado y la verificación
 pública tienen backend persistente. Véase [HU-20](esp/certificados.md).
 La consulta pública del código excluye DNI, nota y motivos. El documento completo
@@ -288,7 +322,7 @@ El historial devuelve `horasAcumuladas: { total, porAnio: [{ anio, horas }] }` y
 documento (o las horas del curso para certificados históricos sin instantánea).
 El año de emisión corresponde a `America/Lima`. El filtro anual se aplica en la
 interfaz; el PDF contiene el total y todos los años. Ver [HU-34](esp/horasAcumuladas.md).
->>>>>>> Stashed changes
+
 # HU-53 — Cobro de cursos
 
 La creación y las respuestas comerciales añaden `modalidadCobro`

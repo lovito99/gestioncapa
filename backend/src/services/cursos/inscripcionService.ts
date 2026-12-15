@@ -1,3 +1,4 @@
+import { resultadoPadron } from "../../entities/cursos/afiliacion.js";
 import { randomUUID } from "node:crypto";
 import { aCentimos } from "../../dto/cursos/cobroDto.js";
 import type { Afiliacion, ResultadoPadron, Impedimento, OfertaCurso, ResultadoInscripcion, TipoPrecio } from "../../entities/cursos/curso.js";
@@ -35,12 +36,7 @@ export async function cotizar(afiliacionDe: (dni: string, usuarioId: number) => 
 }
 
 async function verificar(afiliacionDe: InscripcionTransaccion["afiliacion"], usuarioId: number, dni: string | null): Promise<ResultadoPadron> {
-  if (!dni) return "SIN_DNI";
-  const afiliacion = await afiliacionDe(dni, usuarioId);
-  if (!afiliacion) return "NO_DISPONIBLE";
-  if (afiliacion.habilitado === null) return "NO_ENCONTRADO";
-  if (!afiliacion.habilitado) return "INHABILITADO";
-  return afiliacion.vinculado ? "HABILITADO" : "SIN_VINCULO";
+  return resultadoPadron(Boolean(dni), dni ? await afiliacionDe(dni, usuarioId) : undefined);
 }
 
 function tarifaVerificada(resultado: ResultadoPadron, curso: Pick<OfertaCurso, "costo" | "precioGeneral">, dni: string | null): Cotizacion {
