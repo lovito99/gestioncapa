@@ -193,11 +193,11 @@ export async function descargarMaterialPdf(cursoId: string, moduloId: string, ma
   guardarDescargaPdf(await cursos.descargar(cursoId, moduloId, materialId))
 }
 
-export function guardarDescargaPdf(archivo: Blob) {
+export function guardarDescargaPdf(archivo: Blob, nombre = 'material.pdf') {
   const url = URL.createObjectURL(archivo)
   const enlace = document.createElement('a')
   enlace.href = url
-  enlace.download = 'material.pdf'
+  enlace.download = nombre
   enlace.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

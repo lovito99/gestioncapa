@@ -30,6 +30,7 @@ import { EtiquetaCategoria, EtiquetaCobro, EtiquetaModalidad, FilaDato, PortadaC
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
 import { SesionesDetalle } from './SesionesDetalle'
+import { TrabajoFinal } from './TrabajoFinal'
 import { CursoPrevio } from './CursoPrevio'
 import { useAvanceRequisitos } from '@/servicios/requisitosCurso'
 import { AvanceRequisitos } from './AvanceRequisitos'
@@ -101,6 +102,8 @@ export function DetalleCursoPagina() {
           </FilaDato>
         </dl>
         {!grabado && <SesionesDetalle sesiones={sesiones} gestion={(usuario?.rol === 'ADMIN' || puedeAgregar) && curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA'} />}
+        {!modoDemoActivo && !suspendido && curso.requisitosConfigurados && (puedeAgregar || (agremiado && inscripcionVigente && curso.accesoContenido !== false)) &&
+          <TrabajoFinal key={`trabajo-${id}-${usuario.id}`} cursoId={id} usuarioId={usuario.id} docente={puedeAgregar} cerrado={curso.estado === 'CERRADO'} />}
         {agremiado && curso.inscrito && !suspendido && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
         {agremiado && suspendido && (curso.tuvoInscripcion ? <MiConvocatoria cursoId={id} usuarioId={usuario.id} /> :
           <Aviso tipo="advertencia" titulo={curso.estadoConvocatoria === 'CANCELADA' ? 'Curso cancelado' : 'Curso postergado'} />)}

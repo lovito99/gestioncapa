@@ -215,6 +215,13 @@ export function crearCertificadosService({ repositorio, evaluaciones, crearConst
           throw error(422, 'EXCEPCION_NO_DISPONIBLE', 'La aprobación requiere la nota mínima y la asistencia estipulada.');
         }
         const filas = await filasCertificables(cliente, curso);
+        const trabajo = curso.requisitos?.trabajo;
+        if (trabajo && filas.some(fila => fila.pendientes?.some(p => p.estadoTrabajo === 'ENTREGADO'))) {
+          throw error(409, 'TRABAJOS_SIN_CALIFICAR', 'El instructor debe calificar los trabajos entregados antes del cierre.');
+        }
+        if (trabajo && Date.parse(trabajo.plazo) > Date.now() && filas.some(fila => fila.pendientes?.some(p => p.estadoTrabajo === 'PENDIENTE'))) {
+          throw error(409, 'PLAZO_TRABAJO_ABIERTO', 'Aún hay colegiados con plazo para entregar el trabajo final.');
+        }
         const razones = new Map(excepciones.map((e) => [e.agremiadoId, e.motivo]));
         if (razones.size !== excepciones.length || excepciones.some((e) => !filas.some((f) => f.agremiado.id === e.agremiadoId))) {
           throw error(422, 'EXCEPCION_INVALIDA', 'Cada excepción debe corresponder a un inscrito distinto del curso.');
