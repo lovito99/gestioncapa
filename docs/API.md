@@ -307,12 +307,9 @@ administrativo ni desactivarla. Agremiados e instructores reciben 403.
 
 La lista de asistencia de sesión admite al administrador y al instructor
 asignado. El instructor ajeno recibe 403, incluso en sesiones sin curso.
-<<<<<<< HEAD
-=======
 
 ### HU-20 · Constancias
 
->>>>>>> main
 La emisión de constancias presenciales gratuitas, el PDF privado y la verificación
 pública tienen backend persistente. Véase [HU-20](esp/certificados.md).
 La consulta pública del código excluye DNI, nota y motivos. El documento completo
@@ -325,10 +322,7 @@ El historial devuelve `horasAcumuladas: { total, porAnio: [{ anio, horas }] }` y
 documento (o las horas del curso para certificados históricos sin instantánea).
 El año de emisión corresponde a `America/Lima`. El filtro anual se aplica en la
 interfaz; el PDF contiene el total y todos los años. Ver [HU-34](esp/horasAcumuladas.md).
-<<<<<<< HEAD
-=======
 
->>>>>>> main
 # HU-53 — Cobro de cursos
 
 La creación y las respuestas comerciales añaden `modalidadCobro`
@@ -937,7 +931,7 @@ lectura pública, `/auth/me`, aceptación propia y logout HU-02. Publicar una ve
 nueva afecta a la siguiente petición, también con JWT ya abierto; no revierte
 operaciones autorizadas anteriormente. Estado/aceptaciones usan `private,no-store`.
 
-La migración aditiva `0053-consentimientoLegal.sql` no publica textos. El operador
+La migración aditiva `0063-consentimientoLegal.sql` no publica textos. El operador
 debe revisar un artefacto con `estado:"APROBADO"` y referencia real CPPP antes de
 ejecutar manualmente `npm run legal:publicar -w backend -- <archivo.json>`.
 El comando calcula huellas, serializa la publicación con aceptación, rechaza

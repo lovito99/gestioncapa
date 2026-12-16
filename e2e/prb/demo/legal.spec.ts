@@ -1,5 +1,6 @@
 import { test, expect } from '../../ayud/prueba'
 import { cuentas } from '../../ayud/datos'
+import { irPorMenu } from '../../ayud/menu'
 import { entrar } from '../../ayud/sesion'
 
 test('HU-57: la sesión abierta de demo renueva después de publicar sin aceptar por navegar', async ({ page }) => {
@@ -10,7 +11,7 @@ test('HU-57: la sesión abierta de demo renueva después de publicar sin aceptar
     const actual = await (await fetch('/api/legal/vigente')).json()
     modulo.publicarLegalDemo({ ...actual, revision: crypto.randomUUID(), terminos: { ...actual.terminos, version: 'demo-nueva', contenido: 'Otra versión sintética de demostración.' } })
   })
-  await page.getByRole('link', { name: /Catálogo/ }).first().click()
+  await irPorMenu(page, 'Catálogo')
   await expect(page).toHaveURL('/aceptar-condiciones')
   const [lectura] = await Promise.all([
     page.waitForEvent('popup'),

@@ -1,8 +1,5 @@
-<<<<<<< HEAD
 import { inyectarConLegal } from "../legalFixtures.js";
-=======
 import { prepararPadron } from './padronPrueba.js';
->>>>>>> main
 import assert from 'node:assert/strict';
 import { before,after,test,mock } from 'node:test';
 import { randomUUID } from 'node:crypto';

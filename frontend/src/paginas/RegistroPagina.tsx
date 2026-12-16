@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Eye, EyeOff } from 'lucide-react'
 import { useEffect, useState, type InputHTMLAttributes, type Ref } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { Link, Navigate,useLocation } from 'react-router-dom'
 import { camposAcademicos, sinNumeroSobrante } from '@/lib/academico'
 import { capacidades } from '@/lib/capacidades'
@@ -62,6 +62,7 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
   const [errorRegistro, setErrorRegistro] = useState<unknown>(null)
   const textos = useTextosLegales()
   const {
+    control,
     register,
     handleSubmit,
     setError,
@@ -75,25 +76,17 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
       ...(capacidades.datosAcademicos && { tieneTitulo: false }),
     },
   })
-<<<<<<< HEAD
+  const tieneTitulo = useWatch({ control, name: 'tieneTitulo' })
   useEffect(() => {
     setValue('revisionLegal', textos.data?.revision ?? '')
     resetField('aceptaTerminos')
     resetField('aceptaPrivacidad')
   }, [textos.data?.revision, setValue, resetField])
-=======
-  const acepta = useWatch({ control, name: 'aceptaPrivacidad' })
-  const tieneTitulo = useWatch({ control, name: 'tieneTitulo' })
->>>>>>> main
 
   const enviar = handleSubmit(async datos => {
     setErrorRegistro(null)
     try {
-<<<<<<< HEAD
-      await crear(datos)
-=======
-      await crear({ ...sinNumeroSobrante(datos), ...(version && { versionTerminos: version }) })
->>>>>>> main
+      await crear(sinNumeroSobrante(datos))
     } catch (error) {
       setErrorRegistro(error)
       if (!esApiError(error)) return
@@ -200,11 +193,7 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
             : <CasillasLegales paquete={textos.data} terminos={register('aceptaTerminos')} privacidad={register('aceptaPrivacidad')}
               errorTerminos={errors.aceptaTerminos?.message} errorPrivacidad={errors.aceptaPrivacidad?.message} />}
 
-<<<<<<< HEAD
-          <Boton type="submit" disabled={!textos.data || textos.isError} cargando={isSubmitting} className="h-12 w-full sm:h-10">
-=======
-          <Boton type="submit" disabled={!documento.isSuccess || documento.isFetching} cargando={isSubmitting} className="h-12 w-full sm:h-10 sm:w-auto sm:self-end">
->>>>>>> main
+          <Boton type="submit" disabled={!textos.isSuccess || textos.isFetching} cargando={isSubmitting} className="h-12 w-full sm:h-10 sm:w-auto sm:self-end">
             Crear cuenta
           </Boton>
         </form>

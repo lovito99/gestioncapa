@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { setupServer } from 'msw/node'
+import { usuarios } from './datos'
 import { handlers } from './handlers'
 import { publicarLegalDemo, reiniciarLegalDemo } from './legal'
 
@@ -26,6 +27,13 @@ it('B4/B5: publicar exige renovar sin perder lectura o sesión; aceptar es idemp
     expect((await respuesta.json()).code).toBe('CONSENTIMIENTO_PENDIENTE')
   }
   expect((await llamar('/perfil', 'PATCH', 'p-1', { celular: '987654321' })).status).toBe(403)
+  for (const [ruta, metodo] of [
+    ['/perfil/academico', 'PATCH'], ['/notificaciones', 'GET'], ['/notificaciones/1/lectura', 'PUT'],
+  ] as const) {
+    const respuesta = await llamar(ruta, metodo, 'p-1', metodo === 'GET' ? undefined : {})
+    expect(respuesta.status, ruta).toBe(403)
+    expect((await respuesta.json()).code).toBe('CONSENTIMIENTO_PENDIENTE')
+  }
   const me = await llamar('/auth/me')
   expect(me.status).toBe(200)
   expect((await me.json()).consentimiento.requiereAceptacion).toBe(true)
@@ -40,6 +48,30 @@ it('B4/B5: publicar exige renovar sin perder lectura o sesión; aceptar es idemp
   expect((await llamar('/participante/clases')).status).toBe(200)
   expect((await llamar('/inicio')).status).toBe(200)
   expect((await llamar('/perfil')).status).toBe(200)
+  expect((await llamar('/notificaciones')).status).toBe(200)
+})
+
+it('la cuenta nueva acepta la revisión antes de cambiar su contraseña temporal', async () => {
+  const cuenta = {
+    id: 'temporal-hu57', nombre: 'Docente', rol: 'AGREMIADO', cargo: 'Agremiado',
+    email: 'temporal-hu57@prueba.local', password: 'Temporal123', debeCambiarContrasena: true,
+  } as const
+  usuarios.push(cuenta)
+  try {
+    const cambiar = () => llamar('/auth/contrasena-temporal', 'POST', cuenta.id, { password: 'Definitiva123' })
+    const bloqueo = await cambiar()
+    expect(bloqueo.status).toBe(403)
+    expect((await bloqueo.json()).code).toBe('CONSENTIMIENTO_PENDIENTE')
+    const { revision } = await (await llamar('/legal/vigente')).json()
+    const aceptar = await llamar('/auth/consentimientos', 'POST', cuenta.id, {
+      revisionLegal: revision, aceptaTerminos: true, aceptaPrivacidad: true,
+    })
+    expect(aceptar.status).toBe(200)
+    expect((await cambiar()).status).toBe(204)
+    expect((await (await llamar('/auth/me', 'GET', cuenta.id)).json()).usuario.debeCambiarContrasena).toBeUndefined()
+  } finally {
+    usuarios.splice(usuarios.indexOf(cuenta), 1)
+  }
 })
 
 it('B1/B6: no acepta falsas decisiones, otra identidad ni revisión obsoleta', async () => {

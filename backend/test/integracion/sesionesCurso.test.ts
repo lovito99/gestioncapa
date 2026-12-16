@@ -1,8 +1,5 @@
-<<<<<<< HEAD
 import { inyectarConLegal } from "../legalFixtures.js";
-=======
 import { prepararPadron } from './padronPrueba.js';
->>>>>>> main
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -16,11 +13,7 @@ let app: FastifyInstance;
 const org = String(Date.now());
 const ajena = String(Number(org) + 1);
 const usuarios = new Map<string, { id: string; token: string }>();
-<<<<<<< HEAD
-const llamar = (usuario: string | null, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => inyectarConLegal(app, { method, url,
-=======
-const llamar = (usuario: string | null, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => app.inject({ method, url,
->>>>>>> main
+const llamar = (usuario: string | null, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => inyectarConLegal(app, { method, url,
   headers: usuario ? { authorization: `Bearer ${usuarios.get(usuario)!.token}` } : {}, ...(payload ? { payload } : {}) });
 async function curso(modalidad = 'PRESENCIAL') {
   const respuesta = await llamar('admin', 'POST', '/api/cursos', { titulo: 'Sesiones HU-13', instructorId: usuarios.get('docente')!.id,

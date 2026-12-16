@@ -1,8 +1,5 @@
-<<<<<<< HEAD
 import { inyectarConLegal } from "../legalFixtures.js";
-=======
 import { prepararPadron } from './padronPrueba.js';
->>>>>>> main
 import assert from 'node:assert/strict';
 import { before,after,test } from 'node:test';
 import { createServer,type Socket } from 'node:net';

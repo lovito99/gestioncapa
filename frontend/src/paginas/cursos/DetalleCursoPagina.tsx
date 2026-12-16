@@ -1,10 +1,6 @@
 import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
-<<<<<<< HEAD
-import { EnlacesLegales } from '@/components/legal/EnlacesLegales'
-import { useState, type FormEvent } from 'react'
-=======
 import { useCallback, useId, useState, type FormEvent } from 'react'
->>>>>>> main
+import { EnlacesLegales } from '@/components/legal/EnlacesLegales'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -143,12 +139,8 @@ export function DetalleCursoPagina() {
             <Link to={`/admin/cursos/${curso.id}/certificados`} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Evaluar inscritos</Link>}
           {publicar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(publicar.error, 'No pudimos publicar el curso.')}</p>}
         </div>}
-<<<<<<< HEAD
-        <EnlacesLegales />
-=======
         {usuario?.rol === 'ADMIN' && curso.estado !== 'CERRADO' && <CursoPrevio key={`previo-${id}`} cursoId={id} />}
-        <EnlaceTerminos className="text-sm font-semibold text-brand underline" />
->>>>>>> main
+        <EnlacesLegales />
       </aside>
     </div>
 

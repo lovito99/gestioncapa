@@ -92,7 +92,7 @@ se corrigió el test para inspeccionarlas por separado, sin cambiar el comportam
 ### Archivos y decisiones efectivas
 
 - Backend: `entities/dto/services/repositories/controllers/legal`, raíz
-  `routes/legal.routes.ts`, migración 0053 y `scripts/publicarLegal.ts`.
+  `routes/legal.routes.ts`, migración 0063 y `scripts/publicarLegal.ts`.
   Adaptaciones de auth clásica/Google, permisos, guard, `/me` y composición app.
 - Pruebas nuevas: `backend/test/legalService.test.ts`, `legalHttp.test.ts`,
   `legalGoogleService.test.ts`, `test/integracion/legal.test.ts` y `legalGoogle.test.ts`.
@@ -134,7 +134,7 @@ PostgreSQL, Redis, navegador, Google o SMTP de destino por las unitarias.
 Antes de activar en producción, CPPP debe completar y aprobar el texto final y
 referencia, conservación y derechos. Preparar artefacto con UUID estable nuevo,
 ambos textos sin marcadores y `estado:APROBADO`. El ejemplo actual es solo borrador.
-La migración 0053 se aplica manualmente y el operador autorizado publica el artefacto:
+La migración 0063 se aplica manualmente y el operador autorizado publica el artefacto:
 
 ```text
 npm run legal:publicar -w backend -- <ruta-al-artefacto-real-aprobado.json>
@@ -213,3 +213,38 @@ Los controles A, B y C siguen pendientes de integración con PostgreSQL y Redis,
 E2E y comprobación visual manual. La hora de Lima se revisó en el SQL sin
 ejecutarlo. También quedan pendientes el build manual, la migración y la
 publicación con aprobación institucional del CPPP.
+
+## Corrección de la versión duplicada de HU-57
+
+- El historial de `main` ocupa las versiones 0001 a 0062. Se mantuvo 0053 para
+  las verificaciones de inscripción de HU-33 y se renumeró el consentimiento
+  de HU-57 a `0063-consentimientoLegal.sql` sin cambiar su SQL.
+- El nuevo caso BD-08 de `backend/test/migraciones.test.ts` reprodujo el fallo
+  por dos archivos 0053. Tras la corrección, el planificador admitió los 63
+  archivos con historial vacío. Una comprobación adicional con las sumas de
+  verificación de `main` dejó únicamente 0063 pendiente y con el historial
+  completo no quedaron pendientes.
+- `npm test -w backend` aprobó 851 pruebas. Pasaron los tipos de fuentes y de
+  las pruebas enfocadas de migraciones y consentimiento. El chequeo global
+  de pruebas detectó marcadores de conflicto en nueve archivos de integración.
+- Estas comprobaciones no ejecutaron SQL. Migración real, integración, E2E y
+  build siguen pendientes de ejecución manual.
+
+## Corrección de conflictos de integración de HU-57
+
+- Se reprodujo TS1185 en nueve archivos de pruebas del backend, diez del
+  frontend y dos de E2E. Se conservaron la preparación del padrón, el
+  consentimiento de prueba y los casos de eliminación de sesiones.
+- Las primeras pruebas enfocadas detectaron dos registros académicos con el
+  contrato anterior y una ruta de demo sin bloqueo legal. Se actualizaron los
+  datos de prueba y se comprobó el bloqueo de perfil académico, notificaciones
+  y cambio de contraseña temporal hasta aceptar los textos vigentes.
+- Se recuperaron el padrón y la publicación sintética en la preparación de
+  `gestioncapa_e2e`. El escenario de primer ingreso en demo exige las dos
+  decisiones antes de cambiar una contraseña temporal.
+- `npm test` aprobó 851 pruebas de backend, 245 de frontend y 8 del servidor
+  web. Pasaron `npm run typecheck -w backend` y `tsc -p … --noEmit` para la
+  aplicación, la configuración de Vite y E2E. El lint del frontend terminó
+  sin errores y con tres advertencias en archivos sin cambios.
+- Se mantienen pendientes la migración real, integración, E2E, revisión visual
+  y build manual. La publicación requiere el texto aprobado por el CPPP.

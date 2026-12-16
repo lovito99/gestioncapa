@@ -236,14 +236,11 @@ export const handlers = [
       password: entrada.password,
     }
     usuarios.push(nuevo)
-<<<<<<< HEAD
     registrarAceptacionDemo(nuevo.id, entrada.revisionLegal)
-=======
     if (entrada.gradoAcademico && entrada.especialidad) {
       const { gradoAcademico, especialidad, tieneTitulo = false, numeroTitulo } = entrada
       academicoPorUsuario.set(nuevo.id, { gradoAcademico, especialidad, tieneTitulo, ...(tieneTitulo && { numeroTitulo }) })
     }
->>>>>>> main
     dnisRegistrados.add(entrada.dni)
     dniPorUsuario[nuevo.id] = entrada.dni
     const { password: _omitida, ...publico } = nuevo

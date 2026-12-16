@@ -1,10 +1,6 @@
-<<<<<<< HEAD
-import { categoriasCatalogo } from '@/servicios/cursos'
 import { rechazoLegalDemo } from './legal'
-=======
 import { avisar } from './avisos'
 import { categoriasCatalogo, CATEGORIAS_CURSO } from '@/servicios/cursos'
->>>>>>> main
 import { crearCursosDemo } from './cursosDemo'
 import { academicoPorUsuario } from './academico'
 import { http, HttpResponse } from 'msw'

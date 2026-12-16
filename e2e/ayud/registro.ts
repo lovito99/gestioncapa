@@ -29,18 +29,14 @@ export async function flujoRegistro(page: Page,curso?:{id:string;titulo:string})
     await page.getByRole('textbox', { name: 'Correo electrónico', exact: true }).fill(correo)
     await page.getByRole('textbox', { name: 'Celular', exact: true }).fill('987654321')
     await page.getByLabel(/^Contraseña/).fill('abcdefgh')
-<<<<<<< HEAD
-    await page.getByRole('checkbox', { name: /He leído y acepto los términos/ }).check()
-    await page.getByRole('checkbox', { name: /He leído y consiento el tratamiento/ }).check()
-=======
     // HU-59: con la API real estos campos siguen ocultos hasta que el backend los admita
     const grado = page.getByLabel('Grado académico')
     if (await grado.count()) {
       await grado.selectOption('BACHILLER')
       await page.getByLabel('Especialidad').fill('Educación primaria')
     }
-    await page.getByRole('checkbox', { name: /He leído y acepto/ }).check()
->>>>>>> main
+    await page.getByRole('checkbox', { name: /He leído y acepto los términos/ }).check()
+    await page.getByRole('checkbox', { name: /He leído y consiento el tratamiento/ }).check()
   }
   await llenar('invalido')
   await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()

@@ -15,9 +15,11 @@ const pedir = (ruta: string, usuario: string, metodo = 'GET', cuerpo?: unknown) 
 
 describe('HU-59: contrato simulado', () => {
   it('el registro guarda los datos académicos y el perfil los devuelve y actualiza', async () => {
+    const { revision } = await (await pedir('/legal/vigente', 'nadie')).json()
     const alta = await pedir('/auth/registro', 'nadie', 'POST', {
       dni: '70112233', nombres: 'Elena', apellidos: 'Huamán', email: 'elena@demo.pe', celular: '984111222', password: 'abcdefgh',
-      aceptaPrivacidad: true, gradoAcademico: 'BACHILLER', especialidad: 'Historia', tieneTitulo: false,
+      revisionLegal: revision, aceptaPrivacidad: true, aceptaTerminos: true,
+      gradoAcademico: 'BACHILLER', especialidad: 'Historia', tieneTitulo: false,
     })
     expect(alta.status).toBe(201)
     const { usuario } = await alta.json()
