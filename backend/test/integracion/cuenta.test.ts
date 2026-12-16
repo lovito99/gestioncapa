@@ -214,7 +214,7 @@ test("una identidad vinculada a Google vuelve a entrar con el correo actualizado
   }
 
   const anterior = await iniciarGoogle();
-  const solicitud = await google.inject({ method: "POST", url: "/api/perfil/correo", payload: { email: nuevo },
+  const solicitud = await inyectarConLegal(google, { method: "POST", url: "/api/perfil/correo", payload: { email: nuevo },
     headers: { authorization: `Bearer ${anterior.token}` } });
   assert.equal(solicitud.statusCode, 202, solicitud.body);
   const token = await tokenEntregado(nuevo, "Confirma");

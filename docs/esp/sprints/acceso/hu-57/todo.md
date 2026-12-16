@@ -248,3 +248,17 @@ publicación con aprobación institucional del CPPP.
   sin errores y con tres advertencias en archivos sin cambios.
 - Se mantienen pendientes la migración real, integración, E2E, revisión visual
   y build manual. La publicación requiere el texto aprobado por el CPPP.
+
+## Seguimiento de integración de cuenta y cierre de sesión
+
+- CI aprobó 622 de 624 casos antes del ajuste. En HU-28, la identidad de
+  Google usada para cambiar el correo carecía de aceptación vigente (403).
+  La prueba ahora prepara el consentimiento con `inyectarConLegal` en la
+  instancia de Google y mantiene la expectativa de respuesta 202.
+- En B5/B9, el JWT de prueba sin vencimiento impedía revocar la sesión (401).
+  Ahora se firma con `env.JWT_EXPIRES_IN` y se verifica que el instructor
+  siga pendiente antes del cierre (204) y que el token quede revocado (401).
+- Se reprodujeron ambos rechazos con Fastify en memoria y se comprobó la
+  autorización con las precondiciones corregidas. Pasaron los tipos del
+  backend y sus 851 pruebas unitarias. Falta repetir la integración en CI
+  con PostgreSQL y Redis para confirmar los dos casos completos.

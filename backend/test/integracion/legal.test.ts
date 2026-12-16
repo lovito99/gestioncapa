@@ -27,7 +27,8 @@ before(async () => {
   app = await buildApp();
   for (const role of ["admin", "agremiado", "instructor"]) {
     const persona = (await pool.query<{ id: number }>("insert into users(name,email,password_hash,role) values('Fixture legal',$1,'sin-acceso-por-clave',$2) returning id", [`legal-${marca}-${role}@prueba.local`, role])).rows[0]!;
-    personas.set(role, { id: Number(persona.id), token: app.jwt.sign({ sub: String(persona.id), jti: randomUUID() }) });
+    const token = app.jwt.sign({ sub: String(persona.id), jti: randomUUID() }, { expiresIn: env.JWT_EXPIRES_IN });
+    personas.set(role, { id: Number(persona.id), token });
   }
 });
 after(async () => {
@@ -125,8 +126,11 @@ test("B1/B2/B6: alta clásica valida en API y guarda cuenta, auditoría y acepta
 });
 
 test("B5/B9: logout está disponible pendiente y el token revocado deja de servir", async () => {
+  const sesion = await pedir("instructor", "/api/auth/me");
+  assert.equal(sesion.statusCode, 200, sesion.body);
+  assert.equal(sesion.json().consentimiento.requiereAceptacion, true);
   const salida = await app.inject({ method: "POST", url: "/api/auth/logout", headers: credencial("instructor") });
-  assert.equal(salida.statusCode, 204);
+  assert.equal(salida.statusCode, 204, salida.body);
   assert.equal((await aceptar("instructor")).statusCode, 401);
 });
 
