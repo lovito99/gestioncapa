@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -19,7 +20,7 @@ let fin: string;
 let sugerida: string;
 
 const pedir = (actor: number, method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: object) =>
-  app.inject({ method, url, headers: { authorization: `Bearer ${app.jwt.sign({ sub: usuarios[actor] })}` }, ...(payload && { payload }) });
+  inyectarConLegal(app, { method, url, headers: { authorization: `Bearer ${app.jwt.sign({ sub: usuarios[actor] })}` }, ...(payload && { payload }) });
 
 async function crear(titulo: string, opciones: Record<string, unknown>) {
   const respuesta = await pedir(0, 'POST', '/api/cursos', { titulo: `${titulo} ${marca}`, descripcion: 'Curso de prueba',
@@ -106,7 +107,7 @@ test('HU-42: alerta una sola vez, conserva inscripciones tras postergar y regist
   const postergada = await pedir(0, 'POST', `${ruta}/decidir`, { decision: 'POSTERGADA', version: 0, motivo: 'Cupo bajo' });
   assert.equal(postergada.statusCode, 200, postergada.body);
   assert.equal(postergada.json().confirmados, 2);
-  assert.equal((await app.inject({ url: `/api/publico/cursos/${curso}` })).statusCode, 404);
+  assert.equal((await inyectarConLegal(app, { url: `/api/publico/cursos/${curso}` })).statusCode, 404);
   const programa = await pedir(0, 'POST', `/api/cursos/${curso}/sesiones`, {
     nombre: 'Nueva sesión', fecha: inicio, horaInicio: '08:00', horaFin: '09:00', lugar: 'Aula de prueba',
   });

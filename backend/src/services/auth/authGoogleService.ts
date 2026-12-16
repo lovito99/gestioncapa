@@ -6,6 +6,8 @@ import type { IdentidadesGoogleRepository } from "../../repositories/auth/identi
 import type { IntentosGoogleRepository } from "../../repositories/auth/intentosGoogleRepository.js";
 import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import type { AuthService } from "./authService.js";
+import { esquemaConsentimiento } from "../../dto/legal/legalDto.js";
+import type { ConsentimientoLegal } from "../../entities/legal/legal.js";
 
 export type EnviarCodigoGoogle = (correo: string, codigo: string) => Promise<void>;
 
@@ -41,8 +43,8 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
       { details: { espera } });
   }
 
-  async function cambiar(ref: ReferenciaGoogle, anterior: string, nuevo: IntentoGoogle | null) {
-    if (!(await intentos.cambiar(ref, anterior, nuevo))) throw conflicto();
+  async function cambiar(ref: ReferenciaGoogle, anterior: string, nuevo: IntentoGoogle | null, venceEn?: number) {
+    if (!(await intentos.cambiar(ref, anterior, nuevo, venceEn))) throw conflicto();
   }
 
   async function pendiente(ref: ReferenciaGoogle) {
@@ -54,7 +56,7 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
       throw new ErrorAplicacion(409, "GOOGLE_CANCELADO", "Cancelaste el ingreso con Google. Puedes volver a intentarlo.");
     }
     if (actual.datos.fase !== "identidad") throw conflicto();
-    return { valor: actual.valor, datos: actual.datos };
+    return { valor: actual.valor, datos: actual.datos, venceEn: actual.venceEn };
   }
 
   async function decidir(estado: IdentidadPendiente): Promise<PasoGoogle> {
@@ -79,7 +81,7 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
 
   /** La primera transición decide entre confirmar y cancelar, antes de escribir en PostgreSQL. */
   async function completar(ref: ReferenciaGoogle, anterior: string, datos: IdentidadPendiente,
-    operacion: (limite: number) => Promise<UsuarioParaSesion | null>): Promise<PasoGoogle> {
+    operacion: (limite: number) => Promise<UsuarioParaSesion | null>, venceIdentidad?: number): Promise<PasoGoogle> {
     const confirmando = { fase: "finalizando", curso: datos.curso } as const;
     const valor = intentos.valor(ref, confirmando);
     const limite = Date.now() + 20000;
@@ -88,8 +90,8 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
     try {
       usuario = await operacion(limite);
     } catch (error) {
-      if (error instanceof ErrorAplicacion && error.code === 'CONSENTIMIENTO_DESACTUALIZADO') {
-        await cambiar(ref, valor, datos);
+      if (error instanceof ErrorAplicacion && ["VERSION_LEGAL_CAMBIO", "DOCUMENTO_LEGAL_NO_DISPONIBLE"].includes(error.code)) {
+        await cambiar(ref, valor, datos, venceIdentidad);
         throw error;
       }
       await intentos.cambiar(ref, valor, null);
@@ -200,11 +202,13 @@ export function crearAuthGoogleService({ proveedor, intentos, cuentas, auth, env
       return completar(ref, valor, datos, limite => cuentas.vincular(datos.identidad, cuenta, limite));
     },
 
-    async registrar(ref: ReferenciaGoogle, entrada: Omit<NuevoDocente, "email">, ip: string) {
-      const { datos, valor } = await pendiente(ref);
+    async registrar(ref: ReferenciaGoogle, entrada: Omit<NuevoDocente, "email"> & Partial<ConsentimientoLegal>, ip: string) {
+      const { revisionLegal, aceptaTerminos, aceptaPrivacidad, ...perfil } = entrada;
+      const consentimiento = esquemaConsentimiento.parse({ revisionLegal, aceptaTerminos, aceptaPrivacidad });
+      const { datos, valor, venceEn } = await pendiente(ref);
       if (!datos.correoConfirmado || await cuentas.vinculada(datos.identidad)) throw conflicto();
       await limitar("registro", ip, 10, 60);
-      return completar(ref, valor, datos, limite => cuentas.registrar(datos.identidad, entrada, limite));
+      return completar(ref, valor, datos, limite => cuentas.registrar(datos.identidad, perfil, limite, consentimiento), venceEn);
     },
 
     async cancelar(ref: ReferenciaGoogle) {

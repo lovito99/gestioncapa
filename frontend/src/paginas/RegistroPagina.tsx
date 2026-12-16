@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Eye, EyeOff } from 'lucide-react'
-import { useState, type InputHTMLAttributes, type Ref } from 'react'
+import { useEffect, useState, type InputHTMLAttributes, type Ref } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, Navigate,useLocation } from 'react-router-dom'
 import { camposAcademicos, sinNumeroSobrante } from '@/lib/academico'
@@ -8,7 +8,6 @@ import { capacidades } from '@/lib/capacidades'
 import { esquemaFormularioRegistro, esquemaRegistro as esquema, type FormularioRegistro as Formulario } from '@/lib/registro'
 import { useAuth } from '@/auth/useAuth'
 import { PaginaPublica } from '@/components/layout/Pagina'
-import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Alerta } from '@/components/ui/Alerta'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
@@ -16,10 +15,11 @@ import { CamposAcademicos } from '@/components/CamposAcademicos'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { Entrada } from '@/components/ui/Entrada'
 import { esApiError } from '@/lib/api'
-import { CPPP } from '@/lib/cppp'
+import { CasillasLegales } from '@/components/legal/CasillasLegales'
+import { Cargando, ErrorCarga } from '@/components/ui/Estados'
+import { useTextosLegales } from '@/servicios/legal'
 import { accesoConCurso,cursoDeBusqueda,destinoTrasAcceso } from '@/lib/retornoCurso'
 import { useRegistro } from '@/servicios/auth'
-import { useDocumentoConsentimiento } from '@/servicios/consentimiento'
 
 /** Entrada con botón para mostrar u ocultar la contraseña; recibe id y aria-* desde Campo. */
 function EntradaContrasena({
@@ -60,14 +60,13 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
   cancelar?: () => void
 }) {
   const [errorRegistro, setErrorRegistro] = useState<unknown>(null)
-  const [versionMarcada, cambiarVersionMarcada] = useState<string | null>()
-  const documento = useDocumentoConsentimiento()
-  const version = documento.data?.version ?? null
+  const textos = useTextosLegales()
   const {
     control,
     register,
     handleSubmit,
     setError,
+    setValue,
     resetField,
     formState: { errors, isSubmitted, isSubmitting },
   } = useForm<Formulario>({
@@ -77,26 +76,23 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
       ...(capacidades.datosAcademicos && { tieneTitulo: false }),
     },
   })
-  const acepta = useWatch({ control, name: 'aceptaPrivacidad' })
   const tieneTitulo = useWatch({ control, name: 'tieneTitulo' })
+  useEffect(() => {
+    setValue('revisionLegal', textos.data?.revision ?? '')
+    resetField('aceptaTerminos')
+    resetField('aceptaPrivacidad')
+  }, [textos.data?.revision, setValue, resetField])
 
   const enviar = handleSubmit(async datos => {
     setErrorRegistro(null)
-    if (!documento.isSuccess || documento.isFetching) return
-    if (versionMarcada !== version) {
-      resetField('aceptaPrivacidad')
-      setError('aceptaPrivacidad', { message: 'Lee y acepta el documento vigente para continuar.' })
-      return
-    }
     try {
-      await crear({ ...sinNumeroSobrante(datos), ...(version && { versionTerminos: version }) })
+      await crear(sinNumeroSobrante(datos))
     } catch (error) {
       setErrorRegistro(error)
       if (!esApiError(error)) return
-      if (esApiError(error, 'CONSENTIMIENTO_DESACTUALIZADO')) {
-        resetField('aceptaPrivacidad')
-        cambiarVersionMarcada(undefined)
-        await documento.refetch()
+      if (error.code === 'VERSION_LEGAL_CAMBIO') {
+        resetField('aceptaTerminos'); resetField('aceptaPrivacidad')
+        await textos.refetch()
       }
       for (const [campo, mensaje] of Object.entries(error.fields)) {
         if (campo in esquema.shape || campo in camposAcademicos) setError(campo as keyof Formulario, { message: mensaje })
@@ -191,37 +187,13 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
             />
           </Campo>}
 
-          <div>
-            {documento.isError && <Alerta tipo="error">No pudimos cargar el documento de consentimiento.{' '}
-              <button type="button" className="font-semibold underline" onClick={() => void documento.refetch()}>Reintentar</button>
-            </Alerta>}
-            <label className="flex items-start gap-2.5 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={Boolean(acepta && versionMarcada === version)}
-                disabled={!documento.isSuccess || documento.isFetching}
-                className="mt-0.5 size-4 shrink-0 accent-brand"
-                aria-invalid={errors.aceptaPrivacidad ? true : undefined}
-                aria-describedby={errors.aceptaPrivacidad ? 'privacidad-error' : undefined}
-                {...register('aceptaPrivacidad', { onChange: () => cambiarVersionMarcada(version) })}
-              />
-              <span>
-                {version ? <>He leído y acepto los <EnlaceTerminos version={version} otraPestana /> y el tratamiento de mis datos personales.</> : <>
-                He leído y acepto el{' '}
-                <a href={CPPP.avisoPrivacidad} target="_blank" rel="noreferrer" className="font-semibold text-brand underline underline-offset-2">
-                  aviso de privacidad
-                </a>{' '}
-                (Ley N.° 29733).</>}
-              </span>
-            </label>
-            {errors.aceptaPrivacidad && (
-              <p id="privacidad-error" className="mt-1.5 text-xs text-danger">
-                {errors.aceptaPrivacidad.message}
-              </p>
-            )}
-          </div>
+          <input type="hidden" {...register('revisionLegal')} />
+          {textos.isPending ? <Cargando texto="Cargando los textos que debes revisar…" /> : textos.isError
+            ? <ErrorCarga mensaje="No pudimos cargar los textos. Reintenta antes de crear tu cuenta." onReintentar={() => { void textos.refetch() }} />
+            : <CasillasLegales paquete={textos.data} terminos={register('aceptaTerminos')} privacidad={register('aceptaPrivacidad')}
+              errorTerminos={errors.aceptaTerminos?.message} errorPrivacidad={errors.aceptaPrivacidad?.message} />}
 
-          <Boton type="submit" disabled={!documento.isSuccess || documento.isFetching} cargando={isSubmitting} className="h-12 w-full sm:h-10 sm:w-auto sm:self-end">
+          <Boton type="submit" disabled={!textos.isSuccess || textos.isFetching} cargando={isSubmitting} className="h-12 w-full sm:h-10 sm:w-auto sm:self-end">
             Crear cuenta
           </Boton>
         </form>

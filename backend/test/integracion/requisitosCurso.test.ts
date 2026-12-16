@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { crearPdfTexto } from '../../src/shared/pdf.js';
 import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ let siguiente: string;
 let pdf: string;
 let video: string;
 const pedir = (persona: number, metodo: 'GET' | 'PUT' | 'POST', ruta: string, payload?: object) =>
-  app.inject({ method: metodo, url: ruta, headers: { authorization: `Bearer ${app.jwt.sign({ sub: personas[persona] })}` }, ...(payload && { payload }) });
+  inyectarConLegal(app, { method: metodo, url: ruta, headers: { authorization: `Bearer ${app.jwt.sign({ sub: personas[persona] })}` }, ...(payload && { payload }) });
 
 let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {

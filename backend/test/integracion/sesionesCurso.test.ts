@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -12,7 +13,7 @@ let app: FastifyInstance;
 const org = String(Date.now());
 const ajena = String(Number(org) + 1);
 const usuarios = new Map<string, { id: string; token: string }>();
-const llamar = (usuario: string | null, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => app.inject({ method, url,
+const llamar = (usuario: string | null, method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => inyectarConLegal(app, { method, url,
   headers: usuario ? { authorization: `Bearer ${usuarios.get(usuario)!.token}` } : {}, ...(payload ? { payload } : {}) });
 async function curso(modalidad = 'PRESENCIAL') {
   const respuesta = await llamar('admin', 'POST', '/api/cursos', { titulo: 'Sesiones HU-13', instructorId: usuarios.get('docente')!.id,
@@ -201,9 +202,9 @@ test('HU-13: las rutas de clases tampoco permiten acceso a sesiones de otro inst
     assert.equal((await llamar('otroDocente', 'GET', `/api/clases/0${id}${sufijo}`)).statusCode, 403);
   }
   assert.equal((await llamar('otroDocente', 'POST', `/api/clases/${id}/cancelar`)).statusCode, 403);
-  assert.equal((await app.inject({ method: 'HEAD', url: `/api/clases/${id}`, headers: { authorization: `Bearer ${usuarios.get('otroDocente')!.token}` } })).statusCode, 403);
+  assert.equal((await inyectarConLegal(app, { method: 'HEAD', url: `/api/clases/${id}`, headers: { authorization: `Bearer ${usuarios.get('otroDocente')!.token}` } })).statusCode, 403);
   assert.equal((await llamar('otroDocente', 'GET', '/api/clases')).statusCode,403);
-  const editar = (usuario: string, instructor: string) => app.inject({ method: 'PUT', url: `/api/clases/${id}`,
+  const editar = (usuario: string, instructor: string) => inyectarConLegal(app, { method: 'PUT', url: `/api/clases/${id}`,
     headers: { authorization: `Bearer ${usuarios.get(usuario)!.token}` }, payload: { ...sesion({ fecha: '2033-08-10' }), instructorId: usuarios.get(instructor)!.id } });
   assert.equal((await editar('otroDocente', 'docente')).statusCode, 403);
   assert.equal((await editar('admin', 'otroDocente')).statusCode, 422);

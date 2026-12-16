@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -28,7 +29,7 @@ describe("Característica: Entorno local reproducible", () => {
 
   for (const usuario of usuarios) {
     test(`AMB-02: Dado el seed, cuando ${usuario.role} ${usuario.email} inicia sesión, entonces recibe su rol`, async () => {
-      const respuesta = await app.inject({
+      const respuesta = await inyectarConLegal(app, {
         method: "POST",
         url: "/api/auth/login",
         payload: { email: usuario.email, password: usuario.password }

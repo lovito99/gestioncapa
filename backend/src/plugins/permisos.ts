@@ -8,7 +8,6 @@ export type Permiso = {
   acceso: "publico" | "autenticado" | "revocarSesion" | Rol[];
   /** Acción que crea, modifica o registra datos de negocio. */
   critica?: boolean;
-  permiteConsentimientoPendiente?: boolean;
 };
 
 const rolesGestionClases: Rol[] = ["ADMIN"];
@@ -107,6 +106,9 @@ export const permisos: Permiso[] = [
   ...['cierre','certificados'].map(accion => ({ metodo: 'GET' as const, ruta: `/api/cursos/:id/${accion}`, acceso: ['ADMIN'] as Rol[] })),
   ...['cerrar','excepciones','evaluar-inscripcion'].map(accion => ({ metodo: 'POST' as const, ruta: `/api/cursos/:id/${accion}`, acceso: ['ADMIN'] as Rol[], critica: true })),
   { metodo: "POST", ruta: "/api/auth/registro", acceso: "publico" },
+  { metodo: "GET", ruta: "/api/legal/vigente", acceso: "publico" },
+  { metodo: "GET", ruta: "/api/legal/versiones/:revision", acceso: "publico" },
+  { metodo: "POST", ruta: "/api/auth/consentimientos", acceso: ["AGREMIADO", "INSTRUCTOR"] },
   { metodo: "GET", ruta: "/api/publico/cursos", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/vigentes", acceso: "publico" },
   { metodo: "GET", ruta: "/api/publico/cursos/:id", acceso: "publico" },
@@ -164,9 +166,7 @@ export const permisos: Permiso[] = [
   { metodo: "POST", ruta: "/api/auth/google/enviar-codigo", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/google/verificar-correo", acceso: "publico" },
   { metodo: "POST", ruta: "/api/auth/google/cancelar", acceso: "publico" },
-  { metodo: "GET", ruta: "/api/auth/me", acceso: "autenticado", permiteConsentimientoPendiente: true },
-  { metodo: "GET", ruta: "/api/publico/terminos", acceso: "publico" },
-  { metodo: "POST", ruta: "/api/auth/consentimiento", acceso: ["AGREMIADO"], permiteConsentimientoPendiente: true, critica: true },
+  { metodo: "GET", ruta: "/api/auth/me", acceso: "autenticado" },
 
   { metodo: "GET", ruta: "/api/instructores", acceso: rolesGestionClases },
   { metodo: "GET", ruta: "/api/clases", acceso: rolesGestionClases },

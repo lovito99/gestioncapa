@@ -1,3 +1,4 @@
+import { rechazoLegalDemo } from './legal'
 import { avisar } from './avisos'
 import { categoriasCatalogo, CATEGORIAS_CURSO } from '@/servicios/cursos'
 import { crearCursosDemo } from './cursosDemo'
@@ -149,6 +150,8 @@ function acceso(request: Request, roles?: string[]) {
   const usuario = usuarios.find(u => u.activo !== false && request.headers.get('Authorization') === `Bearer demo-${u.id}`)
   if (!usuario) return { fallo: error(401, 'Tu sesión expiró. Vuelve a iniciar sesión.') }
   if (roles && !roles.includes(usuario.rol)) return { fallo: error(403, 'No tienes permiso para realizar esta acción.') }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { fallo: legal }
   return { usuario }
 }
 type AccesoAula = { fallo: ReturnType<typeof error> } | { curso: DetalleCurso; usuarioId: string; avance: number }

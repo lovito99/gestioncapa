@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { before,after,test } from 'node:test';
@@ -139,8 +140,8 @@ test('HU29: solo el administrador consulta resultados paginados sin datos de ent
   const app=await buildApp();
   try {
     const ruta='/api/admin/notificaciones/correo';
-    const pedir=(usuario: number, url: string) => app.inject({method:'GET',url,headers:{authorization:`Bearer ${app.jwt.sign({sub:String(usuario)})}`}});
-    assert.equal((await app.inject({method:'GET',url:ruta})).statusCode,401);
+    const pedir=(usuario: number, url: string) => inyectarConLegal(app, {method:'GET',url,headers:{authorization:`Bearer ${app.jwt.sign({sub:String(usuario)})}`}});
+    assert.equal((await inyectarConLegal(app, {method:'GET',url:ruta})).statusCode,401);
     assert.equal((await pedir(alumno,ruta)).statusCode,403);
     const respuesta=await pedir(admin,`${ruta}?tipo=COMPROBANTE&estado=INCIERTO&limite=1`);
     assert.equal(respuesta.statusCode,200,respuesta.body);

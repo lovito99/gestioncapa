@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { before, after, test, mock } from 'node:test';
@@ -24,7 +25,7 @@ const estaInscrito = (claseId: number, usuarioId: number) =>
 let app: FastifyInstance;
 const usuarios = new Map<string, { id: string; token: string }>();
 const marca = `hu53-${Date.now()}`;
-const llamar = (actor: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => app.inject({ method, url,
+const llamar = (actor: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => inyectarConLegal(app, { method, url,
   headers: actor ? { authorization: `Bearer ${usuarios.get(actor)!.token}` } : {}, ...(payload ? { payload } : {}) });
 const datos = (cambios: object = {}) => ({ titulo: 'HU53 cobro', instructorId: usuarios.get('docente')!.id,
   horasLectivas: 24, modalidad: 'PRESENCIAL', costo: 150.50, modalidadCobro: 'PREVIO', plazoPagoMinutos: 60,

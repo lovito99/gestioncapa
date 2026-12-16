@@ -1,5 +1,6 @@
 import { avisar, handlersAvisos } from './avisos'
 import { handlersUsuarios } from './usuarios'
+import { estadoLegalDemo, handlersLegales, registrarAceptacionDemo, rechazoLegalDemo, revisionLegalDemo } from './legal'
 import { handlersCuenta } from './cuenta'
 import { panelInicioDemo } from './inicio'
 import { esquemaRegistroSimulado } from '@/lib/registro'
@@ -68,6 +69,8 @@ function exigirRol(request: Request, ...roles: Rol[]) {
   const usuario = usuarioDe(request)
   if (!usuario) return { respuesta: noAutenticado() }
   if (!roles.includes(usuario.rol)) return { respuesta: sinPermiso() }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { respuesta: legal }
   return { usuario }
 }
 
@@ -171,6 +174,7 @@ function guardar(entrada: ClaseEntrada, id?: string) {
 }
 
 export const handlers = [
+  ...handlersLegales,
   ...handlersCuenta,
   ...handlersUsuarios,
   ...handlersCursos,
@@ -188,7 +192,6 @@ export const handlers = [
 
   // ---------- Autenticación ----------
   http.get(`${API}/auth/google/estado`, () => HttpResponse.json({ habilitado: false })),
-  http.get(`${API}/publico/terminos`, () => HttpResponse.json({ documento: null })),
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(400)
     const { email, password } = (await request.json()) as { email: string; password: string }
@@ -216,6 +219,7 @@ export const handlers = [
       return error(422, { code: 'VALIDACION', message: 'Revisa los campos indicados e intenta de nuevo.', fields })
     }
     const entrada = validacion.data
+    if (entrada.revisionLegal !== revisionLegalDemo()) return error(409, { code: 'VERSION_LEGAL_CAMBIO', message: 'Los textos cambiaron. Revisa la nueva versión.' })
     const email = entrada.email.trim().toLowerCase()
     if (dnisRegistrados.has(entrada.dni) || usuarios.some((u) => u.email === email)) {
       return error(409, {
@@ -232,6 +236,7 @@ export const handlers = [
       password: entrada.password,
     }
     usuarios.push(nuevo)
+    registrarAceptacionDemo(nuevo.id, entrada.revisionLegal)
     if (entrada.gradoAcademico && entrada.especialidad) {
       const { gradoAcademico, especialidad, tieneTitulo = false, numeroTitulo } = entrada
       academicoPorUsuario.set(nuevo.id, { gradoAcademico, especialidad, tieneTitulo, ...(tieneTitulo && { numeroTitulo }) })
@@ -248,12 +253,14 @@ export const handlers = [
     const usuario = usuarioDe(request)
     if (!usuario) return noAutenticado()
     const { password: _omitida, ...publico } = usuario
-    return HttpResponse.json({ usuario: publico })
+    return HttpResponse.json({ usuario: publico, consentimiento: estadoLegalDemo(usuario.id, usuario.rol) }, { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 
   http.get(`${API}/inicio`, ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return noAutenticado()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     return HttpResponse.json(panelInicioDemo(usuario), { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 

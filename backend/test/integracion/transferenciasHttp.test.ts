@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { before,after,test,mock } from 'node:test';
@@ -15,7 +16,7 @@ const voucher={tipo:'application/pdf',contenidoBase64:crearPdfTexto('Voucher fic
 
 let app:FastifyInstance;
 const usuarios=new Map<string,{id:string;token:string}>();
-const llamar=(actor:string|null,method:'GET'|'POST',url:string,payload?:object)=>app.inject({method,url,
+const llamar=(actor:string|null,method:'GET'|'POST',url:string,payload?:object)=>inyectarConLegal(app, {method,url,
   headers:actor?{authorization:`Bearer ${usuarios.get(actor)!.token}`}:{},...(payload?{payload}:{})});
 const configuracionAnterior={...env};
 let retirarPadron: (() => Promise<void>) | undefined;

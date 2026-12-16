@@ -185,22 +185,6 @@ Consultar [la matriz CPPP](enfoqueCppp.md) para distinguir API real y simulacion
 de sesión que el login. DNI/correo duplicados devuelven `409 CUENTA_YA_REGISTRADA`;
 los errores por campo usan `422 VALIDACION`. Consulta [el contrato completo](esp/registro.md).
 
-## HU-57 · Términos y consentimiento versionado
-
-`GET /api/publico/terminos` devuelve `{ documento }` sin sesión y con `no-store`.
-El documento incluye `version`, `terminos` y `privacidad`. Si aún no se publicó
-una versión, `documento` es `null`. `?version=…` permite consultar un texto anterior.
-
-Con un documento vigente, las altas de HU-50 y de Google requieren
-`aceptaPrivacidad: true` y `versionTerminos` igual a la versión mostrada. El
-servidor responde `409 CONSENTIMIENTO_DESACTUALIZADO` si cambia antes del alta.
-Para una cuenta de agremiado que deba renovar, `GET /api/auth/me` incluye
-`usuario.consentimientoPendiente` y las demás operaciones protegidas responden
-`403 CONSENTIMIENTO_PENDIENTE`. Se puede cerrar sesión y registrar la renovación
-con `POST /api/auth/consentimiento` y ambos campos de aceptación. La renovación
-devuelve `204` y repetirla para la misma versión conserva el registro original.
-Consulta el [procedimiento de publicación](esp/sprints/acceso/hu-57/publicacion.md).
-
 
 ## HU-41 · Iniciar sesión con Google
 
@@ -217,7 +201,7 @@ Los POST de Google exigen el `Origin` de GestionCapa. Las respuestas usan
 | `POST /vincular` | `{ intento, password }` | Vínculo tras confirmar la contraseña local y sesión HU-02. |
 | `POST /enviar-codigo` | `{ intento }` | 204 cuando se confirma el envío del código. |
 | `POST /verificar-correo` | `{ intento, codigo }` | Siguiente paso después de confirmar el buzón externo. |
-| `POST /registrar` | `{ intento, dni, nombres, apellidos, celular, aceptaPrivacidad, versionTerminos? }` | Alta y sesión de agremiado. El correo lo fija el servidor. La versión se exige cuando hay un texto vigente. |
+| `POST /registrar` | `{ intento, dni, nombres, apellidos, celular, aceptaPrivacidad }` | Alta y sesión de agremiado. El correo lo fija el servidor. |
 | `POST /cancelar` | `{ intento }` | 204 si se cancela o ya no está disponible. 409 si la confirmación de cuenta ya está en curso. |
 
 - Las respuestas de continuación indican `paso` y `curso`. Los pasos son
@@ -917,6 +901,45 @@ inscripciones vigentes que hayan contratado acceso previo.
 
 [Especificación HU-37](esp/sprints/aprendizaje/hu-37/SPEC.md).
 
+## HU-57 · Términos y consentimiento versionado
+
+`GET /api/legal/vigente` y `GET /api/legal/versiones/:revision` son públicos.
+Devuelven `{revision,publicadaEn,terminos,privacidad}`; cada texto contiene
+`version`, `titulo`, `contenido` UTF-8 y `huella` SHA-256. Una revisión es un UUID v4;
+solo hay paquetes publicados, inmutables. Revisión inexistente: 404; formato inválido:
+422; sin publicación vigente: 503 `DOCUMENTO_LEGAL_NO_DISPONIBLE`.
+
+Las altas clásica y Google ahora requieren, además de los campos anteriores,
+`aceptaTerminos:true`, `aceptaPrivacidad:true` y `revisionLegal` del paquete mostrado.
+Un cuerpo antiguo sin esos campos se rechaza con 422, nunca se completa la decisión
+implícitamente. La transacción confirma cuenta, auditoría, aceptación y vínculo Google
+cuando corresponda. Un cambio de revisión antes del commit produce 409
+`VERSION_LEGAL_CAMBIO`; el intento Google recupera su plazo original para reintentar.
+
+`POST /api/auth/consentimientos`, para INSTRUCTOR/AGREMIADO autenticado, acepta solo
+`{revisionLegal,aceptaTerminos:true,aceptaPrivacidad:true}`. Devuelve 200
+`{revisionLegal,aceptadaEnLima}`. Repetir la misma decisión vigente conserva la primera
+fecha ISO con `-05:00`. Identidad y fecha no se reciben del cliente.
+
+`GET /api/auth/me` conserva `user`/`usuario` y añade `consentimiento` con
+`aplica`, `requiereAceptacion`, `disponible`, `revisionVigente`, `revisionAceptada`
+y `aceptadaEnLima`. ADMIN no está sujeto al bloqueo ni obtiene una aceptación ficticia.
+Las cuentas históricas no se migran como aceptadas. Cada petición privada de
+AGREMIADO/INSTRUCTOR requiere la revisión vigente: pendiente devuelve 403
+`CONSENTIMIENTO_PENDIENTE` con `details.revisionVigente`. Permanecen disponibles
+lectura pública, `/auth/me`, aceptación propia y logout HU-02. Publicar una versión
+nueva afecta a la siguiente petición, también con JWT ya abierto; no revierte
+operaciones autorizadas anteriormente. Estado/aceptaciones usan `private,no-store`.
+
+La migración aditiva `0063-consentimientoLegal.sql` no publica textos. El operador
+debe revisar un artefacto con `estado:"APROBADO"` y referencia real CPPP antes de
+ejecutar manualmente `npm run legal:publicar -w backend -- <archivo.json>`.
+El comando calcula huellas, serializa la publicación con aceptación, rechaza
+borradores/marcadores y no modifica ni reactiva revisiones anteriores. Una repetición
+idéntica del paquete vigente es idempotente. Sin texto aprobado no activar esta entrega
+en producción: los accesos afectados fallan cerrado sin paquete disponible.
+
+[Especificación y evidencias HU-57](esp/sprints/acceso/hu-57/SPEC.md).
 ## HU-23 — Reportes de capacitación
 
 Rutas exclusivas de **ADMIN**, con respuesta privada y sin caché. Las fechas

@@ -45,7 +45,6 @@ function servicio(acceso = accesoFalso(), registrados: unknown[] = []) {
   };
   return crearAuthService({
     usuarios, acceso,
-    consentimiento: { leerDocumentoConsentimiento: async () => null, aceptarConsentimiento: async () => {} },
     claves: { cifrar: async (clave) => `hash:${clave}`, comparar: async (clave, hash) => hash === `hash:${clave}` },
     configuracion: { ADMIN_NAME: "Admin", ADMIN_EMAIL: "Admin@CPPP.local", ADMIN_PASSWORD: "clave-admin" }
   });
@@ -85,7 +84,8 @@ describe("T-26 auth: inicio de sesión", () => {
 });
 
 describe("T-26 auth: registro", () => {
-  const datos = { dni: "12345678", nombres: "Ana", apellidos: "Ríos", email: "ana@cppp.local", celular: "912345678", password: "abcdefgh", aceptaPrivacidad: true as const };
+  const datos = { dni: "12345678", nombres: "Ana", apellidos: "Ríos", email: "ana@cppp.local", celular: "912345678", password: "abcdefgh", aceptaPrivacidad: true as const,
+    aceptaTerminos: true as const, revisionLegal: "57c54000-0000-4000-8000-000000000001" };
 
   test("registra con la clave cifrada", async () => {
     const registrados: unknown[] = [];

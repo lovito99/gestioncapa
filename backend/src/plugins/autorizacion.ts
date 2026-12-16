@@ -13,17 +13,17 @@ export type UsuarioAutenticado = {
 export type ControlesAcceso = {
   tokenRevocado?: (token: string) => Promise<boolean>;
   limitar?: (usuarioId: number) => Promise<number>;
+  exigirConsentimiento?: (usuario: UsuarioAutenticado) => Promise<void>;
 };
 
 /** Debe devolver null si el usuario no existe o está inactivo. */
-export type BuscarUsuario = (id: number) => Promise<(UsuarioAutenticado & { versionSesion?: number | undefined; consentimientoPendiente?: string | null }) | null>;
+export type BuscarUsuario = (id: number) => Promise<(UsuarioAutenticado & { versionSesion?: number | undefined }) | null>;
 
 declare module "fastify" {
   interface FastifyRequest {
     usuario?: UsuarioAutenticado;
     versionSesion?: number;
     expiracionParaRevocar?: number;
-    consentimientoPendiente?: string | null;
   }
 }
 
@@ -88,7 +88,9 @@ export function crearGuard(buscarUsuario: BuscarUsuario, controles: ControlesAcc
       const { id: usuarioId, email, name, role } = usuario;
       request.usuario = { id: usuarioId, email, name, role };
       request.versionSesion = version;
-      request.consentimientoPendiente = usuario.consentimientoPendiente ?? null;
+      const excepcion = (request.method === "GET" || request.method === "HEAD") && request.routeOptions.url === "/api/auth/me"
+        || request.method === "POST" && request.routeOptions.url === "/api/auth/consentimientos";
+      if (!excepcion && controles.exigirConsentimiento) await controles.exigirConsentimiento(usuario);
     };
 }
 
@@ -123,14 +125,8 @@ export function registrarAutorizacion(app: FastifyInstance, buscarUsuario: Busca
 
       const guard = permiso.acceso === "revocarSesion" ? requerirSesionParaRevocar
         : permiso.acceso === "autenticado" ? requerirRol() : requerirRol(...permiso.acceso);
-      opciones.preHandler = [guard, ...(permiso.permiteConsentimientoPendiente ? [] : [comprobarConsentimiento]), ...[opciones.preHandler ?? []].flat()];
+      opciones.preHandler = [guard, ...[opciones.preHandler ?? []].flat()];
       return;
     }
   });
 }
-
-const comprobarConsentimiento: preHandlerAsyncHookHandler = async (request, reply) => {
-  if (request.consentimientoPendiente) return reply.header('Cache-Control', 'no-store').code(403).send({
-    code: 'CONSENTIMIENTO_PENDIENTE', message: 'Lee y acepta el documento vigente para acceder a tu cuenta.'
-  });
-};

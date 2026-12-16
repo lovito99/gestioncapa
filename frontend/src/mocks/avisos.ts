@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { Aviso } from '@/servicios/avisos'
+import { rechazoLegalDemo } from './legal'
 
 const api = import.meta.env.VITE_API_URL ?? '/api'
 const bandejas = new Map<string, Aviso[]>()
@@ -13,10 +14,12 @@ export function avisar(usuarioId: string, tipo: Aviso['tipo'], nombre: string, c
 
 const sinSesion = () => HttpResponse.json({ code: 'NO_AUTENTICADO', message: 'Inicia sesión.' }, { status: 401 })
 
-export const handlersAvisos = (usuarioDe: (request: Request) => { id: string } | undefined) => [
+export const handlersAvisos = (usuarioDe: (request: Request) => { id: string; rol: string } | undefined) => [
   http.get(`${api}/notificaciones`, ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return sinSesion()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     const consulta = new URL(request.url).searchParams
     const limite = Number(consulta.get('limite') ?? 15)
     const antesDe = consulta.get('antesDe')
@@ -34,6 +37,8 @@ export const handlersAvisos = (usuarioDe: (request: Request) => { id: string } |
   http.put(`${api}/notificaciones/:id/lectura`, ({ request, params }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return sinSesion()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     const aviso = bandejas.get(usuario.id)?.find(item => item.id === params.id)
     if (!aviso) return HttpResponse.json({ code: 'AVISO_NO_EXISTE', message: 'El aviso no está disponible.' }, { status: 404 })
     aviso.leidoEn ??= new Date().toISOString()

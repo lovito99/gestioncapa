@@ -47,8 +47,15 @@ import { AccesoGooglePagina } from '@/paginas/AccesoGooglePagina'
 import { SinPermisoPagina } from '@/paginas/SinPermisoPagina'
 import { ContrasenaTemporalPagina } from '@/paginas/ContrasenaTemporalPagina'
 import { ConsentimientoPagina, TerminosPagina } from '@/paginas/TerminosPagina'
+import { TextoLegalPagina } from '@/paginas/legal/TextoLegalPagina'
+import { AceptarCondicionesPagina } from '@/paginas/legal/AceptarCondicionesPagina'
 
 export const router = createBrowserRouter([
+  { path: '/terminos/:version', element: <TerminosPagina /> },
+  { path: '/consentimiento', element: <ConsentimientoPagina /> },
+  { path: '/terminos', element: <TextoLegalPagina tipo="terminos" /> },
+  { path: '/privacidad', element: <TextoLegalPagina tipo="privacidad" /> },
+  { path: '/aceptar-condiciones', element: <AceptarCondicionesPagina /> },
   { path: '/', element: <PortadaPagina /> },
   { path: '/capacitaciones', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
   { path: '/capacitaciones/:id', element: <PaginaPublica><PaginaPublicaCursoPagina /></PaginaPublica> },
@@ -57,8 +64,6 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPagina /> },
   { path: '/login/google', element: <AccesoGooglePagina /> },
   { path: '/registro', element: <RegistroPagina /> },
-  { path: '/terminos/:version?', element: <TerminosPagina /> },
-  { path: '/consentimiento', element: <ConsentimientoPagina /> },
   { path: '/recuperar', element: <RecuperarPagina /> },
   { path: '/contrasena-temporal', element: <ContrasenaTemporalPagina /> },
   { path: '/confirmar-correo', element: <ConfirmarCorreoPagina /> },

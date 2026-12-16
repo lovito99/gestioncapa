@@ -35,6 +35,7 @@ import { RegistroCompacto, rutaParaLog } from "./plugins/registroCompacto.js";
 import { pool } from "./shared/database.js";
 import { verificarMigraciones } from "./shared/migraciones.js";
 import { ensureRedis } from "./shared/redis.js";
+import { legalRoutes, legalService } from "./routes/legal.routes.js";
 
 export async function buildApp(opciones: {
   consultarYoutube?: ConsultarYoutube; googleOidc?: GoogleOidc; enviarCodigoGoogle?: EnviarCodigoGoogle; enviarCorreoCuenta?: EnviarCorreoCuenta;
@@ -79,7 +80,7 @@ export async function buildApp(opciones: {
   registrarErrores(app);
   registrarAuditoria(app);
   // Antes de registrar rutas: cada una recibe el guard de la matriz de permisos.
-  registrarAutorizacion(app, findUserById, { tokenRevocado, limitar: limitarPeticiones });
+  registrarAutorizacion(app, findUserById, { tokenRevocado, limitar: limitarPeticiones, exigirConsentimiento: legalService.exigir });
   registrarAccesoSesiones(app);
   // No migra: exige que la base esté al día (npm run migrate) antes de aceptar tráfico.
   await verificarMigraciones(pool);
@@ -87,6 +88,7 @@ export async function buildApp(opciones: {
   await ensureRedis();
   await app.register(healthRoutes);
   await app.register(authRoutes);
+  await app.register(legalRoutes);
   await app.register(registrarCuenta(opciones));
   await app.register(registrarAuthGoogle(opciones));
   await app.register(clasesRoutes);

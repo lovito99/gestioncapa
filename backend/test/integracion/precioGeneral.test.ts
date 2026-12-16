@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { after, before, test, type TestContext } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -35,7 +36,7 @@ after(async () => {
 });
 
 function pedir(method: 'POST' | 'PATCH' | 'GET', url: string, payload?: object, token?: string) {
-  return app.inject({ method, url, ...(payload ? { payload } : {}), headers: token ? { authorization: `Bearer ${token}` } : {} });
+  return inyectarConLegal(app, { method, url, ...(payload ? { payload } : {}), headers: token ? { authorization: `Bearer ${token}` } : {} });
 }
 
 function altaCurso(datos: object = {}) {

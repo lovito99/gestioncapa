@@ -1,10 +1,10 @@
 import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
 import { useCallback, useId, useState, type FormEvent } from 'react'
+import { EnlacesLegales } from '@/components/legal/EnlacesLegales'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/useAuth'
-import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
@@ -140,7 +140,7 @@ export function DetalleCursoPagina() {
           {publicar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(publicar.error, 'No pudimos publicar el curso.')}</p>}
         </div>}
         {usuario?.rol === 'ADMIN' && curso.estado !== 'CERRADO' && <CursoPrevio key={`previo-${id}`} cursoId={id} />}
-        <EnlaceTerminos className="text-sm font-semibold text-brand underline" />
+        <EnlacesLegales />
       </aside>
     </div>
 

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { esquemaAcademico, sinNumeroSobrante } from '@/lib/academico'
 import { academicoPorUsuario } from './academico'
 import { usuarios } from './datos'
+import { rechazoLegalDemo } from './legal'
 
 const api = import.meta.env.VITE_API_URL ?? '/api'
 const sinSesion = () => HttpResponse.json({ code: 'NO_AUTENTICADO', message: 'Vuelve a iniciar sesión.' }, { status: 401 })
@@ -23,6 +24,8 @@ export const handlersCuenta = [
   http.post(`${api}/auth/contrasena-temporal`, async ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return sinSesion()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     if (!usuario.debeCambiarContrasena) return HttpResponse.json({ code: 'SIN_CONTRASENA_TEMPORAL', message: 'Tu contraseña ya no es temporal.' }, { status: 409 })
     const entrada = temporal.safeParse(await request.json())
     if (!entrada.success || entrada.data.password === usuario.password)
@@ -35,20 +38,30 @@ export const handlersCuenta = [
   http.post(`${api}/auth/recuperar/confirmar`, sinCorreo),
   http.get(`${api}/perfil`, ({ request }) => {
     const usuario = usuarioDe(request)
-    return usuario ? HttpResponse.json(datosDe(usuario)) : sinSesion()
+    if (!usuario) return sinSesion()
+    return rechazoLegalDemo(usuario) ?? HttpResponse.json(datosDe(usuario))
   }),
   http.patch(`${api}/perfil`, async ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return sinSesion()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     const entrada = telefono.safeParse(await request.json())
     if (!entrada.success) return HttpResponse.json({ code: 'VALIDACION', message: 'Revisa tu número de celular.' }, { status: 422 })
     usuario.celular = entrada.data.celular
     return HttpResponse.json(datosDe(usuario))
   }),
+  http.post(`${api}/perfil/correo`, ({ request }) => {
+    const usuario = usuarioDe(request)
+    if (!usuario) return sinSesion()
+    return rechazoLegalDemo(usuario) ?? sinCorreo()
+  }),
   http.patch(`${api}/perfil/academico`, async ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return sinSesion()
     if (usuario.rol !== 'AGREMIADO') return HttpResponse.json({ code: 'SIN_PERMISO', message: 'Los datos académicos son del agremiado.' }, { status: 403 })
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     const entrada = esquemaAcademico.safeParse(await request.json())
     if (!entrada.success) {
       const fields = Object.fromEntries(entrada.error.issues.map(problema => [String(problema.path[0]), problema.message]))
@@ -57,6 +70,5 @@ export const handlersCuenta = [
     academicoPorUsuario.set(usuario.id, sinNumeroSobrante(entrada.data))
     return HttpResponse.json(datosDe(usuario))
   }),
-  http.post(`${api}/perfil/correo`, ({ request }) => usuarioDe(request) ? sinCorreo() : sinSesion()),
   http.post(`${api}/perfil/correo/confirmar`, sinCorreo),
 ]

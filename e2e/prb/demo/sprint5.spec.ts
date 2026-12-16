@@ -143,6 +143,10 @@ test('acceso: contraseña temporal obligatoria y aviso de cuenta desactivada', a
   await salirDe(page)
 
   await completarAcceso(page, { email: correo, password: 'Temporal123' })
+  await expect(page).toHaveURL('/aceptar-condiciones')
+  await page.getByRole('checkbox', { name: /He leído y acepto los términos/ }).check()
+  await page.getByRole('checkbox', { name: /He leído y consiento el tratamiento/ }).check()
+  await page.getByRole('button', { name: 'Aceptar y continuar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Crea tu contraseña' })).toBeVisible()
   await toma(page, 'contrasenaTemporal')
   await page.getByLabel('Nueva contraseña').fill('Definitiva123')

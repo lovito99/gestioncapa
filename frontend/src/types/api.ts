@@ -12,7 +12,6 @@ export interface Usuario {
   rol: Rol
   /** Etiqueta visible en el encabezado, p. ej. "Coordinadora" */
   cargo: string
-  consentimientoPendiente?: string
   /** La cuenta entra con una contraseña temporal y debe crear la suya antes de continuar */
   debeCambiarContrasena?: boolean
 }
@@ -31,7 +30,8 @@ export interface RegistroEntrada {
   celular: string
   password: string
   aceptaPrivacidad: true
-  versionTerminos?: string
+  aceptaTerminos: true
+  revisionLegal: string
   /** HU-59: solo se envían cuando el backend los admite (`capacidades.datosAcademicos`). */
   gradoAcademico?: string
   especialidad?: string

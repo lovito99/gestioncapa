@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
@@ -17,7 +18,7 @@ let referencia = "";
 
 function pedir(persona?: string) {
   const sub = persona && actores.get(persona);
-  return app.inject({ url: "/api/inicio", headers: sub ? { authorization: `Bearer ${app.jwt.sign({ sub })}` } : {} });
+  return inyectarConLegal(app, { url: "/api/inicio", headers: sub ? { authorization: `Bearer ${app.jwt.sign({ sub })}` } : {} });
 }
 
 before(async () => {

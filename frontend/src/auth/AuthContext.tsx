@@ -7,7 +7,6 @@ import { cerrarSesionEnServidor, useVerificarSesion } from '@/servicios/auth'
 import type { LoginRespuesta, Usuario } from '@/types/api'
 import { contextoAuth } from './contexto'
 import { cancelarGoogle } from '@/servicios/authGoogle'
-import { Cargando } from '@/components/ui/Estados'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -19,14 +18,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     return guardado
   })
-  const verificacion = useVerificarSesion(usuario !== null)
-  const usuarioActual = usuario ? verificacion.data ?? usuario : null
+  const verificacion = useVerificarSesion(usuario?.id ?? null)
+  const usuarioActual = usuario ? verificacion.data?.usuario ?? usuario : null
+  const [legalInvalidado, setLegalInvalidado] = useState(false)
+  const { refetch } = verificacion
+  const actualizarSesion = useCallback(async () => {
+    const resultado = await refetch()
+    setLegalInvalidado(!resultado.isSuccess)
+  }, [refetch])
+  useEffect(() => {
+    const actualizar = () => {
+      if (!usuario) return
+      setLegalInvalidado(true)
+      void actualizarSesion()
+    }
+    window.addEventListener('gc:consentimiento', actualizar)
+    return () => window.removeEventListener('gc:consentimiento', actualizar)
+  }, [usuario, actualizarSesion])
 
   const iniciar = useCallback(({ token, usuario }: LoginRespuesta) => {
     void cancelarGoogle()
+    queryClient.clear()
     sesion.guardar(token, usuario)
     setUsuario(usuario)
-  }, [])
+    setLegalInvalidado(false)
+  }, [queryClient])
 
   const cerrar = useCallback(async () => {
     void cancelarGoogle()
@@ -49,7 +65,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (usuario && esApiError(verificacion.error) && verificacion.error.status === 401) expirar()
   }, [usuario, verificacion.error, expirar])
 
-  const valor = useMemo(() => ({ usuario: usuarioActual, iniciar, cerrar, expirar }), [usuarioActual, iniciar, cerrar, expirar])
-  if (usuario && verificacion.isPending) return <Cargando texto="Verificando sesión…" />
+  const consentimiento = !legalInvalidado && !verificacion.isError ? verificacion.data?.consentimiento ?? null : null
+  const valor = useMemo(() => ({ usuario: usuarioActual, iniciar, cerrar, expirar, consentimiento,
+    verificandoSesion: verificacion.isFetching, errorSesion: verificacion.isError || legalInvalidado, actualizarSesion }),
+  [usuarioActual, iniciar, cerrar, expirar, consentimiento, verificacion.isFetching, verificacion.isError, legalInvalidado, actualizarSesion])
   return <contextoAuth.Provider value={valor}>{children}</contextoAuth.Provider>
 }

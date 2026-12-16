@@ -13,6 +13,24 @@ queda pendiente de asignación.
 - Registra evidencia roja y verde. Las pruebas nuevas quedan locales.
   El usuario ejecuta los builds y las operaciones Git.
 
+## HU-57
+
+- Consulta [SPEC.md](hu-57/SPEC.md), [plan.md](hu-57/plan.md) y
+  [todo.md](hu-57/todo.md). Espera aprobación expresa antes de implementar.
+  La aprobación «implementa» está registrada; integración y E2E quedan manuales
+  por decisión del usuario. El borrador aún no tiene aprobación institucional.
+- El alcance confirmado bloquea funciones privadas de AGREMIADO e INSTRUCTOR,
+  también con sesiones abiertas, hasta aceptar la versión vigente. Conserva
+  lectura pública de textos, comprobación de sesión, aceptación propia y logout.
+- Conserva el borrador generado solicitado como propuesta pendiente de revisión.
+  No lo presentes como texto aprobado ni uses una URL histórica como prueba de
+  aceptación de textos nuevos. CPPP debe aprobar el texto exacto antes de publicarlo.
+- Mantén intactos HU-41 y sus archivos locales ignorados. Su regla de pruebas
+  locales pertenece a HU-41; no extiendas esa excepción por inferencia a HU-57.
+- No confundas este consentimiento con condiciones de inscripción o aviso de
+  grabación. No derives nuevos roles de la etiqueta «docente externo».
+- Migraciones, fixtures y servicios aislados requieren autorización de ejecución;
+  el usuario conserva builds, Git y publicación manuales.
 ## HU-28
 
 - Consulta [especificación](hu-28/SPEC.md), [plan](hu-28/plan.md) y

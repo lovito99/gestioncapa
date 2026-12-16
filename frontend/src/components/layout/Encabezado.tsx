@@ -35,7 +35,7 @@ export type VarianteEncabezado = 'completo' | 'acceso'
 
 /** Encabezado institucional del CPPP (HU-49); con sesión suma el menú del rol. */
 export function Encabezado({ variante = 'completo' }: { variante?: VarianteEncabezado }) {
-  const { usuario } = useAuth()
+  const { usuario, consentimiento } = useAuth()
   const ubicacion=useLocation()
 
   return (
@@ -89,7 +89,7 @@ export function Encabezado({ variante = 'completo' }: { variante?: VarianteEncab
                 <Link to="/perfil" className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold whitespace-nowrap text-brand hover:bg-surface-3 max-lg:hidden">
                   <UserRound className="size-4" aria-hidden /> Mi perfil
                 </Link>
-                {!usuario.consentimientoPendiente && !usuario.debeCambiarContrasena && <Campana key={usuario.id} usuarioId={usuario.id} />}
+                {consentimiento && !consentimiento.requiereAceptacion && !usuario.debeCambiarContrasena && <Campana key={usuario.id} usuarioId={usuario.id} />}
                 <BotonCerrarSesion className="max-sm:size-10 max-sm:justify-center max-sm:px-0 max-sm:[&>span]:sr-only" />
               </>
             )}

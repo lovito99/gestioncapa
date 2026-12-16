@@ -30,6 +30,12 @@ function problemasDe(accion: () => unknown) {
 
 describe("Característica: Base de datos versionada del Sprint 1", () => {
   describe("planificar", () => {
+    test("BD-08: las migraciones del repositorio se pueden planificar sin versiones repetidas", async () => {
+      const archivos = await leerMigraciones();
+      assert.ok(archivos.length > 0);
+      assert.deepEqual(planificar(archivos, []), archivos);
+    });
+
     test("BD-01: Dado una base vacía, entonces todas las migraciones están pendientes en orden", () => {
       const pendientes = planificar([archivo("0002"), archivo("0001")], []);
 
