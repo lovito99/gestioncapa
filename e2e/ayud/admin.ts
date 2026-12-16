@@ -1,12 +1,13 @@
+import { abrirMenu, irPorMenu } from './menu'
 import { expect, type Page } from '@playwright/test'
 import { completarClase } from './clase'
 import { claseNueva, cuentas } from './datos'
 
 /** Recorre las pantallas conectadas como administrador con MSW o API real. */
 export async function recorrerGestionAdmin(page: Page, datosPersistentes = false) {
-  const menu = page.getByRole('navigation', { name: 'Navegación principal' })
+  const menu = await abrirMenu(page)
   await expect(menu.getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page')
-  await menu.getByRole('link', { name: 'Estado del sistema' }).click()
+  await irPorMenu(page, 'Estado del sistema')
   await page.getByRole('link', { name: 'Gestionar clases' }).click()
   await expect(page).toHaveURL('/admin/clases')
   await page.getByRole('link', { name: 'Nueva clase' }).click()
@@ -49,12 +50,13 @@ export async function recorrerGestionAdmin(page: Page, datosPersistentes = false
   await page.getByRole('link', { name: 'Volver a clases' }).click()
   await expect(page).toHaveURL('/admin/clases')
   await fila.getByRole('button', { name: `Cancelar ${nombre}`, exact: true }).click()
+  await page.getByLabel('Motivo de cancelación').fill('Cambio de sede')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Sí, cancelar clase' }).click()
   await expect(fila).toContainText('Cancelada')
   await fila.getByRole('link', { name: `Ver detalle de ${nombre}`, exact: true }).click()
   await expect(page.getByRole('link', { name: 'Mostrar QR', exact: true })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Inscribir', exact: true })).toHaveCount(0)
-  await menu.getByRole('link', { name: 'Estado del sistema' }).click()
+  await irPorMenu(page, 'Estado del sistema')
   await expect(page).toHaveURL('/admin')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Estado del sistema', exact: true })).toBeVisible()

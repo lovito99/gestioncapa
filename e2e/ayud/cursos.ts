@@ -1,3 +1,4 @@
+import { irPorMenu } from './menu'
 import { expect, type Page } from '@playwright/test'
 import { cuentas } from './datos'
 import { completarAcceso, entrar } from './sesion'
@@ -6,9 +7,8 @@ import { confirmarInscripcion, elegirCobro } from './cobroInscripcion'
 export async function flujoCurso(page: Page, admin: Parameters<typeof entrar>[1]) {
   const titulo = `HU-13 Curso ${Date.now()}`
   await entrar(page, admin)
-  const menu = page.getByRole('navigation', { name: 'Navegación principal' })
-  await menu.getByRole('link', { name: 'Cursos', exact: true }).click()
-  await page.getByRole('link', { name: 'Crear curso', exact: true }).click()
+  await irPorMenu(page, 'Cursos')
+  await page.getByRole('link', { name: 'Nuevo curso', exact: true }).click()
   // 2.1 · Nuevo curso
   await page.getByRole('textbox', { name: 'Nombre del curso' }).fill(titulo)
   await page.getByRole('textbox', { name: 'Descripción', exact: true }).fill('Curso de formación para colegiados.')
@@ -31,12 +31,12 @@ export async function flujoCurso(page: Page, admin: Parameters<typeof entrar>[1]
   // 2.2 · Al guardar el borrador se pasa a editarlo
   await expect(page.getByRole('heading', { name: 'Editar curso', exact: true })).toBeVisible()
   await expect(page.getByText('El curso está en borrador y no aparece en el catálogo.', { exact: false })).toBeVisible()
-  await menu.getByRole('link', { name: 'Cursos', exact: true }).click()
+  await irPorMenu(page, 'Cursos')
   await page.getByRole('link', { name: titulo, exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: titulo, exact: true })).toBeVisible()
   await expect(page.getByText('Borrador', { exact: true })).toBeVisible()
   await expect(page.locator('dl > div').filter({ hasText: 'Certificado' })).toContainText('nota mínima 14')
-  await expect(page.getByRole('heading', { level: 3 })).toHaveText(['1. Introducción', '2. Práctica'])
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Módulo 1 · Introducción', 'Módulo 2 · Práctica'])
   // El menú del administrador no tiene «Catálogo»; se navega dentro de la SPA porque recargar
   // reiniciaría los datos simulados en memoria.
   await page.evaluate(() => {
@@ -47,7 +47,7 @@ export async function flujoCurso(page: Page, admin: Parameters<typeof entrar>[1]
   await page.getByRole('searchbox', { name: 'Buscar curso' }).fill(titulo)
   await page.getByRole('button', { name: 'Buscar', exact: true }).click()
   await expect(page.getByRole('link', { name: titulo, exact: true })).toHaveCount(0)
-  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Cursos', exact: true }).click()
+  await irPorMenu(page, 'Cursos')
   await page.getByRole('link', { name: titulo, exact: true }).click()
   const fechaSesion = new Date(Date.UTC(2040, 0, 1) + Math.floor(Math.random() * 36500) * 86400000).toISOString().slice(0, 10)
   // S3 6.1: «Programar sesión» es una página propia con modalidad, lugar y encargado
@@ -76,32 +76,35 @@ export async function flujoCurso(page: Page, admin: Parameters<typeof entrar>[1]
   await expect(page.getByText('Publicado', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click()
   await completarAcceso(page, cuentas.instr)
-  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Mis cursos', exact: true }).click()
+  await irPorMenu(page, 'Mis cursos')
   await page.getByRole('link', { name: titulo, exact: true }).click()
   await expect(page.getByRole('button', { name: 'Guardar sesión', exact: true })).toHaveCount(0)
-  const modulo = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: '1. Introducción', exact: true }) })
-  await modulo.getByLabel('Título del material').fill('Guía PDF')
-  await modulo.getByLabel('Archivo PDF').setInputFiles({ name: 'guia.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
-  await modulo.getByRole('button', { name: 'Guardar material', exact: true }).click()
+  const modulo = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Módulo 1 · Introducción', exact: true }) })
+  await modulo.getByRole('button', { name: 'Agregar material a Introducción', exact: true }).click()
+  const altaMaterial = page.getByRole('alertdialog')
+  await altaMaterial.getByLabel('Título').fill('Guía PDF')
+  await altaMaterial.getByLabel(/^Archivo/).setInputFiles({ name: 'guia.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
+  await altaMaterial.getByRole('button', { name: 'Agregar', exact: true }).click()
   await expect(modulo.getByRole('button', { name: 'Descargar PDF: Guía PDF' })).toBeVisible()
   const descarga = page.waitForEvent('download')
   await modulo.getByRole('button', { name: 'Descargar PDF: Guía PDF' }).click()
   expect((await descarga).suggestedFilename()).toBe('material.pdf')
-  for (const [tipo, tituloMaterial, url] of [['ENLACE', 'Referencia', 'https://example.com/referencia'], ['VIDEO', 'Demostración', 'https://example.com/video']]) {
-    await modulo.getByLabel('Tipo de material').selectOption(tipo!)
-    await modulo.getByLabel('Título del material').fill(tituloMaterial!)
-    await modulo.getByLabel('URL HTTPS').fill(url!)
-    await modulo.getByRole('button', { name: 'Guardar material', exact: true }).click()
+  for (const [tipo, tituloMaterial, url] of [['Enlace', 'Referencia', 'https://example.com/referencia'], ['Video', 'Demostración', 'https://example.com/video']]) {
+    await modulo.getByRole('button', { name: 'Agregar material a Introducción', exact: true }).click()
+    await altaMaterial.getByLabel(tipo!, { exact: true }).check()
+    await altaMaterial.getByLabel('Título').fill(tituloMaterial!)
+    await altaMaterial.getByLabel('URL HTTPS').fill(url!)
+    await altaMaterial.getByRole('button', { name: 'Agregar', exact: true }).click()
     await expect(modulo.getByRole('link', { name: new RegExp(tituloMaterial!) })).toHaveAttribute('href', url!)
   }
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click()
   await completarAcceso(page, cuentas.part)
-  await page.getByRole('link', { name: 'Catálogo', exact: true }).click()
+  await irPorMenu(page, 'Catálogo')
   await page.getByRole('searchbox', { name: 'Buscar curso' }).fill(titulo)
   await page.getByRole('button', { name: 'Buscar', exact: true }).click()
   await page.getByRole('link', { name: titulo, exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: titulo, exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Guardar material', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Agregar material a / })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Publicar en catálogo', exact: true })).toHaveCount(0)
   await confirmarInscripcion(page, false)
   await expect(page.getByRole('button', { name: 'Descargar PDF: Guía PDF' })).toBeVisible()

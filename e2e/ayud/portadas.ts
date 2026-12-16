@@ -1,3 +1,4 @@
+import { irPorMenu } from './menu'
 import { crc32, deflateSync } from 'node:zlib'
 import type { Page } from '@playwright/test'
 import { expect } from '@playwright/test'
@@ -96,7 +97,7 @@ const tarjetaDe = (page: Page, curso: CursoCreado) =>
 export async function flujoPortadaCatalogo(page: Page, real: boolean, cursos: Record<'conImagen' | 'educacion' | 'tecnologia', CursoCreado>, clave: string) {
   await completarAcceso(page, cuentas.part)
   // En demo, recargar reinicia los datos simulados: se navega desde la interfaz.
-  await page.getByRole('link', { name: 'Catálogo', exact: true }).click()
+  await irPorMenu(page, 'Catálogo')
   await page.getByRole('searchbox', { name: 'Buscar curso' }).fill(clave)
   await page.getByRole('button', { name: 'Buscar', exact: true }).click()
   for (const curso of Object.values(cursos)) {
@@ -157,10 +158,10 @@ export async function flujoPortadaCatalogo(page: Page, real: boolean, cursos: Re
 
   if (!real) return
   // Si la descarga falla, la tarjeta pasa a la ilustración de su categoría.
-  await page.route('**/portada/**', ruta => ruta.abort())
+  await page.route(/\/portada\/[0-9a-f]{64}\//, ruta => ruta.abort())
   await page.goto(`/catalogo?buscar=${encodeURIComponent(clave)}`)
   const respaldo = tarjetaDe(page, cursos.conImagen).getByRole('img', { name: cursos.conImagen.titulo, exact: true })
   await expect(respaldo).not.toHaveAttribute('src')
   await expect(respaldo).toBeVisible()
-  await page.unroute('**/portada/**')
+  await page.unroute(/\/portada\/[0-9a-f]{64}\//)
 }

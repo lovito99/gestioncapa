@@ -35,16 +35,6 @@ try {
   // Solo en gestioncapa_e2e (verificado arriba): cada ejecución empieza sin clases.
   await pool.query('truncate classes restart identity cascade')
   await sembrarDatos()
-  // Precondición sintética para regresiones E2E; el guard inicial prohíbe otras bases.
-  let legal = await legalRepository.vigente()
-  if (!legal) {
-    const texto = { version: 'e2e-1', titulo: 'Texto sintético E2E', contenido: 'Exclusivo de gestioncapa_e2e. Sin validez institucional.' }
-    await publicarLegal(prepararPublicacionLegal({ revision: '57c54000-0000-4000-8000-000000000001', estado: 'APROBADO',
-      referenciaAprobacion: 'FIXTURE-E2E-NO-APROBACION-CPPP', terminos: texto, privacidad: texto }))
-    legal = await legalRepository.vigente()
-  }
-  const actores = await pool.query("select id from users where active and role in ('agremiado','instructor')")
-  for (const actor of actores.rows) await legalRepository.aceptar(Number(actor.id), legal!.revision)
   console.log('Base gestioncapa_e2e lista con usuarios y capacitación demo.')
 } finally {
   await pool.end()

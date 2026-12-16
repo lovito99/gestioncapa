@@ -37,7 +37,8 @@ export type Evaluacion = Omit<BorradorEvaluacion, 'preguntas'> & {
 
 export type EvaluacionPublicada = Evaluacion & PoliticaEvaluacion & { publicadaEn: Date };
 export type EncabezadoEvaluacion = Omit<EvaluacionPublicada, 'preguntas' | 'leccionesIds'>;
-export type ResumenIntentos = { mejorNota: number | null; intentosUsados: number };
+export type ResumenIntentos = { mejorNota: number | null; intentosUsados: number; intentosAdicionales?: number };
+export type AutorizacionIntento = { usuarioId: string; intentosUsados: number; motivo: string };
 export type RespuestaEvaluacion = { preguntaId: string; opcionId: string };
 export type EntregaEvaluacion = { operacionId: string; respuestas: RespuestaEvaluacion[] };
 
@@ -55,12 +56,13 @@ export function calificarRespuestas(preguntas: PreguntaEvaluacion[], respuestas:
 
 export function estadoEvaluacion(
   evaluacion: PoliticaEvaluacion, finalizado: boolean,
-  { mejorNota, intentosUsados }: ResumenIntentos = { mejorNota: null, intentosUsados: 0 }
+  { mejorNota, intentosUsados, intentosAdicionales = 0 }: ResumenIntentos = { mejorNota: null, intentosUsados: 0 }
 ) {
   return {
     mejorNota, intentosUsados, finalizado,
+    ...(intentosAdicionales > 0 && { intentosAdicionales }),
     aprobado: mejorNota !== null && mejorNota >= evaluacion.notaMinima,
-    intentosRestantes: finalizado ? 0 : Math.max(0, evaluacion.intentosMaximos - intentosUsados)
+    intentosRestantes: finalizado ? 0 : Math.max(0, evaluacion.intentosMaximos + intentosAdicionales - intentosUsados)
   };
 }
 

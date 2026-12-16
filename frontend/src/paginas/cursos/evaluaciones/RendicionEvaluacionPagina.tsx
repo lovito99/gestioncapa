@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
@@ -17,7 +17,7 @@ export function RendicionEvaluacionPagina() {
   const cache = useQueryClient()
   const base = ['evaluaciones', id, usuario?.id]
   const clave = [...base, evaluacionId]
-  const consulta = useQuery({ queryKey: clave, queryFn: () => evaluaciones.obtener(id, evaluacionId), retry: false })
+  const consulta = useQuery({ queryKey: clave, queryFn: () => evaluaciones.obtener(id, evaluacionId), retry: false, refetchOnWindowFocus: true })
   const perdioAcceso = esApiError(consulta.error) && [401, 403, 404].includes(consulta.error.status)
   async function enviar(entrada: IntentoEvaluacionEntrada) {
     try {
@@ -38,7 +38,8 @@ export function RendicionEvaluacionPagina() {
       <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar la evaluación.')} onReintentar={consulta.refetch} />
     ) : consulta.data && <>
       <h1 className="font-serif text-2xl font-bold text-ink">{consulta.data.titulo}</h1>
-      <FormularioRendicion key={`${usuario?.id}:${id}:${evaluacionId}`} evaluacion={consulta.data} enviar={enviar} />
+      <FormularioRendicion key={`${usuario?.id}:${id}:${evaluacionId}`} evaluacion={consulta.data} enviar={enviar}
+        volver={<Link to={`/cursos/${id}`} className="inline-flex h-12 items-center justify-center rounded-lg bg-brand px-5 text-base font-semibold text-white hover:bg-brand-ink">Volver al curso</Link>} />
     </>}
   </section>
 }
@@ -51,9 +52,11 @@ function estadoDeConflicto(error: unknown): EstadoEvaluacion | null {
     typeof estado.aprobado === 'boolean' && typeof estado.finalizado === 'boolean' ? estado as EstadoEvaluacion : null
 }
 
-export function FormularioRendicion({ evaluacion, enviar }: {
+export function FormularioRendicion({ evaluacion, enviar, volver }: {
   evaluacion: EvaluacionPublica
   enviar: (entrada: IntentoEvaluacionEntrada) => Promise<IntentoEvaluacion>
+  /** Salida que se ofrece cuando ya no quedan intentos */
+  volver?: ReactNode
 }) {
   const [respuestas, elegir] = useState<Record<string, string>>({})
   const [resultado, mostrarResultado] = useState<IntentoEvaluacion>()
@@ -66,6 +69,7 @@ export function FormularioRendicion({ evaluacion, enviar }: {
   const salida = useRef<HTMLDivElement>(null)
   const estadoLocal = conflicto ?? resultado?.estado
   const estado = estadoLocal && !evaluacion.estado.finalizado && estadoLocal.intentosUsados >= evaluacion.estado.intentosUsados
+    && (estadoLocal.intentosAdicionales ?? 0) >= (evaluacion.estado.intentosAdicionales ?? 0)
     ? estadoLocal : evaluacion.estado
   const puedeRendir = !evaluacion.bloqueada && !estado.finalizado && estado.intentosRestantes > 0 && evaluacion.preguntas.length > 0
   const completo = evaluacion.preguntas.every(pregunta => Boolean(respuestas[pregunta.id]))
@@ -121,8 +125,8 @@ export function FormularioRendicion({ evaluacion, enviar }: {
       <EstadoRendicion evaluacion={{ ...evaluacion, estado }} />
     </section>
     <div ref={salida} tabIndex={-1} className="space-y-3 rounded-lg">
-      {resultado && <Resultado resultado={resultado} notaMinima={evaluacion.notaMinima} />}
-      {error && <Aviso tipo="error" titulo="No se pudo confirmar el envío">{error}</Aviso>}
+      {resultado && <Resultado resultado={{ ...resultado, estado }} notaMinima={evaluacion.notaMinima} volver={volver} />}
+      {error && (!conflicto || estado === conflicto) && <Aviso tipo="error" titulo="No se pudo confirmar el envío">{error}</Aviso>}
       {evaluacion.bloqueada && <Aviso tipo="info" titulo="Evaluación bloqueada">
         Completa todas las lecciones obligatorias para rendir la evaluación.
       </Aviso>}
@@ -156,8 +160,9 @@ export function FormularioRendicion({ evaluacion, enviar }: {
   </div>
 }
 
-function Resultado({ resultado, notaMinima }: { resultado: IntentoEvaluacion; notaMinima: number }) {
-  const { aprobado, nota } = resultado
+function Resultado({ resultado, notaMinima, volver }: { resultado: IntentoEvaluacion; notaMinima: number; volver?: ReactNode }) {
+  const { aprobado, nota, estado } = resultado
+  const sinIntentos = estado.intentosRestantes === 0
   const color = aprobado ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger'
   return <div role="status" className="flex flex-col items-center gap-4 rounded-xl border border-line bg-white px-5 py-7 text-center">
     <div aria-hidden className={`flex size-30 flex-col items-center justify-center rounded-full ${color}`}>
@@ -167,7 +172,10 @@ function Resultado({ resultado, notaMinima }: { resultado: IntentoEvaluacion; no
     <p className={`font-serif text-2xl font-bold ${aprobado ? 'text-success' : 'text-danger'}`}>
       {aprobado ? '¡Aprobaste este intento!' : 'Aún no alcanzas la nota mínima'}
     </p>
-    <p className="text-base text-muted">Nota del intento: {notaVigesimal(nota)}.</p>
-    {!aprobado && <p className="text-sm text-muted">La nota mínima es {notaVigesimal(notaMinima)}.</p>}
+    <p className="text-base text-muted">{aprobado ? `Nota del intento: ${notaVigesimal(nota)}.` : `Obtuviste ${nota} de 20 y la nota mínima es ${notaMinima}.`}</p>
+    {sinIntentos && !aprobado && !estado.aprobado && <p className="text-sm text-muted">
+      {estado.intentosUsados === 1 ? 'Usaste tu único intento.' : `Usaste tus ${estado.intentosUsados} intentos.`} Resultado final: desaprobado{estado.mejorNota !== null && ` (mejor nota ${estado.mejorNota} de 20)`}.
+    </p>}
+    {sinIntentos && volver}
   </div>
 }

@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { expect, test } from '../../ayud/prueba'
 import { recorrerGestionAdmin } from '../../ayud/admin'
 import { cuentaReal } from '../../ayud/datos'
@@ -18,7 +19,7 @@ test('VAL-07: el formulario permite reintentar si no pudo cargar los instructore
     })
   })
   // «+ Nueva clase» está en la lista de clases (3.1), ya no en el menú
-  await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Clases', exact: true }).click()
+  await irPorMenu(page, 'Clases')
   await page.getByRole('link', { name: 'Nueva clase' }).click()
   await expect(page.getByRole('alert')).toContainText('No pudimos cargar los instructores')
   await page.unroute('**/api/instructores')

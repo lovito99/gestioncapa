@@ -1,4 +1,3 @@
-import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -7,12 +6,20 @@ import { pool } from '../../src/shared/database.js';
 import { redis } from '../../src/shared/redis.js';
 import { migrar } from '../../src/shared/migraciones.js';
 import { env } from '../../src/config/env.js';
+import { inyectarConLegal } from '../legalFixtures.js';
+import { prepararPadron } from './padronPrueba.js';
+
 let app: FastifyInstance;
 const org = String(Date.now()); const otra = String(Number(org)+1);
 const personas = new Map<string, { id: string; token: string }>();
 let borrador: string;
 let totalInicial: number;
-const pedir = (persona: string | null, method: 'GET' | 'POST', url: string, payload?: object) => inyectarConLegal(app, { method, url, headers: persona ? { authorization: `Bearer ${personas.get(persona)!.token}` } : {}, ...(payload ? { payload } : {}) });
+const pedir = (persona: string | null, method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', url: string, payload?: object) =>
+  inyectarConLegal(app, {
+    method, url,
+    headers: persona ? { authorization: `Bearer ${personas.get(persona)!.token}` } : {},
+    ...(payload ? { payload } : {})
+  });
 async function crear(datos: object = {}, publicar = true, admin = 'admin', docente = 'docente') {
   const gratis=(datos as {costo?:number}).costo===0;
   const r = await pedir(admin,'POST','/api/cursos',{ titulo: 'Curso para inscripción', instructorId: personas.get(docente)!.id, descripcion: 'Descripción del curso', horasLectivas: 16, modalidad: 'VIRTUAL', costo: 25, cupos: 5, tipoCertificado: 'PARTICIPACION', categoria: 'Educación', fechaInicio: '2030-01-01', fechaFin: '2030-01-31', modulos: [{ titulo: 'Introducción' }], modalidadCobro:gratis?'GRATUITO':'PREVIO',plazoPagoMinutos:gratis?null:60, ...datos });
@@ -21,6 +28,7 @@ async function crear(datos: object = {}, publicar = true, admin = 'admin', docen
   return curso;
 }
 const catalogo = (consulta = '', persona = 'a') => pedir(persona,'GET',`/api/catalogo/cursos/pagina${consulta ? '?'+consulta : ''}`);
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
 
@@ -32,10 +40,12 @@ before(async () => {
   assert.equal(catalogoInicial.statusCode,200,catalogoInicial.body);
   totalInicial = catalogoInicial.json().total;
   for (let i=0;i<8;i++) await crear({ titulo: `HU14 · Capacitación ${i}`, modalidad: i%2 ? 'PRESENCIAL' : 'VIRTUAL', categoria: i%2 ? 'Educación' : 'Tecnología' });
-  borrador = (await crear({ titulo: 'HU14 · Capacitación borrador',categoria: 'Solo borrador' },false)).id;
+  borrador = (await crear({ titulo: 'HU14 · Capacitación borrador',categoria: 'Solo borrador ' + org },false)).id;
   await crear({ titulo: 'HU14 · Curso ajeno',categoria: 'Educación' },true,'adminAjeno','docenteAjeno');
+  retirarPadron = await prepararPadron([...personas.values()].map(persona => persona.id));
 });
 after(async () => {
+  await retirarPadron?.();
   await pool.query('delete from classes where instructor_id=any($1::bigint[])', [[...personas.values()].map(p => p.id)]);
   const ids=[...personas.values()].map(p=>p.id);
   await pool.query('delete from "intentosInscripcion" where "usuarioId"=any($1::bigint[])',[ids]);
@@ -43,6 +53,8 @@ after(async () => {
     await pool.query(`delete from "${tabla}" where ${tabla==='obligacionesPago'?'"usuarioId"=any($1::bigint[])':'"pagoId" in (select id from "obligacionesPago" where "usuarioId"=any($1::bigint[]))'}`,[ids]);
   }
   await pool.query('delete from cursos where creador_id=any($1::bigint[])', [[...personas.values()].map(p => p.id)]);
+  await pool.query('delete from "etiquetasCatalogo" where nombre=any($1::text[])', [['Taller ' + org, 'Dibujo ' + org]]);
+  await pool.query('delete from "categoriasCurso" where nombre=any($1::text[])', [['Arte ' + org, 'Concurrente ' + org, 'Solo borrador ' + org]]);
   await pool.query('delete from users where id=any($1::bigint[])', [[...personas.values()].map(p => p.id)]);
 
   await app?.close(); await pool.end(); redis.disconnect();
@@ -72,7 +84,8 @@ test('HU-14: filtros combinados y catálogo único del CPPP', async () => {
   const propios = (await catalogo('buscar=hu14&tamanoPagina=50')).json();
   assert.equal(propios.total,9); assert.equal(propios.items.length,9);
   assert.ok(!propios.items.some((c: { id: string }) => c.id===borrador));
-  assert.deepEqual(todos.categorias,['Educación','General','Seguridad y salud','Tecnología']);
+  for (const nombre of ['Educación','General','Seguridad y salud','Tecnología']) assert.ok(todos.categorias.includes(nombre));
+  assert.ok(!todos.categorias.includes('Solo borrador ' + org));
   assert.equal((await catalogo('','ajeno')).json().total,todos.total);
   assert.equal((await pedir('a','GET',`/api/cursos/${borrador}`)).statusCode,403);
   assert.equal((await pedir(null,'GET','/api/catalogo/cursos/pagina')).statusCode,401);
@@ -269,4 +282,95 @@ test('HU-16: curso con costo reserva vacante pendiente, sin confirmar ni duplica
   assert.equal((await pedir('a', 'POST', ruta)).json().estado, 'PENDIENTE_PAGO', 'Reintentar no modifica una reserva por el precio actual');
   assert.equal((await pool.query('select count(*)::int as total from enrollments where class_id=$1', [sesion.id])).rows[0].total, 0);
   assert.equal((await pool.query('select count(*)::int as total from inscripciones_curso where curso_id=$1', [curso.id])).rows[0].total, 1);
+});
+
+test('HU-15: solo ADMIN gestiona la clasificación y Gratuito está reservado', async () => {
+  const base = '/api/admin/catalogo';
+  for (const persona of ['docente', 'a']) {
+    assert.equal((await pedir(persona, 'GET', base)).statusCode, 403);
+    assert.equal((await pedir(persona, 'POST', base + '/categorias', { nombre: 'Arte' })).statusCode, 403);
+    assert.equal((await pedir(persona, 'POST', base + '/etiquetas', { nombre: 'Arte' })).statusCode, 403);
+    assert.equal((await pedir(persona, 'DELETE', base + '/categorias?nombre=General')).statusCode, 403);
+    assert.equal((await pedir(persona, 'PUT', '/api/admin/cursos/' + borrador + '/clasificacion', {})).statusCode, 403);
+  }
+  for (const nombre of [' gratuito ', '', 'a'.repeat(81)]) {
+    assert.equal((await pedir('admin', 'POST', base + '/etiquetas', { nombre })).statusCode, 422);
+  }
+});
+
+test('HU-15: asignación, filtros, bloqueo y reasignación sin perder el historial', async () => {
+  const base = '/api/admin/catalogo';
+  const categoria = 'Arte ' + org;
+  const etiqueta = 'Taller ' + org;
+  const quitar = () => pedir('admin', 'DELETE', base + '/categorias?nombre=' + encodeURIComponent(categoria));
+  for (const [ruta, nombre] of [['categorias', categoria], ['etiquetas', etiqueta]] as const) {
+    assert.equal((await pedir('admin', 'POST', base + '/' + ruta, { nombre })).statusCode, 201);
+    assert.equal((await pedir('admin', 'POST', base + '/' + ruta, { nombre: ' ' + nombre.toUpperCase() })).statusCode, 409);
+    assert.ok((await pedir('admin', 'GET', base)).json()[ruta].includes(nombre));
+  }
+  const segunda = 'Dibujo ' + org;
+  assert.equal((await pedir('admin', 'POST', base + '/etiquetas', { nombre: segunda })).statusCode, 201);
+  const curso = await crear({ categoria, etiquetas: [etiqueta, segunda] }, false);
+  const ruta = '/api/admin/cursos/' + curso.id + '/clasificacion';
+  assert.equal((await quitar()).statusCode, 409);
+  const antes = (await catalogo()).json();
+  assert.ok(!antes.categorias.includes(categoria) && !antes.etiquetas.includes(etiqueta));
+  assert.equal((await pedir('admin', 'POST', '/api/cursos/' + curso.id + '/publicar')).statusCode, 200);
+  assert.equal((await quitar()).statusCode, 409);
+  const filtros = new URLSearchParams({ categoria, etiqueta, modalidad: 'VIRTUAL', cobro: 'PREVIO' }).toString();
+  for (const respuesta of [await catalogo(filtros), await pedir(null, 'GET', '/api/publico/cursos?' + filtros)]) {
+    assert.equal(respuesta.statusCode, 200, respuesta.body);
+    const datos = respuesta.json();
+    assert.ok(datos.categorias.includes(categoria) && datos.etiquetas.includes(etiqueta));
+    assert.equal(datos.total, 1);
+    assert.equal(datos.items[0].id, curso.id);
+    assert.deepEqual(datos.items[0].etiquetas, [segunda, etiqueta]);
+  }
+  for (const etiquetas of [['desconocida'], ['Gratuito'], [etiqueta, etiqueta]]) {
+    assert.equal((await pedir('admin', 'PUT', ruta, { categoria: 'General', etiquetas })).statusCode, 422);
+  }
+  assert.equal((await quitar()).statusCode, 409);
+  const cerrado = await crear({ categoria });
+  await pool.query("update cursos set estado='CERRADO' where id=$1", [cerrado.id]);
+  assert.equal((await pedir('admin', 'PUT', '/api/admin/cursos/' + cerrado.id + '/clasificacion',
+    { categoria: 'General', etiquetas: [] })).statusCode, 409);
+  const reasignado = await pedir('admin', 'PUT', ruta, { categoria: 'General', etiquetas: [segunda] });
+  assert.equal(reasignado.statusCode, 200);
+  assert.deepEqual(reasignado.json().etiquetas, [segunda]);
+  assert.equal((await catalogo('etiqueta=' + encodeURIComponent(segunda))).json().total, 1);
+  assert.equal((await catalogo('etiqueta=' + encodeURIComponent(etiqueta))).json().total, 0);
+  assert.equal((await quitar()).statusCode, 204);
+  assert.equal((await catalogo(filtros)).json().total, 0);
+  assert.equal((await pedir('admin', 'GET', '/api/cursos/' + cerrado.id)).json().categoria, categoria);
+  assert.equal((await pedir('admin', 'PUT', ruta, { categoria, etiquetas: [] })).statusCode, 422);
+});
+
+test('HU-15 NR-15: Gratuito sigue al costo en ambos catálogos al cambiar el cobro', async () => {
+  const titulo = 'HU15-' + org;
+  const curso = await crear({ titulo, costo: 0 });
+  await crear({ titulo });
+  const filtros = 'buscar=' + titulo + '&etiqueta=Gratuito';
+  for (const respuesta of [await catalogo(filtros), await pedir(null, 'GET', '/api/publico/cursos?' + filtros), await catalogo('buscar=' + titulo + '&cobro=GRATUITO')]) {
+    assert.equal(respuesta.statusCode, 200, respuesta.body);
+    assert.equal(respuesta.json().total, 1);
+    assert.equal(respuesta.json().items[0].id, curso.id);
+    assert.ok(respuesta.json().etiquetas.includes('Gratuito'));
+  }
+  const cambio = await pedir('admin', 'PATCH', '/api/cursos/' + curso.id + '/cobro',
+    { modalidadCobro: 'PREVIO', costo: 10, precioGeneral: 10, plazoPagoMinutos: 60, versionCobro: curso.versionCobro });
+  assert.equal(cambio.statusCode, 200, cambio.body);
+  assert.equal((await catalogo(filtros)).json().total, 0);
+});
+
+test('HU-15: asignar y eliminar a la vez nunca deja un curso sin categoría disponible', async () => {
+  const categoria = 'Concurrente ' + org;
+  const curso = await crear();
+  assert.equal((await pedir('admin', 'POST', '/api/admin/catalogo/categorias', { nombre: categoria })).statusCode, 201);
+  const [asignar, eliminar] = await Promise.all([
+    pedir('admin', 'PUT', '/api/admin/cursos/' + curso.id + '/clasificacion', { categoria, etiquetas: [] }),
+    pedir('admin', 'DELETE', '/api/admin/catalogo/categorias?nombre=' + encodeURIComponent(categoria)),
+  ]);
+  const disponible = (await pedir('admin', 'GET', '/api/admin/catalogo')).json().categorias.includes(categoria);
+  assert.deepEqual([asignar.statusCode, eliminar.statusCode], disponible ? [200, 409] : [422, 204]);
+  assert.equal((await pedir('admin', 'GET', '/api/cursos/' + curso.id)).json().categoria, disponible ? categoria : 'Educación');
 });

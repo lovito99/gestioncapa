@@ -1,0 +1,13 @@
+id: programas
+nombre: Programas
+numero: null
+estado: propuesto
+instrucciones: AGENTS.md
+historias:
+  - id: HU-46
+    jira: SCRUM-157
+    titulo: Programas con certificación acumulativa
+    estado: implementada-pendiente-build
+    especificacion: hu-46/SPEC.md
+    plan: hu-46/plan.md
+    seguimiento: hu-46/todo.md

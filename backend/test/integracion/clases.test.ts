@@ -9,6 +9,7 @@ import { usuariosSeed } from "../../src/seeds/usuariosSemilla.js";
 import type { Rol } from "../../src/plugins/autorizacion.js";
 import { pool } from "../../src/shared/database.js";
 import { migrar } from "../../src/shared/migraciones.js";
+import { contenidoCorreo } from "../../src/services/notificaciones/correoContenido.js";
 import { redis } from "../../src/shared/redis.js";
 
 // Requiere Postgres y Redis activos (docker compose up -d --wait) y backend/.env.
@@ -178,6 +179,29 @@ describe("Característica: Programar clase presencial", () => {
     const editar = await pedir("ADMIN", "PUT", `/api/clases/${clase.id}`, datos({ lugar: "Otra" }));
     assert.equal(editar.statusCode, 409);
     assert.equal(editar.json().code, "CLASE_CANCELADA");
+  });
+
+  test("HU-24: el instructor cambia una clase independiente y solo sus inscritos reciben el aviso", async () => {
+    const clase = await crear();
+    const ruta = `/api/clases/${clase.id}`;
+    const email = "maria.quispe@demo.cpppregion-cusco.com";
+    assert.equal((await pedir("ADMIN", "POST", ruta + "/inscritos", { email })).statusCode, 201);
+    assert.equal((await pedir("ADMIN", "POST", ruta + "/inscritos", { email })).statusCode, 409);
+    const horario = { fecha: "2031-03-11", horaInicio: "12:00", horaFin: "13:00" };
+    assert.equal((await pedir("INSTRUCTOR", "POST", ruta + "/reprogramar", horario)).statusCode, 200);
+    const motivo = "Cierre de sala <A>";
+    assert.equal((await pedir("INSTRUCTOR", "POST", ruta + "/cancelar", { motivo })).statusCode, 200);
+    const avisos = (await pool.query(`select tipo, destinatario, datos from "notificacionesCorreo"
+      where "claseId"=$1 order by "creadoEn"`, [clase.id])).rows;
+    assert.deepEqual(avisos.map(aviso => aviso.destinatario), [email, email]);
+    const campana = (await pedir("AGREMIADO", "GET", "/api/notificaciones")).json();
+    assert.deepEqual(campana.items.filter((item: { claseId: string }) => item.claseId === clase.id)
+      .map((item: { tipo: string }) => item.tipo), ["sesionCancelada", "sesionModificada", "inscripcionClase"]);
+    const aviso = avisos[1];
+    const correo = contenidoCorreo(aviso.tipo, "https://prueba.local", aviso.datos);
+    assert.ok(correo.texto.includes(motivo));
+    assert.ok(correo.html.includes("&lt;A&gt;"));
+    assert.ok(correo.texto.includes("https://prueba.local/participante/clases"));
   });
 
   test("PRG-08: Dado una clase cancelada, entonces no admite inscripciones ni QR", async () => {

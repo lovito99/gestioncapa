@@ -1,15 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
 import { Eye, EyeOff } from 'lucide-react'
 import { useEffect, useState, type InputHTMLAttributes, type Ref } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate,useLocation } from 'react-router-dom'
-import { esquemaRegistro as esquema, type FormularioRegistro as Formulario } from '@/lib/registro'
+import { camposAcademicos, sinNumeroSobrante } from '@/lib/academico'
+import { capacidades } from '@/lib/capacidades'
+import { esquemaFormularioRegistro, esquemaRegistro as esquema, type FormularioRegistro as Formulario } from '@/lib/registro'
 import { useAuth } from '@/auth/useAuth'
 import { PaginaPublica } from '@/components/layout/Pagina'
 import { Alerta } from '@/components/ui/Alerta'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
+import { CamposAcademicos } from '@/components/CamposAcademicos'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { Entrada } from '@/components/ui/Entrada'
 import { esApiError } from '@/lib/api'
@@ -67,19 +69,31 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
     resetField,
     formState: { errors, isSubmitted, isSubmitting },
   } = useForm<Formulario>({
-    resolver: zodResolver(correoGoogle ? esquema.extend({ password: z.string() }) : esquema),
-    defaultValues: correoGoogle ? { email: correoGoogle, password: '' } : {},
+    resolver: zodResolver(esquemaFormularioRegistro({ google: Boolean(correoGoogle), academico: capacidades.datosAcademicos })),
+    defaultValues: {
+      ...(correoGoogle && { email: correoGoogle, password: '' }),
+      ...(capacidades.datosAcademicos && { tieneTitulo: false }),
+    },
   })
+<<<<<<< HEAD
   useEffect(() => {
     setValue('revisionLegal', textos.data?.revision ?? '')
     resetField('aceptaTerminos')
     resetField('aceptaPrivacidad')
   }, [textos.data?.revision, setValue, resetField])
+=======
+  const acepta = useWatch({ control, name: 'aceptaPrivacidad' })
+  const tieneTitulo = useWatch({ control, name: 'tieneTitulo' })
+>>>>>>> main
 
   const enviar = handleSubmit(async datos => {
     setErrorRegistro(null)
     try {
+<<<<<<< HEAD
       await crear(datos)
+=======
+      await crear({ ...sinNumeroSobrante(datos), ...(version && { versionTerminos: version }) })
+>>>>>>> main
     } catch (error) {
       setErrorRegistro(error)
       if (!esApiError(error)) return
@@ -88,7 +102,7 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
         await textos.refetch()
       }
       for (const [campo, mensaje] of Object.entries(error.fields)) {
-        if (campo in esquema.shape) setError(campo as keyof Formulario, { message: mensaje })
+        if (campo in esquema.shape || campo in camposAcademicos) setError(campo as keyof Formulario, { message: mensaje })
       }
     }
   })
@@ -106,7 +120,7 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
           ? <Boton variante="secundario" onClick={cancelar}>Volver a iniciar sesión</Boton>
           : <EnlaceVolver to={accesoConCurso('/login', curso)}>Volver a iniciar sesión</EnlaceVolver>}
         <h1 className="mt-4 text-2xl leading-8 font-bold text-ink">{correoGoogle ? 'Completa tu registro' : 'Crear cuenta'}</h1>
-        <p className="mt-1 text-sm text-muted">Regístrate con tu DNI para inscribirte en los cursos del CPPP.</p>
+        <p className="mt-1 text-sm text-muted wrap-anywhere">{correoGoogle ? `Ingresaste con Google como ${correoGoogle}.` : 'Regístrate con tu DNI para inscribirte en los cursos del CPPP.'}</p>
 
         <form
           onSubmit={enviar}
@@ -163,6 +177,14 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
             />
           </Campo>
 
+          {capacidades.datosAcademicos && (
+            <CamposAcademicos
+              registrar={register}
+              tieneTitulo={Boolean(tieneTitulo)}
+              errores={errors}
+            />
+          )}
+
           {!correoGoogle && <Campo etiqueta="Contraseña" obligatorio error={errors.password?.message} ayuda="Mínimo 8 caracteres.">
             <EntradaContrasena
               autoComplete="new-password"
@@ -178,7 +200,11 @@ export function FormularioCrearCuenta({ curso, correoGoogle, crear, cancelar }: 
             : <CasillasLegales paquete={textos.data} terminos={register('aceptaTerminos')} privacidad={register('aceptaPrivacidad')}
               errorTerminos={errors.aceptaTerminos?.message} errorPrivacidad={errors.aceptaPrivacidad?.message} />}
 
+<<<<<<< HEAD
           <Boton type="submit" disabled={!textos.data || textos.isError} cargando={isSubmitting} className="h-12 w-full sm:h-10">
+=======
+          <Boton type="submit" disabled={!documento.isSuccess || documento.isFetching} cargando={isSubmitting} className="h-12 w-full sm:h-10 sm:w-auto sm:self-end">
+>>>>>>> main
             Crear cuenta
           </Boton>
         </form>

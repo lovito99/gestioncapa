@@ -13,6 +13,8 @@ export type IndicadoresReporte = {
 
 export type FilaReporte = {
   usuarioId: string; nombre: string; dniEnmascarado: string | null
+  /** HU-59: ausentes mientras el backend no los envíe. */
+  especialidad?: string | null; gradoAcademico?: string | null
   inscritoEn: string | null; estado: string; presentes: number; sesiones: number
   nota: number | null; aprobado: boolean | null
   pagos: number; pendientes: number; importePagadoCentimos: number; certificados: number

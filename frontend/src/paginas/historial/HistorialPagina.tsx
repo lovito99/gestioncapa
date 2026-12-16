@@ -67,7 +67,7 @@ export function HistorialPagina() {
     {esAdmin && <Link className="text-sm font-semibold text-brand hover:underline" to="/admin/historial">← Volver a historiales</Link>}
     <h1 className="text-[22px] font-bold text-ink">{esAdmin ? 'Historial del colegiado' : 'Mi historial'}</h1>
     {esAdmin
-      ? <p className="text-sm text-muted"><strong className="font-semibold text-ink">{historial.colegiado.nombre}</strong> · DNI {historial.colegiado.dniEnmascarado ?? 'no registrado'}</p>
+      ? <p className="text-sm text-muted"><strong className="font-semibold text-ink">{historial.colegiado.nombre}</strong> · DNI {historial.colegiado.dniEnmascarado ?? 'no registrado'} · Vista del administrador</p>
       : <p className="text-sm text-muted">Tus cursos, asistencias y certificados.</p>}
 
     <div className="grid gap-4 sm:grid-cols-[1fr_14.5rem] sm:items-stretch sm:gap-5">

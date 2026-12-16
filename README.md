@@ -28,6 +28,8 @@ Cuenta de administrador de demostración: `ana.torres@cpppregion-cusco.com` / `d
 - [HU-13: cursos, módulos, catálogo y materiales](docs/esp/cursos.md).
 - [HU-14: búsqueda, filtros y cupos del catálogo](docs/esp/catalogo.md).
 - [HU-16: inscripción gratuita y reserva pendiente de pago](docs/esp/inscripcionCurso.md).
+- [HU-33 · Verificación del padrón y revisión administrativa](docs/esp/inscripcionCurso.md#hu-33--verificación-del-padrón).
+  Sin un padrón vigente, las nuevas solicitudes con DNI quedan pendientes de verificación.
 - [HU-18: historial, asistencia y descarga de certificados](docs/esp/historial.md).
 - [HU-20: emisión y verificación de constancias con QR, demo Sprint 2](docs/esp/certificados.md).
 - [HU-50: registro con DNI, sesión y auditoría](docs/esp/registro.md).

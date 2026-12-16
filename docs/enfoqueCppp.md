@@ -33,15 +33,15 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-02 | Pendiente | Faltan recuperación por correo, token de un uso y actualización real del perfil | 2 |
 | RF-03 | Implementado | `backend/src/plugins/permisos.ts`, guard y rutas protegidas; Agremiado visible, códigos heredados conservados | 1 |
 | RF-04 | Pendiente | No hay CRUD persistente completo de usuarios, desactivación y cambios de rol auditados | 2 |
-| RF-05 | Parcial | HU-43 verifica elegibilidad y tarifa con padrón vigente cuando se habilita la política. Falta aprobación del CPPP y conexión operativa con el padrón autorizado. | 2 |
+| RF-05 | Parcial | HU-33 verifica el padrón y permite revisar pendientes. Falta la carga oficial de T-22 y la decisión NR-14 para externos. | 2 |
 | RF-06 | Pendiente | Falta gestión real de sedes y provincias | 2 |
 | RF-07 | Implementado | `/` y `/capacitaciones`; `GET /api/publico/cursos` sin token, paginado, solo publicados vigentes | 1 |
 | RF-08 | Parcial | `backend/src/*/cursos`: creación, publicación, módulos, materiales, horas, cupos y certificados; edición de la UI aún necesita persistencia completa | 3 |
-| RF-09 | Parcial | Categorías fijas de Sprint 2 en `cursos.categorias.ts`; falta gestión HU-15 y etiquetas | 3 |
+| RF-09 | Implementado | [HU-15](esp/catalogo.md) permite administrar categorías, asignar etiquetas y filtrar por Gratuito | 3 |
 | RF-10 | Implementado | Catálogo paginado, búsqueda sin tildes, modalidad y categoría; pruebas `catalogo.test.ts` | 1/3 |
-| RF-11 | Parcial | Transacción y bloqueo de última plaza; HU-16 añade reserva pendiente para cursos con costo y HU-43 guarda la tarifa confirmada. Faltan habilitación del padrón y validación operativa del pago. | 2/5 |
+| RF-11 | Parcial | Transacción y bloqueo de última plaza; HU-16 añade reserva pendiente para cursos con costo y HU-43 guarda la tarifa confirmada. Faltan la fuente oficial de T-22 y la validación operativa del pago. | 2/5 |
 | RF-12 | Implementado | Sesiones por curso, horarios y rechazo de solapamientos; pruebas `sesionesCurso` y `solapamiento` | 3 |
-| RF-13 | Parcial | Programación de clases existente; faltan avisos persistentes y correo al cancelar/reprogramar | 3 |
+| RF-13 | Implementado | HU-24 y HU-31 conservan avisos en la campana y encolan el correo al cancelar o reprogramar | 3 |
 | RF-14 | Implementado | `backend/src/*/qr`, QR firmado rotatorio de 30 segundos | 3 |
 | RF-15 | Implementado | Registro móvil y persistencia por colegiado/sesión; pruebas de asistencia | 3 |
 | RF-16 | Parcial | Consulta de administración/coordinador; instructor todavía necesita autorización por sesión propia | 3 |
@@ -49,7 +49,7 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-18 | Implementado | HU-26: eventos `event_sync` de Prosody, porcentaje mínimo por sesión y registro `VIRTUAL` que cuenta para el 80 %; verificado en local, pendiente en producción | 7 |
 | RF-19 | Demo | Avance/estado mostrado no sustituye persistencia y finalización de contenidos | 4 |
 | RF-20 | Pendiente | Faltan evaluaciones, respuestas, intentos y cálculo de notas en servidor | 4 |
-| RF-21 | Pendiente | Falta autorización auditada de intento adicional | 4 |
+| RF-21 | Implementado | [HU-30](esp/sprints/aprendizaje/hu-30/SPEC.md) permite autorizar un intento por agotamiento y registra el responsable, la fecha y el motivo. | 4 |
 | RF-22 | Parcial | HU-53 implementa adaptadores Izipay/Culqi, confirmación verificada e idempotencia; faltan cuentas/producto, comisión y recorridos sandbox acreditados | 5 |
 | RF-23 | Pendiente | Falta carga privada de voucher BCP, revisión, motivo y auditoría | 5 |
 | RF-24 | Parcial | HU-53 implementa efectivo ADMIN con referencia única y auditoría persistente; recorrido real local probado, activación operativa pendiente | 5 |
@@ -64,8 +64,8 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-33 | Parcial | Listado restringido de colegiados en historial; faltan búsqueda por nombre/DNI y paginación en servidor | 8 |
 | RF-34 | Pendiente | PDF individual no sustituye reportes agregados de inscritos, asistencia, pagos y certificados en PDF/Excel | 8 |
 | RF-35 | Parcial | Existen paneles y listas por rol; faltan pendientes consolidados reales | 8 |
-| RF-36 | Parcial | HU-29 registra y procesa cinco avisos por SMTP con seguimiento administrativo. Falta activar y verificar el correo institucional. | 3/5/6 |
-| RF-37 | Pendiente | Falta foro por sesión con permisos, paginación y moderación | 4 |
+| RF-36 | Parcial | HU-31 incorpora la campana personal. HU-29 procesa los correos con seguimiento administrativo. Falta activar y verificar el correo institucional. | 3/5/6 |
+| RF-37 | Implementado | [HU-25](esp/sprints/aprendizaje/hu-25/SPEC.md) incorpora el foro por sesión con acceso por curso, paginación y moderación administrativa. | 4 |
 
 ## Requisitos no funcionales
 
@@ -161,15 +161,15 @@ con servicios y la aprobación de producción quedan pendientes de esos contrato
 
 El registro público con DNI dejó de ser únicamente demo: ahora persiste cuentas,
 contraseñas bcrypt y auditoría con fecha, e inicia sesión. Véase [HU-50](esp/registro.md).
-La recuperación automática por correo (RF-02), el padrón (HU-33) y cuentas externas
-(HU-43) conservan sus estados pendientes.
+La habilitación se comprueba al inscribirse en el curso mediante HU-33.
+La admisión de externos de HU-43 depende de NR-14.
 
 
 ## HU-16
 
 La inscripción en línea distingue confirmación gratuita y reserva pendiente de
 pago, sin modificar estados históricos. Véase [HU-16](esp/inscripcionCurso.md).
-El padrón (HU-33) y el procesamiento/confirmación de pagos (HU-32) siguen pendientes.
+HU-33 aplica la verificación previa con la proyección de HU-43. T-22 sigue pendiente.
 
 
 ## HU-20

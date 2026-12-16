@@ -1,3 +1,4 @@
+import { idCurso } from '../cursos/cursoDto.js';
 import { z } from 'zod';
 import { textoObligatorio } from '../../shared/validacion.js';
 
@@ -13,3 +14,10 @@ export const correccionEntrada = z.object({ motivo: motivoCertificado, nombre: t
 export const formatoCodigoCertificado = z.string().regex(/^[A-Z0-9-]{4,100}$/);
 export const codigoCertificado = z.string().transform(codigo => codigo.trim().toUpperCase().replace(/\s+/g, ''))
   .pipe(formatoCodigoCertificado);
+
+export const programaEntrada = z.object({
+  nombre: textoObligatorio('Ingresa el nombre del programa.').pipe(z.string().max(160)),
+  horasMinimas: z.number().positive('Indica un mínimo de horas mayor que cero.'),
+  cursos: z.array(idCurso).min(2, 'Selecciona al menos dos cursos.').max(100)
+    .refine(ids => new Set(ids).size === ids.length, 'Selecciona cursos distintos.')
+}).strict();

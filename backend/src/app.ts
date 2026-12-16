@@ -1,3 +1,5 @@
+import { registrarForo } from './routes/foro.routes.js';
+import { registrarTrabajos } from './routes/trabajos.routes.js';
 import { registrarUsuarios } from './routes/usuarios.routes.js';
 import { registrarInicio } from './routes/inicio.routes.js';
 import { registrarReportes } from './routes/reportes.routes.js';
@@ -11,8 +13,8 @@ import type { ConsultarYoutube } from './providers/lecciones/youtubeProvider.js'
 import { registrarAccesoSesiones } from './plugins/accesoSesiones.js';
 import { registrarHistorial } from './routes/historial.routes.js';
 import { registrarCursos } from "./routes/cursos.routes.js";
-import { registrarPagos } from './routes/pagos.routes.js';
-import { registrarCorreo } from './routes/notificaciones.routes.js';
+import { registrarPagos, registrarPromociones } from './routes/pagos.routes.js';
+import { registrarAvisos, registrarCorreo } from './routes/notificaciones.routes.js';
 import { registrarRutasReuniones } from "./routes/reuniones.routes.js";
 import { registrarEventosJitsi } from "./routes/jitsi.routes.js";
 import Fastify from "fastify";
@@ -92,7 +94,9 @@ export async function buildApp(opciones: {
   await app.register(clasesRoutes);
   await app.register(registrarCursos);
   await app.register(registrarPagos);
+  await app.register(registrarPromociones);
   await app.register(registrarCorreo);
+  await app.register(registrarAvisos);
   await app.register(registrarHistorial);
   await app.register(registrarUsuarios);
   await app.register(registrarInicio);
@@ -101,6 +105,8 @@ export async function buildApp(opciones: {
   await app.register(registrarEvaluaciones);
   await app.register(registrarAvance);
   await app.register(registrarRequisitosCurso);
+  await app.register(registrarTrabajos);
+  await app.register(registrarForo);
   await app.register(registrarConvocatorias);
   await app.register(registrarLecciones(opciones.consultarYoutube));
   await app.register(asistenciaRoutes);

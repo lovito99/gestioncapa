@@ -1,3 +1,4 @@
+import { irPorMenu } from './menu'
 import { expect, type Page } from '@playwright/test'
 import { cuentas } from './datos'
 import { completarAcceso, entrar } from './sesion'
@@ -21,7 +22,7 @@ export async function flujoInscripcionCurso(page: Page, admin: Parameters<typeof
   }, titulo)
   await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click()
   await completarAcceso(page, cuentas.part)
-  await page.getByRole('link', { name: 'Catálogo', exact: true }).click()
+  await irPorMenu(page, 'Catálogo')
   await page.getByRole('searchbox', { name: 'Buscar curso' }).fill(titulo)
   await page.getByRole('button', { name: 'Buscar', exact: true }).click()
   await page.getByRole('link', { name: titulo, exact: true }).click()
@@ -31,12 +32,12 @@ export async function flujoInscripcionCurso(page: Page, admin: Parameters<typeof
   // S3 7.1: tras confirmar se elige la forma de pago; la reserva queda pendiente
   await expect(page).toHaveURL(`/cursos/${id}/pagar`)
   await expect(page.getByText('Pendiente de pago', { exact: true }).first()).toBeVisible()
-  await page.getByRole('link', { name: 'Inicio', exact: true }).click()
+  await irPorMenu(page, 'Inicio')
   const pendientes = page.getByRole('region', { name: 'Pagos pendientes', exact: true })
-  await expect(pendientes.getByRole('link', { name: titulo, exact: true })).toHaveAttribute('href', `/cursos/${id}/pagar`)
+  await expect(pendientes.getByRole('link', { name: `Pagar ${titulo}`, exact: true })).toHaveAttribute('href', `/cursos/${id}/pagar`)
   const enCurso = page.getByRole('region', { name: 'Cursos en curso', exact: true })
-  await expect(enCurso.getByRole('link', { name: titulo, exact: true })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Mis cursos', exact: true }).click()
+  await expect(enCurso.getByText(titulo, { exact: true })).toHaveCount(0)
+  await irPorMenu(page, 'Mis cursos')
   const tarjeta = page.getByRole('article').filter({ has: page.getByRole('heading', { name: titulo, exact: true }) })
   await expect(tarjeta.getByText('Pendiente de pago', { exact: true })).toBeVisible()
   await expect(tarjeta.getByText('En curso', { exact: true })).toHaveCount(0)

@@ -10,7 +10,7 @@ type Politicas = Pick<Reunion, "camaraPermitida" | "microfonoPermitido" | "panta
 
 /** Operaciones dentro de la transacción de una reunión, que queda bloqueada al leerla. */
 export type ReunionesTransaccion = {
-  obtener(identificador: string): Promise<Reunion | undefined>;
+  obtener(identificador: string, usuarioId: number): Promise<Reunion | undefined>;
   comprobarAcceso(reunion: Reunion, usuarioId: number | string): Promise<AccesoReunion | undefined>;
   /** Sesión programada que el creador puede usar: el administrador, cualquiera; el instructor, solo las que dicta. */
   claseParaReunion(claseId: number, creadorId: number | string): Promise<{ id: string; instructor_id: string; modalidad: string } | undefined>;
@@ -56,7 +56,7 @@ export async function crearReunionDeClase(cliente: PoolClient, datos: DatosNueva
 
 /**
  * HU-36: una sesión virtual o «ambas» tiene una sala programada con su mismo horario; si pasa a
- * presencial o se cancela, la sala aún no iniciada se cancela. Una sala iniciada no se toca.
+ * presencial se cancela solo la programada. Cancelar la sesión también cierra salas iniciadas.
  * Se ejecuta en la transacción de quien cambia la sesión (clases y cursos).
  */
 export async function sincronizarSalaSesion(cliente: PoolClient, claseIdentificador: number | string, actorIdentificador: number) {
@@ -64,6 +64,14 @@ export async function sincronizarSalaSesion(cliente: PoolClient, claseIdentifica
       (fecha + hora_inicio) at time zone 'America/Lima' as inicio, (fecha + hora_fin) at time zone 'America/Lima' as fin
     from classes where id = $1 for update`, [claseIdentificador])).rows[0];
   if (!clase) return;
+  if (clase.estado === 'CANCELADA') {
+    await cliente.query(`update reuniones set estado='cancelada'
+      where "claseIdentificador"=$1 and estado in ('programada','iniciada')`, [claseIdentificador]);
+    await cliente.query(`delete from "notificacionesReunion" n using reuniones r
+      where n."reunionIdentificador"=r.identificador and r."claseIdentificador"=$1
+        and n.tipo='invitacion' and n.estado='pendiente'`, [claseIdentificador]);
+    return;
+  }
   const activa = (await cliente.query<{ identificador: string; estado: string }>(`select identificador, estado from reuniones
     where "claseIdentificador" = $1 and estado in ('programada','iniciada') order by "fechaCreacion" desc limit 1 for update`, [claseIdentificador])).rows[0];
   const conSala = clase.estado === 'PROGRAMADA' && clase.modalidad !== 'PRESENCIAL';
@@ -79,7 +87,10 @@ export async function sincronizarSalaSesion(cliente: PoolClient, claseIdentifica
 
 function transaccion(cliente: PoolClient): ReunionesTransaccion {
   return {
-    async obtener(identificador) {
+    async obtener(identificador, usuarioId) {
+      // Si el instructor abre la sala mientras reprograma, ambos bloquean usuario → clase → sala.
+      await cliente.query(`select 1 from users u cross join classes c join reuniones r on r."claseIdentificador"=c.id
+        where u.id=$2 and r.identificador=$1 for share of u,c`, [identificador, usuarioId]);
       return (await cliente.query<Reunion>('select * from reuniones where identificador = $1 for update', [identificador])).rows[0];
     },
     async comprobarAcceso(reunion, usuarioId) {
@@ -89,6 +100,7 @@ function transaccion(cliente: PoolClient): ReunionesTransaccion {
       (clase.instructor_id = persona.id) as instructor,
       (exists(select 1 from enrollments where class_id = clase.id and user_id = persona.id)
         and (clase.curso_id is null or "tieneAccesoCurso"(clase.curso_id,persona.id))) as inscrito,
+      (clase.estado = 'CANCELADA') as "claseCancelada",
       (clase.estado = 'PROGRAMADA' and not exists(select 1 from cursos curso where curso.id=clase.curso_id
         and curso."estadoConvocatoria" in ('POSTERGADA','CANCELADA'))) as activa,
       exists(select 1 from "participantesReunion" where "reunionIdentificador" = $1

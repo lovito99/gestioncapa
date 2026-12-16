@@ -5,6 +5,7 @@ import { camposCobro, validarCoherenciaCobro, validarPrecioGeneral } from './cob
 
 const titulo = z.string({ error: 'Ingresa un título.' }).trim().min(1, 'Ingresa un título.').max(160, 'Usa como máximo 160 caracteres.');
 export const idCurso = z.string({ error: 'Selecciona un identificador válido.' }).regex(/^[1-9]\d{0,14}$/, 'Identificador no válido.');
+export const consultaVerificaciones = z.object({ desde: idCurso.optional() }).strict();
 export const parametrosPortada = z.object({
   id: idCurso,
   version: z.string().regex(/^[0-9a-f]{64}$/),
@@ -14,6 +15,13 @@ const fechaCurso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa una fecha válid
   const fecha = new Date(`${valor}T00:00:00Z`);
   return valor.slice(0, 4) !== '0000' && Number.isFinite(fecha.getTime()) && fecha.toISOString().slice(0, 10) === valor;
 }, 'Usa una fecha válida.').nullable().default(null);
+const nombre = z.string().trim().min(1, 'Indica un nombre.').max(80).refine(valor => !valor.includes('\0'));
+const etiqueta = nombre.refine(valor => valor.toLowerCase() !== 'gratuito', 'Gratuito se asigna automáticamente según el costo.');
+const etiquetas = z.array(etiqueta).refine(lista => new Set(lista).size === lista.length, 'No repitas etiquetas.');
+export const nuevaCategoria = z.object({ nombre }).strict();
+export const nuevaEtiqueta = z.object({ nombre: etiqueta }).strict();
+export const clasificacionCurso = z.object({ categoria: nombre, etiquetas }).strict();
+
 export const esquemaCurso = z.object({
   portada: z.unknown().optional(),
   modalidadCobro: camposCobro.modalidadCobro.nullable().default(null),
@@ -22,7 +30,8 @@ export const esquemaCurso = z.object({
   titulo,
   descripcion: z.string({ error: 'Ingresa una descripción válida.' }).trim().max(5000, 'Usa como máximo 5000 caracteres.').default(''),
   instructorId: idCurso,
-  categoria: z.string().trim().min(1, 'Indica una categoría.').max(80).default('General'),
+  categoria: nombre.default('General'),
+  etiquetas: etiquetas.optional(),
   fechaInicio: fechaCurso,
   fechaFin: fechaCurso,
   horasLectivas: z.number({ error: 'Indica las horas lectivas.' }).positive('Las horas lectivas deben ser mayores que cero.').max(10000, 'El máximo es 10000 horas.'),
@@ -70,6 +79,8 @@ export const esquemaConsultaCatalogo = z.object({
   buscar: z.string().trim().max(160, 'Usa como máximo 160 caracteres para buscar.').default(''),
   modalidad: z.enum(modalidadesCurso, { error: 'Selecciona una modalidad válida.' }).optional(),
   categoria: z.string().trim().min(1).max(80, 'Usa como máximo 80 caracteres en la categoría.').optional(),
+  etiqueta: nombre.optional(),
+  cobro: camposCobro.modalidadCobro.optional(),
   pagina: z.coerce.number().int().min(1, 'La página debe ser mayor que cero.').max(100000).default(1),
   tamanoPagina: z.coerce.number().int().min(1).max(50, 'El máximo es 50 cursos por página.').default(6),
 }).strict();

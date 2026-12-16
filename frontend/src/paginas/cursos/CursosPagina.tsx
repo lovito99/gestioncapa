@@ -1,3 +1,5 @@
+import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { PaquetesCatalogo } from './PaquetesCatalogo'
 import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react'
 import { Award, BookOpen, Calendar, ChevronRight, Clock, Filter, Search, Users } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -8,48 +10,18 @@ import { Campo } from '@/components/ui/Campo'
 import { Entrada, Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { mensajeDeError } from '@/lib/api'
-import { cursoTieneAulaDemo } from '@/lib/aulaGrabadaDemo'
-import { cursos, type Curso, type CursoPublico } from '@/servicios/cursos'
-import { condicionesCobro, cuposCurso, ETIQUETA_MODALIDAD, fechasCurso } from './formatoCurso'
+import { cursos, type CursoPublico } from '@/servicios/cursos'
+import { cuposCurso, ETIQUETA_MODALIDAD, fechasCurso } from './formatoCurso'
 import { BotonCompartir } from './CompartirCurso'
+import { ListaCursos } from './ListaCursos'
 import { EtiquetaCobro, EtiquetaModalidad, EtiquetaSinCupos, FilaDato, PortadaCurso, PreciosCurso, tamanosTarjeta } from './piezasCurso'
 import { TEXTO_COBRO } from './reglasCurso'
 
-export function FechasCurso({ curso }: { curso: Pick<Curso, 'fechaInicio' | 'fechaFin'> }) {
-  const fecha = (valor: string) => valor.split('-').reverse().join('/')
-  return <span>{curso.fechaInicio && curso.fechaFin ? `${fecha(curso.fechaInicio)} al ${fecha(curso.fechaFin)}` : 'Fechas por confirmar'}</span>
-}
-function TarjetaCurso({ curso, editable = false }: { curso: Curso; editable?: boolean }) {
-  return <li className="min-w-0 space-y-2 rounded-xl border border-line bg-white p-5 wrap-anywhere">
-    <p className="text-sm font-semibold text-brand">{curso.categoria}</p>
-    <h2 className="text-lg font-semibold"><Link className="text-brand underline" to={`/cursos/${curso.id}`}>{curso.titulo}</Link></h2>
-    <p className="whitespace-pre-wrap text-sm">{curso.descripcion || 'Sin descripción disponible.'}</p>
-    <p className="text-sm">Instructor: {curso.instructorNombre}</p>
-    <p className="text-sm"><FechasCurso curso={curso} /></p>
-    <p className="text-sm">{curso.horasLectivas} horas lectivas · {ETIQUETA_MODALIDAD[curso.modalidad]}</p>
-    <p className="text-sm">{condicionesCobro(curso)}</p>
-    <p className={`text-sm font-semibold ${curso.cuposDisponibles === 0 ? 'text-danger' : 'text-ink'}`}>{curso.cuposDisponibles === 0 ? 'Sin cupos' : `${curso.cuposDisponibles} cupos disponibles`}</p>
-    {curso.inscrito && <p className="text-sm font-semibold text-success">Ya estás inscrito(a)</p>}
-    <p className="text-sm text-muted">{curso.estado === 'BORRADOR' ? 'Borrador' : 'Publicado'}</p>
-    {editable && !cursoTieneAulaDemo(curso.id) && <Link className="inline-block text-sm font-semibold text-brand hover:underline" aria-label={`Editar ${curso.titulo}`} to={`/admin/cursos/${curso.id}/editar`}>Editar curso</Link>}
-  </li>
-}
 export function CursosPagina({ catalogo = false }: { catalogo?: boolean }) {
   const { usuario } = useAuth()
   const soloCatalogo = catalogo || !['ADMIN', 'INSTRUCTOR'].includes(usuario?.rol ?? '')
   if (soloCatalogo) return <CatalogoPagina />
-  return <MisCursosPagina />
-}
-function MisCursosPagina() {
-  const { usuario } = useAuth()
-  const consulta = useQuery({ queryKey: ['cursos', false], queryFn: () => cursos.listar() })
-  return <div className="mx-auto max-w-240 space-y-5 px-4 py-6">
-    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Mis cursos</h1>
-      {usuario?.rol === 'ADMIN' && <Link className="rounded-lg bg-brand px-4 py-3 font-semibold text-white" to="/admin/cursos/nuevo">Crear curso</Link>}
-    </header>
-    {consulta.isPending ? <Cargando texto="Cargando cursos…" /> : consulta.isError ? <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar los cursos.')} onReintentar={consulta.refetch} /> : consulta.data.length === 0 ? <p>Aún no tienes cursos asignados o creados.</p> :
-      <ul className="grid gap-4 sm:grid-cols-2">{consulta.data.map(curso => <TarjetaCurso key={curso.id} curso={curso} editable={usuario?.rol === 'ADMIN'} />)}</ul>}
-  </div>
+  return <ListaCursos />
 }
 export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
   const { usuario } = useAuth()
@@ -57,15 +29,16 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
   const buscar = parametros.get('buscar') ?? ''
   const modalidad = parametros.get('modalidad') ?? ''
   const categoria = parametros.get('categoria') ?? ''
+  const etiqueta = parametros.get('etiqueta') ?? ''
   const cobro = parametros.get('cobro') ?? ''
   const numero = Number(parametros.get('pagina') ?? 1)
   const pagina = Number.isInteger(numero) && numero > 0 && numero <= 100000 ? numero : 1
   const tamanoPagina = 6
   const [texto, cambiarTexto] = useState(buscar)
-  const [masFiltros, cambiarMasFiltros] = useState(!!categoria)
+  const [masFiltros, cambiarMasFiltros] = useState(!!categoria || !!etiqueta)
   useEffect(() => cambiarTexto(buscar), [buscar])
-  const consulta = useQuery({ queryKey: ['cursos', publico ? 'publico' : 'catalogo', usuario?.id, buscar, modalidad, categoria, cobro, pagina],
-    queryFn: () => (publico ? cursos.publico : cursos.catalogo)({ buscar, ...(modalidad ? { modalidad } : {}), ...(categoria ? { categoria } : {}), ...(cobro ? { cobro } : {}), pagina, tamanoPagina }) })
+  const consulta = useQuery({ queryKey: ['cursos', publico ? 'publico' : 'catalogo', usuario?.id, buscar, modalidad, categoria, etiqueta, cobro, pagina],
+    queryFn: () => (publico ? cursos.publico : cursos.catalogo)({ buscar, ...(modalidad ? { modalidad } : {}), ...(categoria ? { categoria } : {}), ...(etiqueta ? { etiqueta } : {}), ...(cobro ? { cobro } : {}), pagina, tamanoPagina }) })
   const actualizar = (campo: string, valor: string) => {
     const siguientes = new URLSearchParams(parametros)
     if (valor) siguientes.set(campo, valor); else siguientes.delete(campo)
@@ -73,9 +46,22 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
   }
   const buscarCurso = (evento: FormEvent) => { evento.preventDefault(); actualizar('buscar', texto.trim()) }
   const irPagina = (valor: number) => { const siguientes = new URLSearchParams(parametros); siguientes.set('pagina', String(valor)); cambiarParametros(siguientes) }
-  const hayFiltros = !!(buscar || modalidad || categoria || cobro)
+  const hayFiltros = !!(buscar || modalidad || categoria || etiqueta || cobro)
   const selector = 'sm:h-12 sm:text-base'
-  const campoCategoria = <Campo etiqueta="Categoría"><Selector className={selector} value={categoria} onChange={e => actualizar('categoria', e.target.value)}><option value="">Todas</option>{[...new Set([...(consulta.data?.categorias ?? []), ...(categoria ? [categoria] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</Selector></Campo>
+  const clasificacion = <>
+    <Campo etiqueta="Categoría" className="min-w-0">
+      <Selector className={selector} value={categoria} onChange={e => actualizar('categoria', e.target.value)}>
+        <option value="">Todas</option>
+        {[...new Set([...(consulta.data?.categorias ?? []), categoria])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
+      </Selector>
+    </Campo>
+    <Campo etiqueta="Etiqueta" className="min-w-0">
+      <Selector className={selector} value={etiqueta} onChange={e => actualizar('etiqueta', e.target.value)}>
+        <option value="">Todas</option>
+        {[...new Set([...(consulta.data?.etiquetas ?? []), etiqueta])].filter(Boolean).map(e => <option key={e} value={e}>{e}</option>)}
+      </Selector>
+    </Campo>
+  </>
   return <div className="mx-auto flex max-w-300 flex-col gap-4 px-4 pt-4 pb-8 wrap-anywhere sm:px-10 sm:pt-10">
     {publico ? <>
       <BienvenidaPublica />
@@ -87,7 +73,8 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
       <h1 className="font-serif text-xl leading-7 font-bold text-ink sm:text-2xl sm:leading-8">Catálogo de cursos</h1>
       <p className="text-sm leading-5 text-muted">Cursos publicados del CPPP Región Cusco. Toca una tarjeta para ver el detalle.</p>
     </div>}
-    <form onSubmit={buscarCurso} role="search" className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_10rem_10rem_10rem] lg:items-end">
+    {!publico && !modoDemoActivo && usuario?.rol === 'AGREMIADO' && <PaquetesCatalogo />}
+    <form onSubmit={buscarCurso} role="search" className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_repeat(4,10rem)] lg:items-end">
       <Campo etiqueta="Buscar curso">
         <EntradaBusqueda value={texto} onChange={e => cambiarTexto(e.target.value)} />
       </Campo>
@@ -98,9 +85,8 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
           className={`flex size-12 shrink-0 items-center justify-center rounded-lg ring-1 ring-muted-3 ring-inset hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand lg:hidden ${masFiltros ? 'bg-brand-soft text-brand' : 'bg-white text-ink'}`}>
           <Filter className="size-5" aria-hidden />
         </button>
-        <div className="hidden lg:block">{campoCategoria}</div>
       </div>
-      {masFiltros && <div id="mas-filtros" className="lg:hidden">{campoCategoria}</div>}
+      <div id="mas-filtros" className={masFiltros ? 'grid grid-cols-2 gap-3 lg:contents' : 'hidden lg:contents'}>{clasificacion}</div>
     </form>
     {consulta.isPending ? <Cargando texto="Buscando cursos…" /> : consulta.isError ? <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar el catálogo.')} onReintentar={consulta.refetch} /> : <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -158,6 +144,7 @@ function TarjetaCatalogo({ curso, publico }: { curso: CursoPublico & { inscrito?
       <div className="flex flex-wrap gap-1.5">
         <EtiquetaModalidad modalidad={curso.modalidad} />
         <EtiquetaCobro curso={curso} />
+        {curso.etiquetas?.map(nombre => <span key={nombre} className="max-w-full rounded-md bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">{nombre}</span>)}
         {curso.inscrito && <span className="inline-flex items-center rounded-md bg-success-soft px-2 py-0.5 text-xs leading-4 font-medium text-success">Inscrito(a)</span>}
       </div>
       <dl className="flex flex-col gap-1.5">

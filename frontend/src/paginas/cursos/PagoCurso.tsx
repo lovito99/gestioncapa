@@ -1,3 +1,4 @@
+import { CuponPago } from '../pagos/CuponPago'
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
@@ -25,6 +26,7 @@ export function PagoCurso({pagoId}:{pagoId:string}) {
   const tarjeta='space-y-3 rounded-xl border border-line bg-white p-4 sm:p-6'
   if (pago.estado==='PAGADO') return <section className={tarjeta} aria-label="Estado de pago">
     <h2 className="font-semibold text-brand">Pago confirmado</h2>
+    {pago.paquete && <p>Paquete {pago.paquete.nombre} · {pago.paquete.cursos.join(' · ')}</p>}
     <p>{importe} · Comprobante interno #{pago.id}.</p>
     <EstadoCorreosPago notificaciones={pago.notificaciones} />
     {pago.incidencias.length>0 && <p role="status">El CPPP debe revisar este pago antes de aplicar cambios a tu reserva.</p>}
@@ -43,7 +45,8 @@ export function PagoCurso({pagoId}:{pagoId:string}) {
     <h2 className="font-semibold">{pago.concepto==='CONSTANCIA'?'Pago de la constancia':'Pago antes de llevar el curso'}</h2>
     <p className="text-xl font-semibold">{importe}</p>
     <p className="text-sm text-muted">Referencia de pago #{pago.id}. La confirmación aparecerá aquí después de verificarla.</p>
-    <PagoEnLinea key={pago.id} pago={pago} alActualizar={refrescar} />
+    <CuponPago pago={pago} />
+    <PagoEnLinea key={`linea-${pago.id}`} pago={pago} alActualizar={refrescar} />
     <p className="text-sm">También puedes pagar en la oficina del CPPP. Indica la referencia #{pago.id}; el administrador registrará la recepción.</p>
     <TransferenciaCurso key={pago.id} pago={pago} alActualizar={refrescar} />
     <EstadoCorreosPago notificaciones={pago.notificaciones} />

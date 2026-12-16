@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
+import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { ProgramasAdmin } from './ProgramasAdmin'
 import { mensajeDeError } from '@/lib/api'
 import { cursos } from '@/servicios/cursos'
 import { fechasCurso } from '../formatoCurso'
@@ -26,6 +28,7 @@ export function CertificadosAdminPagina() {
           Verificar un certificado
         </Link>
       </div>
+      {!modoDemoActivo && consulta.isSuccess && <ProgramasAdmin cursos={consulta.data} />}
       {consulta.isPending ? (
         <Cargando texto="Cargando cursos…" />
       ) : consulta.isError ? (

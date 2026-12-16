@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { expect, test } from '../../ayud/prueba'
 import { completarAcceso } from '../../ayud/sesion'
 import { cuentas } from '../../ayud/datos'
@@ -49,7 +50,7 @@ test('HU22-P5: conserva QR y maneja curso inexistente sin bucles ni redirección
   await page.goto('/login?curso=99999999999999')
   await expect(page).toHaveURL('/cursos/99999999999999')
   await expect(page.getByRole('alert')).toContainText('El curso no existe')
-  await page.getByRole('navigation',{name:'Navegación principal'}).getByRole('link',{name:'Catálogo',exact:true}).click()
+  await irPorMenu(page,'Catálogo')
   await expect(page).toHaveURL('/catalogo')
   await page.goto('/login?curso=https%3A%2F%2Fexterno.example')
   await expect(page).toHaveURL(cuentas.part.inicio)

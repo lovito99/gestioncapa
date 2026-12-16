@@ -1,3 +1,4 @@
+import { irPorMenu } from './menu'
 import { expect, test, type Page } from '@playwright/test'
 import { cuentas } from './datos'
 import { completarAcceso, entrar } from './sesion'
@@ -30,7 +31,7 @@ export async function flujoCatalogo(page: Page, admin: Parameters<typeof entrar>
   }, { clave, categoria, luz: { email: cuentas.luz.email, password: cuentas.luz.password } })
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await completarAcceso(page, cuentas.part)
-  await page.getByRole('link', { name: 'Catálogo', exact: true }).click()
+  await irPorMenu(page, 'Catálogo')
   const buscar = async (texto: string) => {
     await page.getByRole('searchbox', { name: 'Buscar curso' }).fill(texto)
     await page.getByRole('button', { name: 'Buscar', exact: true }).click()
@@ -77,7 +78,7 @@ export async function flujoCatalogo(page: Page, admin: Parameters<typeof entrar>
     return { status: respuesta.status, cuerpo: await respuesta.json() }
   }, fixtures[7]!.id)
   expect(bloqueo).toMatchObject({ status: 409, cuerpo: { code: 'SIN_CUPOS' } })
-  await page.getByRole('link', { name: 'Catálogo', exact: true }).click()
+  await irPorMenu(page, 'Catálogo')
   await buscar(fixtures[0]!.titulo)
   await page.getByRole('link', { name: fixtures[0]!.titulo, exact: true }).click()
   await confirmarInscripcion(page, false)
@@ -85,12 +86,12 @@ export async function flujoCatalogo(page: Page, admin: Parameters<typeof entrar>
   await expect(page.getByText('Inscripción confirmada. Ya puedes ver el curso.')).toBeVisible()
   // El aviso flotante tapa el menú en celular y se pausa si el puntero queda encima
   await page.getByRole('button', { name: 'Close toast' }).click()
-  await page.getByRole('link', { name: 'Mis cursos', exact: true }).click()
+  await irPorMenu(page, 'Mis cursos')
   const miCurso = page.getByRole('article').filter({ has: page.getByRole('heading', { name: fixtures[0]!.titulo, exact: true }) })
   await expect(miCurso.getByText('En curso', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Historial', exact: true }).click()
+  await irPorMenu(page, 'Historial')
   await expect(page.getByRole('heading', { name: fixtures[0]!.titulo, exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Catálogo', exact: true }).click()
+  await irPorMenu(page, 'Catálogo')
   await buscar('Demo · Didáctica y evaluación')
   await page.getByRole('link', { name: 'Demo · Didáctica y evaluación', exact: true }).click()
   // S3 4.1: la modalidad es una etiqueta y las sesiones se listan con su fecha, horario y lugar

@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, test } from '../../ayud/prueba'
@@ -32,7 +33,7 @@ test('HU53: retiene la constancia hasta pagar y emite gratis sin obligación', a
       await registrarEfectivo(page, pagoId)
       // El detalle consulta cada 3 s mientras la constancia está retenida y la libera al confirmar el pago
       await expect(participante.getByText(/^Constancia retenida$|Estamos preparando/)).toHaveCount(0, { timeout: 40000 })
-      await participante.getByRole('link', { name: 'Mis cursos', exact: true }).click()
+      await irPorMenu(participante, 'Mis cursos')
       const tarjeta = participante.getByRole('article').filter({ has: participante.getByRole('heading', { name: curso.titulo, exact: true }) })
       await expect(tarjeta.getByRole('link', { name: /constancia|certificado/i }).first()).toBeVisible()
       await tarjeta.getByText('Inscripciones anteriores (1)', { exact: true }).click()

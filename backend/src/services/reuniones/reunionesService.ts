@@ -43,12 +43,17 @@ async function registrarAsistenciaVirtual(tx: ReunionesTransaccion, reunion: Reu
   }
 }
 
+function comprobarApertura(acceso: AccesoReunion) {
+  if (acceso.claseCancelada) throw new ErrorAplicacion(409, "CLASE_CANCELADA", "La sesión está cancelada. No se puede abrir la sala virtual.");
+  if (!acceso.activa) throw errorDeEstado(409);
+}
+
 export function crearReunionesService({ repositorio, emitirCredencial, configuracion }: ReunionesServiceDeps) {
   /** La reunión queda bloqueada en la transacción; `gestion` exige administrador o instructor de la sesión. */
   function conReunion<T>(identificador: string, usuario: Actor, gestion: boolean,
     operacion: (tx: ReunionesTransaccion, reunion: Reunion, acceso: AccesoReunion) => Promise<T>) {
     return repositorio.enTransaccion(async (tx) => {
-      const reunion = await tx.obtener(identificador);
+      const reunion = await tx.obtener(identificador, usuario.id);
       if (!reunion) throw errorDeEstado(404);
       const acceso = await tx.comprobarAcceso(reunion, usuario.id);
       if (!acceso || acceso.retirado || !(acceso.gestion || acceso.instructor || acceso.inscrito)) throw errorDeEstado(403);
@@ -80,7 +85,8 @@ export function crearReunionesService({ repositorio, emitirCredencial, configura
       return tx.actualizarHorario(reunion.identificador, datos);
     }),
 
-    cambiarEstado: (identificador: string, destino: DestinoReunion, usuario: Actor) => conReunion(identificador, usuario, true, async (tx, reunion) => {
+    cambiarEstado: (identificador: string, destino: DestinoReunion, usuario: Actor) => conReunion(identificador, usuario, true, async (tx, reunion, acceso) => {
+      if (destino === "iniciada") comprobarApertura(acceso);
       if (reunion.estado === destino) return reunion;
       if (reunion.estado === "cancelada" || reunion.estado === "finalizada" || (destino === "finalizada" && reunion.estado !== "iniciada")) {
         throw errorDeEstado(409);
@@ -114,7 +120,8 @@ export function crearReunionesService({ repositorio, emitirCredencial, configura
 
     credencial: (identificador: string, aceptaGrabacion: boolean | undefined, usuario: Actor) => conReunion(identificador, usuario, false, async (tx, reunion, acceso) => {
       // El anfitrión cierra el acceso al finalizar; el horario previsto puede superarse.
-      if (!acceso.activa || reunion.estado !== "iniciada") throw errorDeEstado(409);
+      comprobarApertura(acceso);
+      if (reunion.estado !== "iniciada") throw errorDeEstado(409);
       if (!configuracion.jitsiHabilitado) throw errorDeEstado(503);
       const moderador = acceso.gestion || acceso.instructor;
       if (reunion.grabacionPrevista && !moderador) {

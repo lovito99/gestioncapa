@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { inyectarConLegal } from "../legalFixtures.js";
+=======
+import { prepararPadron } from './padronPrueba.js';
+>>>>>>> main
 import assert from 'node:assert/strict';
 import { before,after,test } from 'node:test';
 import { createServer,type Socket } from 'node:net';
@@ -55,6 +59,7 @@ test('HU29: una respuesta final perdida deja la entrega incierta y evita el reen
     assert.equal((await obtenerPago(pago.id))?.estado,'PAGADO');
   } finally {bloquearEntrega=false;Object.assign(env,{correoPlazoEnvioMs:60000});}
 });
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async()=>{
   await migrar(pool);
   const personas=(await pool.query(`insert into users(name,email,password_hash,role) values('Admin',$1,'sin-acceso','admin'),('Alumno',$2,'sin-acceso','agremiado') returning id`,
@@ -66,8 +71,10 @@ before(async()=>{
   const direccion=servidor.address();assert.ok(direccion&&typeof direccion==='object');
   Object.assign(env,{correoServidor:'127.0.0.1',correoPuerto:direccion.port,correoRemitente:'pagos@prueba.local',correoSinTlsParaPruebas:true});
   env.correoOrigenPublico='https://aula.prueba.local';
+  retirarPadron = await prepararPadron([alumno]);
 });
 after(async()=>{
+  await retirarPadron?.();
   Object.assign(env,anterior);for(const conexion of conexiones) conexion.destroy();
   await new Promise<void>(resolver=>servidor.close(()=>resolver()));
   if(cursoId) {

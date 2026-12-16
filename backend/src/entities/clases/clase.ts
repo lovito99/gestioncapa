@@ -16,6 +16,7 @@ export type Clase = {
   qrRotatorio?: boolean;
   inscritos: number;
   estado: EstadoClase;
+  motivoCancelacion?: string;
 };
 
 export type DatosClase = {

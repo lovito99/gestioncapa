@@ -1,15 +1,25 @@
 import { horaCorta } from '@/lib/formato'
 import type { Usuario } from '@/types/api'
 import type { BloqueInicio, PanelInicio, SesionInicio } from '@/types/inicio'
+import { academicoPorUsuario } from './academico'
+import { actividadesAulaDemo, avanceAulaDemo } from './aulaGrabada'
 import { certificados } from './certificados'
-import { cursosSimulados, estadoInscripcionDemo, fechasInscripcionDemo } from './cursos'
-import { clases, inscripciones, participantes, usuarios } from './datos'
+import { cursosSimulados, estadoInscripcionDemo, fechasInscripcionDemo, inscripcionesCursosDemo } from './cursos'
+import { asistencias, clases, inscripciones, participantes, usuarios } from './datos'
 import { pagosPendientesDemo } from './pagos'
+import { idCursoAulaDemo } from '@/lib/aulaGrabadaDemo'
 
 const fechaLima = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' })
 const bloque = <Item>(items: Item[], total = items.length): BloqueInicio<Item> => ({ total, items: items.slice(0, 8) })
 const tituloOrdenado = (primero: { titulo: string }, segundo: { titulo: string }) => primero.titulo.localeCompare(segundo.titulo)
-const cursoResumido = ({ id, titulo }: { id: string; titulo: string }) => ({ id, titulo })
+const cursoResumido = ({ id, titulo, modalidad }: typeof cursosSimulados[number]) => ({ id, titulo, modalidad })
+const nombreDe = (id: string) => usuarios.find(persona => persona.id === id)?.nombre ?? participantes.find(persona => persona.id === id)?.nombre
+
+function avanceDe(cursoId: string, usuarioId: string) {
+  if (cursoId === idCursoAulaDemo) return { tipo: 'ACTIVIDADES' as const, completadas: avanceAulaDemo(usuarioId) ?? 0, total: actividadesAulaDemo.length }
+  const propias = clases.filter(clase => (clase.curso?.id ?? clase.cursoId) === cursoId && clase.estado === 'PROGRAMADA' && inscripciones[clase.id]?.includes(usuarioId))
+  return propias.length ? { tipo: 'SESIONES' as const, completadas: propias.filter(clase => asistencias[clase.id]?.[usuarioId]).length, total: propias.length } : undefined
+}
 
 export function panelInicioDemo(usuario: Usuario): PanelInicio {
   const ahora = new Date()
@@ -21,25 +31,31 @@ export function panelInicioDemo(usuario: Usuario): PanelInicio {
     const cursoId = clase.curso?.id ?? clase.cursoId
     return clase.estado === 'PROGRAMADA' && (!cursoId || porId.has(cursoId))
   }).sort((primera, segunda) => (primera.fecha + primera.horaInicio).localeCompare(segunda.fecha + segunda.horaInicio))
-  const resumirSesion = ({ id, nombre, curso, cursoId, fecha, horaInicio, horaFin, lugar }: typeof clases[number]): SesionInicio => ({
-    id, nombre, fecha, horaInicio, horaFin, lugar, cursoId: curso?.id ?? cursoId ?? null,
-    cursoTitulo: curso?.titulo ?? porId.get(cursoId ?? '')?.titulo ?? null,
-  })
+  const resumirSesion = ({ id, nombre, curso, cursoId, fecha, horaInicio, horaFin, lugar, modalidad }: typeof clases[number]): SesionInicio => {
+    const delCurso = porId.get(curso?.id ?? cursoId ?? '')
+    return { id, nombre, fecha, horaInicio, horaFin, lugar, cursoId: curso?.id ?? cursoId ?? null,
+      cursoTitulo: curso?.titulo ?? delCurso?.titulo ?? null, modalidad: modalidad ?? 'PRESENCIAL',
+      inscritos: inscripciones[id]?.length ?? 0, cupos: delCurso?.cupos }
+  }
 
   if (usuario.rol === 'INSTRUCTOR') {
     const asignadas = programadas.filter(clase => clase.fecha === hoy && clase.instructor.id === usuario.id)
-    return { rol: 'INSTRUCTOR', sesiones: bloque(asignadas.map(clase => {
+    const grabados = publicados.filter(curso => curso.modalidad === 'GRABADO' && curso.instructorId === usuario.id)
+      .map(curso => ({ cursoId: curso.id, titulo: curso.titulo, inscritos: inscripcionesCursosDemo.get(curso.id)?.size ?? 0 }))
+    return { rol: 'INSTRUCTOR', grabados, sesiones: bloque(asignadas.map(clase => {
       const ids = inscripciones[clase.id] ?? []
-      const nombres = ids.map(id => usuarios.find(persona => persona.id === id)?.nombre ?? participantes.find(persona => persona.id === id)?.nombre)
-        .filter(nombre => nombre !== undefined).sort((primero, segundo) => primero.localeCompare(segundo))
-      return { ...resumirSesion(clase), inscritos: ids.length, participantes: nombres.slice(0, 10) }
+      const asistentes = ids.flatMap(id => {
+        const nombre = nombreDe(id)
+        return nombre ? [{ nombre, especialidad: academicoPorUsuario.get(id)?.especialidad, presente: !!asistencias[clase.id]?.[id] }] : []
+      }).sort((primero, segundo) => primero.nombre.localeCompare(segundo.nombre)).slice(0, 10)
+      return { ...resumirSesion(clase), inscritos: ids.length, participantes: asistentes.map(persona => persona.nombre), asistentes }
     })) }
   }
 
   const proximas = programadas.filter(clase => clase.fecha + clase.horaFin > momento)
   const pagos = pagosPendientesDemo(usuario.rol === 'ADMIN' ? undefined : usuario.id)
     .filter(pago => usuario.rol === 'ADMIN' || pago.concepto === 'CONSTANCIA' || porId.has(pago.cursoId))
-    .map(({ id, cursoId, cursoTitulo, concepto, importeCentimos }) => ({ id, cursoId, cursoTitulo, concepto, importeCentimos }))
+    .map(({ id, cursoId, cursoTitulo, concepto, importeCentimos, venceEn }) => ({ id, cursoId, cursoTitulo, concepto, importeCentimos, venceEn }))
 
   if (usuario.rol === 'ADMIN') {
     const porCurso = cursosSimulados.map(curso => ({ cursoId: curso.id, cursoTitulo: curso.titulo,
@@ -61,6 +77,6 @@ export function panelInicioDemo(usuario: Usuario): PanelInicio {
   const nuevos = certificados.filter(certificado => certificado.agremiadoId === usuario.id && certificado.estado === 'VALIDO'
     && Date.parse(certificado.emitidoEn) >= desde && Date.parse(certificado.emitidoEn) <= ahora.getTime())
     .sort((primero, segundo) => Date.parse(segundo.emitidoEn) - Date.parse(primero.emitidoEn))
-    .map(({ codigo, curso, emitidoEn }) => ({ codigo, cursoTitulo: curso, emitidoEn }))
-  return { rol: 'AGREMIADO', cursos: bloque(cursos.map(cursoResumido)), sesiones: bloque(sesiones.map(resumirSesion)), pagos: bloque(pagos.reverse()), certificados: bloque(nuevos) }
+    .map(({ codigo, curso, emitidoEn, tipo }) => ({ codigo, cursoTitulo: curso, emitidoEn, tipo }))
+  return { rol: 'AGREMIADO', cursos: bloque(cursos.map(curso => ({ ...cursoResumido(curso), avance: avanceDe(curso.id, usuario.id) }))), sesiones: bloque(sesiones.map(resumirSesion)), pagos: bloque(pagos.reverse()), certificados: bloque(nuevos) }
 }

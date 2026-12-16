@@ -1,13 +1,17 @@
+import { useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import insignia from '@/assets/insignia-cppp.png'
 import { inicioPorRol } from '@/auth/inicioPorRol'
 import { useAuth } from '@/auth/useAuth'
-import { PaginaPublica } from '@/components/layout/Pagina'
+import { PiePagina } from '@/components/layout/PiePagina'
+import { capacidades } from '@/lib/capacidades'
+import { cn } from '@/lib/cn'
+import { EncabezadoPortada, EnlaceServicio } from './portada/EncabezadoPortada'
+import { IconoServicio } from './portada/IconoServicio'
+import { ACCESOS, FOTOS_PORTADA } from './portada/servicios'
 
-const boton =
-  'inline-flex h-12 items-center justify-center text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold'
+const foco = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold'
 
-/** Portada pública (Figma 1.0): presenta las capacitaciones y lleva al catálogo o al registro. */
+/** Portada pública (Figma «Inicio»): presenta las capacitaciones y lleva a los servicios. */
 export function PortadaPagina() {
   const { usuario } = useAuth()
   const { search } = useLocation()
@@ -16,37 +20,63 @@ export function PortadaPagina() {
   if (usuario) return <Navigate to={inicioPorRol(usuario)} replace />
 
   return (
-    <PaginaPublica encabezado="portada">
-      <main className="flex-1 bg-brand-night px-4 py-8 sm:px-10 lg:py-18">
-        <div className="mx-auto flex max-w-300 flex-col gap-8 lg:flex-row lg:items-center lg:gap-16">
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-5">
-            <img src={insignia} alt="" width={65} height={89} className="h-22 w-16 object-contain" />
-            <p className="text-xs leading-4 font-medium text-gold-light">REGIÓN CUSCO · CAPACITACIÓN DOCENTE</p>
-            <h1 className="max-w-140 text-2xl leading-8 font-bold text-white sm:text-[32px] sm:leading-10">
-              Capacitaciones del Colegio de Profesores del Perú
-            </h1>
-            <span aria-hidden className="h-0.75 w-14 bg-gold" />
-            <p className="max-w-130 text-base leading-6 text-brand-soft">
-              Inscríbete en cursos presenciales, virtuales y grabados. Avanza a tu ritmo y obtén certificados con código QR verificable.
-            </p>
-            <div className="flex w-full flex-col gap-4 sm:w-auto sm:flex-row">
-              <Link to="/capacitaciones" className={`${boton} rounded-3xl bg-gold px-8 font-semibold text-brand-night hover:bg-gold-light sm:min-w-60`}>
-                Ver catálogo de cursos
-              </Link>
-              <Link to="/registro" className={`${boton} rounded-lg border-[1.5px] border-white px-6 font-medium text-white hover:bg-white/10`}>
-                Crear cuenta
-              </Link>
-            </div>
-            <p className="text-sm leading-5 text-gold-light">¿Ya tienes cuenta? Inicia sesión arriba a la derecha.</p>
+    <div className="flex min-h-dvh flex-col bg-page">
+      <EncabezadoPortada />
+      <main className="flex-1">
+        <Presentacion />
+        <section aria-labelledby="titulo-accesos" className="px-4 py-6 sm:px-10 sm:py-8">
+          <div className="mx-auto flex max-w-280 flex-col gap-4">
+            <h2 id="titulo-accesos" className="font-serif text-xl font-bold text-ink sm:text-[28px] sm:leading-9">¿Qué quieres hacer hoy?</h2>
+            <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-6">
+              {ACCESOS.map((acceso) => (
+                <li key={acceso.texto} className="flex">
+                  <EnlaceServicio servicio={acceso} className={cn('flex w-full flex-col items-center gap-3 rounded-xl bg-white px-2 py-4 text-center text-xs font-medium text-ink shadow-[0_1px_3px_rgba(0,0,0,0.06)] hover:bg-surface-2', foco)}>
+                    <IconoServicio nombre={acceso.icono} className="size-15" />
+                    {acceso.texto}
+                  </EnlaceServicio>
+                </li>
+              ))}
+            </ul>
           </div>
-
-          {/* Espacio reservado: falta la foto real que debe entregar el CPPP (1040 × 800 px) */}
-          <div aria-hidden className="order-first flex h-40 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gold bg-brand-dark p-4 text-center lg:order-none lg:h-100 lg:w-130 lg:shrink-0">
-            <span className="text-xs leading-4 font-medium text-gold-light">FOTO INSTITUCIONAL</span>
-            <span className="max-w-90 text-sm leading-5 text-brand-soft">Reemplazar por una foto real del CPPP</span>
-          </div>
-        </div>
+        </section>
       </main>
-    </PaginaPublica>
+      <PiePagina />
+    </div>
+  )
+}
+
+function Presentacion() {
+  const [actual, cambiarActual] = useState(0)
+  const foto = FOTOS_PORTADA[actual]
+  return (
+    <section aria-label="Presentación" className="relative isolate flex min-h-105 overflow-hidden bg-brand-dark sm:min-h-130">
+      {foto && <>
+        <img src={foto.src} alt={foto.descripcion} className="absolute inset-0 -z-10 size-full object-cover object-bottom sm:object-center" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-linear-to-b from-brand-dark via-brand-dark/80 to-transparent sm:bg-linear-to-r" />
+      </>}
+      <div className="mx-auto flex w-full max-w-280 flex-col items-start justify-center gap-5 px-4 pt-8 pb-24 sm:px-10 lg:px-0">
+        <h1 className="max-w-150 font-serif text-2xl leading-8 font-bold text-white sm:text-[32px] sm:leading-10">
+          Capacitaciones para docentes de la región Cusco
+        </h1>
+        <p className="max-w-160 text-base leading-6 text-white">Cursos presenciales, virtuales y grabados, con constancia verificable por código QR.</p>
+        <Link to="/capacitaciones" className={cn('inline-flex h-13 items-center justify-center rounded-lg bg-white px-7 text-base font-medium text-brand hover:bg-brand-soft', foco)}>
+          Ver cursos
+        </Link>
+      </div>
+      {FOTOS_PORTADA.length > 1 && (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center max-sm:justify-start max-sm:px-3">
+          {FOTOS_PORTADA.map((f, i) => (
+            <button key={f.src} type="button" onClick={() => cambiarActual(i)} aria-label={`Ver foto ${i + 1}`} aria-current={i === actual} className={cn('flex size-7 items-center justify-center rounded-full', foco)}>
+              <span className={cn('size-3 rounded-full', i === actual ? 'bg-white' : 'bg-white/50')} />
+            </button>
+          ))}
+        </div>
+      )}
+      <Link to={capacidades.constanciasDni ? '/verificar?por=dni' : '/verificar'}
+        className={cn('absolute right-3 bottom-4 flex h-17 items-center gap-3 rounded-xl bg-white px-6 text-sm font-medium text-ink shadow-lg hover:bg-brand-soft max-sm:hidden sm:text-base', foco)}>
+        <IconoServicio nombre="verificar" className="size-8" />
+        CONSULTA TUS CONSTANCIAS
+      </Link>
+    </section>
   )
 }

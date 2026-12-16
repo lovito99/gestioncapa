@@ -1,3 +1,4 @@
+import { resultadoPadron } from "../../entities/cursos/afiliacion.js";
 import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import type { AltaUsuarioDto, ConsultaUsuariosDto, EdicionUsuarioDto, PaginaUsuariosDto } from "../../dto/usuarios/usuarioDto.js";
 import type { Usuario } from "../../entities/usuarios/usuario.js";
@@ -19,9 +20,14 @@ async function exigirAdministrador(tx: UsuariosTransaccion, actorId: number) {
 
 export function crearUsuariosService({ repositorio, cifrar }: UsuariosServiceDeps) {
   return {
-    async listar({ buscar, pagina, tamanoPagina }: ConsultaUsuariosDto): Promise<PaginaUsuariosDto> {
-      const { items, total } = await repositorio.buscar({ buscar, limite: tamanoPagina, desplazamiento: (pagina - 1) * tamanoPagina });
-      return { items, total, pagina, tamanoPagina };
+    async listar({ buscar, rol, pagina, tamanoPagina }: ConsultaUsuariosDto): Promise<PaginaUsuariosDto> {
+      const { items, total } = await repositorio.buscar({ buscar, rol, limite: tamanoPagina, desplazamiento: (pagina - 1) * tamanoPagina });
+      return {
+        items: items.map(({ afiliacion, ...persona }) => ({
+          ...persona, habilitacion: resultadoPadron(Boolean(persona.dniParcial), afiliacion)
+        })),
+        total, pagina, tamanoPagina
+      };
     },
 
     async crear({ password, motivo, ...datos }: AltaUsuarioDto, actorId: number): Promise<Usuario> {

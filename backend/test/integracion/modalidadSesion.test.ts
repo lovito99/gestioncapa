@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { inyectarConLegal } from "../legalFixtures.js";
+=======
+import { prepararPadron } from './padronPrueba.js';
+>>>>>>> main
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
@@ -34,6 +38,7 @@ const reunionesDe = async (claseId: string) => (await pool.query<{ estado: strin
   to_char("inicioProgramado" at time zone 'America/Lima','YYYY-MM-DD HH24:MI') as inicio, to_char("finProgramado" at time zone 'America/Lima','HH24:MI') as fin
   from reuniones where "claseIdentificador"=$1 order by "fechaCreacion"`, [claseId])).rows;
 
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
   for (const [nombre, rol] of [['admin', 'admin'], ['docente', 'instructor'], ['colegiado', 'agremiado'], ['ajeno', 'agremiado']] as const) {
@@ -41,8 +46,10 @@ before(async () => {
       [nombre, `${prefijo}-${nombre}@prueba.local`, rol])).rows[0]!;
     usuarios.set(nombre, { id: persona.id, token: app.jwt.sign({ sub: persona.id }) });
   }
+  retirarPadron = await prepararPadron([...usuarios.values()].map(persona => persona.id));
 });
 after(async () => {
+  await retirarPadron?.();
   const ids = [...usuarios.values()].map(persona => persona.id);
   const reuniones = (await pool.query(`select r.identificador from reuniones r join classes s on s.id=r."claseIdentificador" where s.instructor_id=any($1::bigint[])`, [ids])).rows.map(fila => fila.identificador);
   for (const tabla of ['"notificacionesReunion"', '"participantesReunion"']) await pool.query(`delete from ${tabla} where "reunionIdentificador"=any($1::uuid[])`, [reuniones]);
@@ -93,7 +100,7 @@ test('HU36-03/07: editar y cancelar recalculan el curso y sincronizan la sala de
   assert.equal((await llamar('admin', 'PUT', ruta, { ...base, modalidad: 'AMBAS', lugar: 'Aula 3' })).statusCode, 200);
   assert.deepEqual((await reunionesDe(creada.id)).map(r => r.estado), ['cancelada', 'programada']);
   assert.equal(await modalidadDe(id), 'HIBRIDA');
-  assert.equal((await llamar('admin', 'POST', `${ruta}/cancelar`)).statusCode, 200);
+  assert.equal((await llamar('admin', 'POST', `${ruta}/cancelar`, { motivo: 'Cambio de sede' })).statusCode, 200);
   assert.deepEqual((await reunionesDe(creada.id)).map(r => r.estado), ['cancelada', 'cancelada']);
   assert.equal(await modalidadDe(id), 'PRESENCIAL', 'sin sesiones programadas vuelve a la planificada');
 });

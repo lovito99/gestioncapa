@@ -20,8 +20,14 @@ test('HU43: un docente externo revisa y confirma el precio general', async ({ pa
   await page.getByRole('textbox', { name: 'Correo electrónico', exact: true }).fill(`hu43-${randomUUID()}@prueba.local`)
   await page.getByRole('textbox', { name: 'Celular', exact: true }).fill('987654321')
   await page.getByLabel(/^Contraseña/).fill('abcdefgh')
+<<<<<<< HEAD
   await page.getByRole('checkbox', { name: /He leído y acepto los términos/ }).check()
   await page.getByRole('checkbox', { name: /He leído y consiento el tratamiento/ }).check()
+=======
+  await page.getByLabel('Grado académico').selectOption('BACHILLER')
+  await page.getByLabel('Especialidad').fill('Educación primaria')
+  await page.getByRole('checkbox', { name: /He leído y acepto/ }).check()
+>>>>>>> main
   await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()
   await expect(page).toHaveURL(`/cursos/${curso.id}`)
   await page.getByRole('button', { name: 'Inscribirme', exact: true }).click()

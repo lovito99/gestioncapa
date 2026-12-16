@@ -26,8 +26,14 @@ export function RutaProtegida({ rol }: { rol?: Rol }) {
   if (expirada) return null
 
   // Se guarda también la query para no perder, p. ej., el token del QR escaneado
+<<<<<<< HEAD
   const desde = ubicacion.pathname + ubicacion.search + ubicacion.hash
   if (!usuario) return <Navigate to={loginDelCursoActual(ubicacion.pathname)} replace state={{ desde }} />
+=======
+  if (!usuario) return <Navigate to={loginDelCursoActual(ubicacion.pathname)} replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
+  if (usuario.consentimientoPendiente) return <Navigate to={rutaConsentimiento(ubicacion.pathname + ubicacion.search + ubicacion.hash)} replace />
+  if (usuario.debeCambiarContrasena) return <Navigate to="/contrasena-temporal" replace />
+>>>>>>> main
   if (rol && usuario.rol !== rol) return <Navigate to={inicioPorRol(usuario)} replace />
   // Revalidar al recuperar el foco no debe desmontar formularios ya autorizados.
   const pendiente = errorSesion || !consentimiento || consentimiento.requiereAceptacion

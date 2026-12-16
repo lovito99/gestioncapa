@@ -12,6 +12,7 @@ export type EstadoEvaluacion = {
   mejorNota: number | null
   aprobado: boolean
   intentosUsados: number
+  intentosAdicionales?: number
   intentosRestantes: number
   finalizado: boolean
 }
@@ -34,6 +35,14 @@ export type AulaEvaluacion = {
 export type IntentoEvaluacionEntrada = { operacionId: string; respuestas: { preguntaId: string; opcionId: string }[] }
 export type IntentoEvaluacion = { nota: number; aprobado: boolean; estado: EstadoEvaluacion }
 
+export type IntentosAgotados = {
+  evaluacionId: string
+  titulo: string
+  usuarioId: string
+  nombre: string
+  intentosUsados: number
+}
+
 const rutaCurso = (id: string) => `/cursos/${encodeURIComponent(id)}`
 const rutaLista = (id: string) => `${rutaCurso(id)}/evaluaciones`
 const rutaEvaluacion = (id: string, evaluacionId: string) => `${rutaLista(id)}/${encodeURIComponent(evaluacionId)}`
@@ -42,6 +51,11 @@ export const evaluaciones = {
   politica: async (id: string) => (await api.get<PoliticaEvaluacion>(`${rutaCurso(id)}/politica-evaluacion`)).data,
   actualizarPolitica: async (id: string, entrada: PoliticaEvaluacion) =>
     (await api.patch<PoliticaEvaluacion>(`${rutaCurso(id)}/politica-evaluacion`, entrada)).data,
+  agotados: async (id: string, pagina: number) =>
+    (await api.get<{ items: IntentosAgotados[]; hayMas: boolean }>(`${rutaLista(id)}/intentos-agotados`, { params: { pagina } })).data,
+  autorizar: async (id: string, { evaluacionId, usuarioId, intentosUsados }: IntentosAgotados, motivo: string) =>
+    (await api.post<{ autorizadoEn: string }>(`${rutaEvaluacion(id, evaluacionId)}/intentos-adicionales`,
+      { usuarioId, intentosUsados, motivo })).data,
   gestion: async (id: string) => (await api.get<GestionEvaluaciones>(`${rutaLista(id)}/gestion`)).data,
   crear: async (id: string, entrada: EvaluacionEntrada) =>
     (await api.post<EvaluacionAutor>(`${rutaLista(id)}/gestion`, entrada)).data,

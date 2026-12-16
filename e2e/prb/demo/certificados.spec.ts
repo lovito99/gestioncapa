@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { expect, test } from '../../ayud/prueba'
 import { cuentas } from '../../ayud/datos'
 import { entrar } from '../../ayud/sesion'
@@ -5,8 +6,7 @@ import { entrar } from '../../ayud/sesion'
 // SCRUM-171: el curso demo «Didáctica y evaluación» reproduce el Figma (6 inscritos, 2 no cumplen el 80 %).
 test('CER-01: cierra el curso con una excepción, anula y corrige certificados', async ({ page }) => {
   await entrar(page, cuentas.admin)
-  const menu = page.getByRole('navigation', { name: 'Navegación principal' })
-  await menu.getByRole('link', { name: 'Certificados', exact: true }).click()
+  await irPorMenu(page, 'Certificados')
   await page.getByRole('row').filter({ hasText: 'Demo · Didáctica y evaluación' }).getByRole('link', { name: 'Cerrar curso' }).click()
 
   // 2.4 · Quién cumple el requisito de asistencia

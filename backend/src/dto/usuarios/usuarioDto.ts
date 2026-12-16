@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ResultadoPadron } from "../../entities/cursos/curso.js";
 import type { Usuario } from "../../entities/usuarios/usuario.js";
 
 const rol = z.enum(["admin", "instructor", "agremiado"]);
@@ -18,6 +19,7 @@ export const esquemaEdicion = z.object({ ...campos, email: campos.email.optional
 export const esquemaConsulta = z.object({
   pagina: z.coerce.number().int().min(1).default(1),
   tamanoPagina: z.coerce.number().int().min(1).max(50).default(20),
+  rol: rol.optional(),
   buscar: z.string().trim().max(180).default("")
 });
 export const esquemaIdUsuario = z.object({ id: z.coerce.number().int().positive().safe() });
@@ -25,4 +27,5 @@ export const esquemaIdUsuario = z.object({ id: z.coerce.number().int().positive(
 export type AltaUsuarioDto = z.infer<typeof esquemaAlta>;
 export type EdicionUsuarioDto = z.infer<typeof esquemaEdicion>;
 export type ConsultaUsuariosDto = z.infer<typeof esquemaConsulta>;
-export type PaginaUsuariosDto = { items: Usuario[]; total: number; pagina: number; tamanoPagina: number };
+export type UsuarioListado = Omit<Usuario, "dni"> & { dniParcial: string | null; habilitacion: ResultadoPadron };
+export type PaginaUsuariosDto = { items: UsuarioListado[]; total: number; pagina: number; tamanoPagina: number };

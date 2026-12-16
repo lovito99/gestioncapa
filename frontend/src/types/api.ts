@@ -12,6 +12,12 @@ export interface Usuario {
   rol: Rol
   /** Etiqueta visible en el encabezado, p. ej. "Coordinadora" */
   cargo: string
+<<<<<<< HEAD
+=======
+  consentimientoPendiente?: string
+  /** La cuenta entra con una contraseña temporal y debe crear la suya antes de continuar */
+  debeCambiarContrasena?: boolean
+>>>>>>> main
 }
 
 export interface LoginRespuesta {
@@ -28,8 +34,17 @@ export interface RegistroEntrada {
   celular: string
   password: string
   aceptaPrivacidad: true
+<<<<<<< HEAD
   aceptaTerminos: true
   revisionLegal: string
+=======
+  versionTerminos?: string
+  /** HU-59: solo se envían cuando el backend los admite (`capacidades.datosAcademicos`). */
+  gradoAcademico?: string
+  especialidad?: string
+  tieneTitulo?: boolean
+  numeroTitulo?: string
+>>>>>>> main
 }
 
 export type EstadoClase = 'PROGRAMADA' | 'CANCELADA'
@@ -68,6 +83,7 @@ export interface Clase {
   qrRotatorio?: boolean
   inscritos: number
   estado: EstadoClase
+  motivoCancelacion?: string
 }
 
 export interface ClaseEntrada {
@@ -88,6 +104,9 @@ export interface Participante {
   id: string
   nombre: string
   email: string
+  /** HU-59: ausentes mientras el backend no los envíe. */
+  gradoAcademico?: string | null
+  especialidad?: string | null
 }
 
 export type EstadoAsistencia = 'PRESENTE' | 'AUSENTE'
@@ -127,6 +146,7 @@ export interface ClaseParticipante {
   horaFin: string
   lugar: string
   estado: EstadoClase
+  motivoCancelacion?: string
   /** Fecha-hora ISO 8601 en que registró su asistencia, `null` si aún no la registra */
   miAsistencia: string | null
   modalidad?: ModalidadSesion

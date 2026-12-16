@@ -1,3 +1,4 @@
+import { irPorMenu } from './menu'
 import { expect, type Page } from '@playwright/test'
 import { cuentas } from './datos'
 import { completarAcceso, entrar } from './sesion'
@@ -15,8 +16,8 @@ export async function flujoInscripcionPublica(page: Page, administrador: Paramet
   }
   for (const costo of [0, 25]) {
     const titulo = `HU22 elección ${costo} ${Date.now()}`
-    await page.getByRole('navigation', { name: 'Navegación principal' }).getByRole('link', { name: 'Cursos', exact: true }).click()
-    await page.getByRole('link', { name: 'Crear curso', exact: true }).click()
+    await irPorMenu(page, 'Cursos')
+    await page.getByRole('link', { name: 'Nuevo curso', exact: true }).click()
     await page.getByLabel('Nombre del curso').fill(titulo)
     await page.getByRole('textbox', { name: 'Descripción', exact: true }).fill('Curso público para elegir e inscribirse.')
     await page.getByLabel('Categoría').selectOption('Educación')
@@ -46,9 +47,11 @@ export async function flujoInscripcionPublica(page: Page, administrador: Paramet
   const solicitudes: string[] = []
   page.on('request', solicitud => { if (solicitud.method() === 'POST' && solicitud.url().includes('/inscribirme')) solicitudes.push(solicitud.url()) })
   const buscar = async (titulo: string) => {
+    // Sobre un aviso emergente el puntero lo mantiene abierto y tapa el logo
+    await page.mouse.move(0, 700)
     await page.getByRole('banner').getByRole('link', { name: 'Colegio Profesional de Profesores del Perú – Región Cusco', exact: true }).click()
-    // El logo lleva a la portada (Figma 1.0); desde ahí se abre el catálogo
-    await page.getByRole('link', { name: 'Ver catálogo de cursos', exact: true }).click()
+    // El logo lleva a la portada; desde ahí se abre el catálogo
+    await page.getByRole('link', { name: 'Ver cursos', exact: true }).click()
     await page.getByRole('searchbox', { name: 'Buscar curso', exact: true }).fill(titulo)
     await page.getByRole('button', { name: 'Buscar', exact: true }).click()
   }

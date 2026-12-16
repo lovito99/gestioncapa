@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import type { APIRequestContext } from '@playwright/test'
 import { expect, test } from '../../ayud/prueba'
 import { cuentaReal, cuentas } from '../../ayud/datos'
@@ -29,7 +30,7 @@ test('HU29 panel muestra el estado del aviso y permite filtrarlo', async ({ page
   const headers = await cabecera(request, cuentas.part)
   expect((await request.post('/api/cursos/' + curso.id + '/inscribirme', { headers })).status()).toBe(201)
   await entrar(page, cuentaReal)
-  await page.getByRole('link', { name: 'Correos', exact: true }).click({ timeout: 5000 })
+  await irPorMenu(page, 'Correos', { timeout: 5000 })
   await expect(page.getByRole('heading', { name: 'Notificaciones por correo' })).toBeVisible()
   await expect(page.getByText('Envío pausado', { exact: true })).toBeVisible()
   await page.getByLabel('Tipo de aviso').selectOption('INSCRIPCION_CONFIRMADA')

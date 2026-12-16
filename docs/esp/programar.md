@@ -33,7 +33,8 @@ de asistencia.
   403 si un instructor intenta consultar una clase ajena y 409 si está cancelada.
   El administrador puede generarlo desde el detalle de cualquier clase programada.
 - **Permisos.** Los aplica la matriz de T-04 ([permisos](permisos.md)). El
-  instructor solo ve el detalle de sus propias clases.
+  instructor ve sus propias clases y puede reprogramarlas o cancelarlas con motivo
+  según [HU-24](sprints/programacion/hu-24/SPEC.md).
 - Id inexistente o no numérico: 404 `CLASE_NO_EXISTE`.
 
 ## Criterios de aceptación
@@ -99,9 +100,9 @@ Característica: Programar clase presencial
     Entonces ambos responden 409 CLASE_CANCELADA
     Y en una clase programada la inscripción sí se crea (201)
 
-  Escenario: PRG-09 Usuario sin rol de coordinador
-    Dado un instructor, un participante o un administrador autenticado
-    Cuando intenta crear, editar o cancelar una clase
+  Escenario: PRG-09 Operaciones reservadas al administrador
+    Dado un instructor o un participante autenticado
+    Cuando intenta crear, editar todos los datos o cancelar una clase independiente sin cuerpo
     Entonces el servidor responde 403 SIN_PERMISO
     Y el número de clases y el estado de la clase no cambian
 

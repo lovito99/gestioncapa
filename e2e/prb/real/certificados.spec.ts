@@ -4,11 +4,12 @@ import { expect, test } from '../../ayud/prueba'
 import { cuentaReal, cuentas } from '../../ayud/datos'
 import { completarAcceso, entrar } from '../../ayud/sesion'
 import { entornoBackendReal } from '../../ayud/entornoReal'
+import { abrirMenu, irPorMenu } from '../../ayud/menu'
 
 test.use({ viewport: { width: 360, height: 800 } })
 test('HU-20: constancia real de demostración, PDF estable y verificación sin DNI', async ({ page, context }) => {
   test.setTimeout(90000)
-  const { stdout } = await promisify(execFile)('npm',['exec','-w','backend','--','tsx','src/scripts/certificadoDemoE2e.ts'],{env:{...process.env,...entornoBackendReal}})
+  const { stdout } = await promisify(execFile)('node',['--import','tsx','src/scripts/certificadoDemoE2e.ts'],{cwd:'backend',env:{...process.env,...entornoBackendReal}})
   const { cursoId, titulo } = JSON.parse(stdout) as {cursoId:string;titulo:string}
   await entrar(page,cuentaReal)
   await page.goto(`/admin/cursos/${cursoId}/cerrar`)
@@ -21,11 +22,11 @@ test('HU-20: constancia real de demostración, PDF estable y verificación sin D
   await expect(page.getByRole('row').filter({hasText:'Luz Apaza'})).toContainText('No emitido')
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click()
   await completarAcceso(page,cuentas.luz)
-  await page.getByRole('link',{name:'Mis cursos',exact:true}).click()
+  await irPorMenu(page,'Mis cursos')
   await expect(page.getByRole('article').filter({has:page.getByRole('heading',{name:titulo,exact:true})})).toContainText('tu asistencia fue 70 %')
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click()
   await completarAcceso(page,cuentas.part)
-  await expect(page.getByRole('navigation',{name:'Navegación principal'})).toBeVisible()
+  await expect(await abrirMenu(page)).toBeVisible()
   await page.goto(`/certificados/${codigo}`)
   await expect(page.getByText('Documento de demostración. Sin validez oficial; firmas genéricas.')).toBeVisible()
   const descargar = async () => {
@@ -52,7 +53,7 @@ test('HU-20: constancia real de demostración, PDF estable y verificación sin D
   } finally {await anonima.close()}
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click()
   await completarAcceso(page,cuentaReal)
-  await expect(page.getByRole('navigation',{name:'Navegación principal'})).toBeVisible()
+  await expect(await abrirMenu(page)).toBeVisible()
   await page.goto(`/admin/cursos/${cursoId}/certificados`)
   const luz=page.getByRole('row').filter({hasText:'Luz Apaza'})
   await luz.getByRole('button',{name:'Emitir por excepción',exact:true}).click()

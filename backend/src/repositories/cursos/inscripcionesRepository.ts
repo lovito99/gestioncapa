@@ -1,3 +1,6 @@
+import { registrarAviso } from '../notificaciones/avisosRepository.js';
+import { padronVigente } from "./padron.js";
+import { verificaciones, pendientesDeCurso } from "./verificacionesRepository.js";
 import type { PoolClient } from "pg";
 import { pool, type Consultor } from "../../shared/database.js";
 import { conTransaccion } from "../../shared/transaccion.js";
@@ -13,6 +16,7 @@ type NuevoIntento = {
 
 /** Operaciones de una inscripción; el curso queda bloqueado para serializar la última plaza. */
 export type InscripcionTransaccion = {
+  verificaciones: ReturnType<typeof verificaciones>;
   bloquearCurso(cursoId: string, usuarioId: number): Promise<OfertaCurso | undefined>;
   agremiadoActivo(usuarioId: number): Promise<{ dni: string | null } | undefined>;
   cancelarReservasVencidas(cursoId: string): Promise<void>;
@@ -28,14 +32,13 @@ export type InscripcionTransaccion = {
 };
 
 export type InscripcionesRepository = {
+  pendientesDeCurso: typeof pendientesDeCurso;
+  estadoRevision: ReturnType<typeof verificaciones>["estado"];
   enTransaccion<T>(trabajo: (tx: InscripcionTransaccion) => Promise<T>): Promise<T>;
   padronVigente(): Promise<boolean>;
   afiliacion(dni: string, usuarioId: number): Promise<Afiliacion | undefined>;
   dniDe(usuarioId: number): Promise<string | null>;
 };
-
-const padronVigente = `r.id=1 and r."validadoEn"<=statement_timestamp()
-  and r."vigenteHasta">statement_timestamp() and exists(select 1 from "padronCppp")`;
 
 export async function consultarAfiliacion(conexion: Consultor, dni: string, usuarioId: number) {
   return (await conexion.query<Afiliacion>(
@@ -65,13 +68,30 @@ export async function vencerReservas() {
   return cursos.length;
 }
 
-function transaccion(cliente: PoolClient): InscripcionTransaccion {
+// El tiempo de espera del padrón no debe abortar la transacción de inscripción.
+async function leerPadron<T>(cliente: PoolClient, consulta: () => Promise<T>) {
+  await cliente.query("savepoint padron");
+  try {
+    await cliente.query("set local statement_timeout='2s'");
+    return await consulta();
+  } catch (error) {
+    const codigo = (error as { code?: string }).code;
+    if (codigo !== "57014" && codigo !== "55P03") throw error;
+    return undefined;
+  } finally {
+    // La consulta solo lee. El rollback también restablece el timeout anterior.
+    await cliente.query("rollback to savepoint padron; release savepoint padron");
+  }
+}
+
+export function transaccionInscripcion(cliente: PoolClient): InscripcionTransaccion {
   return {
+    verificaciones: verificaciones(cliente),
     async bloquearCurso(cursoId, usuarioId) {
       // Lee la política después de adquirir el bloqueo, incluso si otra transacción acaba de configurarla.
       const curso = (await cliente.query<OfertaCurso>('select estado,cupos,costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro","estadoConvocatoria" from cursos where id=$1 for update', [cursoId])).rows[0];
       if (!curso) return undefined;
-      const previo = (await cliente.query<{ titulo: string }>(`select p.titulo from "requisitosCurso" r join cursos p on p.id=r."previoId"
+      const previo = (await cliente.query<{ titulo: string }>(`select p.titulo from "previosCurso" r join cursos p on p.id=r."previoId"
         where r."cursoId"=$1 and not ${cursoCompletado('p.id', '$2')}`, [cursoId, usuarioId])).rows[0];
       return { ...curso, previoPendiente: previo?.titulo ?? null };
     },
@@ -82,7 +102,7 @@ function transaccion(cliente: PoolClient): InscripcionTransaccion {
     async inscripcionActual(cursoId, usuarioId) {
       return (await cliente.query<{ estado: string }>("select estado from inscripciones_curso where curso_id=$1 and usuario_id=$2", [cursoId, usuarioId])).rows[0];
     },
-    afiliacion: (dni, usuarioId) => consultarAfiliacion(cliente, dni, usuarioId),
+    afiliacion: (dni, usuarioId) => leerPadron(cliente, () => consultarAfiliacion(cliente, dni, usuarioId)),
     async contarInscritos(cursoId) {
       return (await cliente.query<{ total: number }>(`select count(*)::int as total from inscripciones_curso where curso_id=$1 and estado<>'CANCELADA'`, [cursoId])).rows[0]!.total;
     },
@@ -98,6 +118,7 @@ function transaccion(cliente: PoolClient): InscripcionTransaccion {
     async crearObligacionPago({ cursoId, usuarioId, intentoId, importeCentimos }) {
       const pago = await crearObligacion(cliente, { cursoId, usuarioId, intentoId, concepto: "CURSO", importeCentimos, moneda: "PEN" });
       await cliente.query('update "intentosInscripcion" set "pagoId"=$2 where id=$1', [intentoId, pago.id]);
+      await registrarAviso(cliente, { tipo: 'reserva', cursoId, usuarioId, eventoId: intentoId });
       return pago.id;
     },
     async confirmarAcceso(cursoId, usuarioId, intentoId) {
@@ -110,11 +131,14 @@ function transaccion(cliente: PoolClient): InscripcionTransaccion {
 }
 
 export const inscripcionesRepository: InscripcionesRepository = {
-  enTransaccion: (trabajo) => conTransaccion(pool, (cliente) => trabajo(transaccion(cliente))),
+  pendientesDeCurso,
+  estadoRevision: verificaciones(pool).estado,
+  enTransaccion: (trabajo) => conTransaccion(pool, (cliente) => trabajo(transaccionInscripcion(cliente))),
   async padronVigente() {
-    return Boolean((await pool.query(`select 1 from "controlPadronCppp" r where ${padronVigente}`)).rowCount);
+    return Boolean(await conTransaccion(pool, cliente => leerPadron(cliente, async () =>
+      (await cliente.query(`select 1 from "controlPadronCppp" r where ${padronVigente}`)).rowCount)));
   },
-  afiliacion: (dni, usuarioId) => consultarAfiliacion(pool, dni, usuarioId),
+  afiliacion: (dni, usuarioId) => conTransaccion(pool, cliente => leerPadron(cliente, () => consultarAfiliacion(cliente, dni, usuarioId))),
   async dniDe(usuarioId) {
     return (await pool.query<{ dni: string | null }>("select dni from users where id=$1", [usuarioId])).rows[0]?.dni ?? null;
   }

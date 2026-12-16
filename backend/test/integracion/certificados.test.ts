@@ -59,6 +59,11 @@ test('HU-20: cerrar emite solo 80 %, es idempotente y deja razón de asistencia 
   assert.equal((await pool.query('select count(*)::int as total from certificados_curso where curso_id=$1',[curso])).rows[0].total,1);
   const avisos=await pool.query(`select "usuarioId"::text,tipo from "notificacionesCorreo" where "cursoId"=$1 and tipo='CONSTANCIA_EMITIDA'`,[curso]);
   assert.deepEqual(avisos.rows,[{usuarioId:usuarios.get('ochenta')!.id,tipo:'CONSTANCIA_EMITIDA'}]);
+  const campana = await pedir('ochenta', 'GET', '/api/notificaciones');
+  assert.equal(campana.statusCode, 200, campana.body);
+  assert.equal(campana.json().noLeidas, 1);
+  assert.equal(campana.json().items[0].tipo, 'certificado');
+  assert.equal((await pedir('setenta', 'GET', '/api/notificaciones')).json().noLeidas, 0);
 });
 test('HU-20: verificación pública mínima; PDF privado idéntico en dos descargas', async () => {
   const publico = await pedir(null,'GET',`/api/certificados/${codigo.toLowerCase()}`);
@@ -82,6 +87,8 @@ test('HU-20: excepción auditada; corrección reemplaza y anulación conserva ve
   assert.equal((await pedir('admin','POST',`/api/certificados/${reemplazo}/anular`,{motivo:'Anulación de prueba'})).statusCode,204);
   assert.equal((await pedir(null,'GET',`/api/certificados/${reemplazo}`)).json().estado,'ANULADO');
   assert.equal((await pedir('ochenta','GET',`/api/certificados/${reemplazo}/archivo`)).statusCode,409);
+  const avisos = (await pedir('ochenta', 'GET', '/api/notificaciones')).json().items;
+  assert.deepEqual(avisos.map((aviso: { tipo: string }) => aviso.tipo), ['anulacion', 'correccion', 'certificado']);
   assert.ok((await pool.query('select count(*)::int as total from "auditoriaCertificados" where "cursoId"=$1',[curso])).rows[0].total>=5);
 });
 

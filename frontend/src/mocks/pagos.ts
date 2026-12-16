@@ -1,3 +1,4 @@
+import { avisar } from './avisos'
 import { delay, http, HttpResponse } from 'msw'
 import { rechazoLegalDemo } from './legal'
 import type { Bandeja, InstrumentoPago, ItemBandeja, Pago, PendientesPorDni, TransferenciaPago } from '@/servicios/pagos'
@@ -69,6 +70,9 @@ export function crearPago(datos: { cursoId: string; cursoTitulo: string; usuario
 export const pagoDeInscripcion = (cursoId: string, usuarioId: string) =>
   [...pagosSimulados.values()].find((p) => p.cursoId === cursoId && p.usuarioId === usuarioId)
 
+/** HU-60: la orden vencida deja de existir; al reabrir el pago, la persona genera una nueva. */
+export const anularPago = (id: string) => { pagosSimulados.delete(id) }
+
 export function pagosPendientesDemo(usuarioId?: string) {
   return [...pagosSimulados.values()].filter(pago => pago.estado === 'PENDIENTE' && (usuarioId === undefined
     ? pago.transferencias.some(transferencia => transferencia.estado === 'DECLARADO')
@@ -76,6 +80,8 @@ export function pagosPendientesDemo(usuarioId?: string) {
 }
 
 function confirmar(pago: PagoSimulado) {
+  avisar(pago.usuarioId, 'pago', pago.cursoTitulo, pago.cursoId)
+  if (pago.concepto === 'CURSO') avisar(pago.usuarioId, 'inscripcion', pago.cursoTitulo, pago.cursoId)
   pago.estado = 'PAGADO'
   pago.opcionesEnLinea = []
   pago.notificaciones = [...(pago.notificaciones ?? []), { id: `n-${pago.id}-${Date.now()}`, tipo: 'COMPROBANTE', estado: 'ENVIADO', intentos: 1, enviadoEn: ahora() }]
@@ -225,7 +231,7 @@ export const handlersPagos = [
       const { baseCentimos, comisionCentimos, totalCentimos, moneda } = opcion
       pago.comprobante = { operacionId, medio, instrumento, referencia, fecha, estadoCorreo: 'ENVIADO', baseCentimos, comisionCentimos, totalCentimos, moneda }
       confirmar(pago)
-    }
+    } else avisar(pago.usuarioId, 'rechazo', pago.cursoTitulo, pago.cursoId)
     return HttpResponse.json({ operacionId, estado: aprobado ? 'CONFIRMADO' : 'RECHAZADO' })
   }),
 
@@ -270,6 +276,7 @@ export const handlersPagos = [
       transferencia.estado = 'RECHAZADO'
       transferencia.motivoRechazo = entrada.motivo.trim()
       operacion.estado = 'RECHAZADO'
+      avisar(pago.usuarioId, 'rechazo', pago.cursoTitulo, pago.cursoId)
       return HttpResponse.json({ estado: 'RECHAZADO' })
     }
     transferencia.estado = 'CONFIRMADO'

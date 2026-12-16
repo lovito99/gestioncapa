@@ -24,7 +24,9 @@ export async function conPago<T>(id: string, trabajo: (cliente: PoolClient, pago
     await cliente.query('begin');
     const inicial = await obtenerPago(id, cliente);
     if (!inicial) throw new ErrorPago(404,'PAGO_NO_EXISTE','La obligación no existe.');
-    await cliente.query('select id from cursos where id=$1 for update',[inicial.cursoId]);
+    // El mismo orden que al reservar evita invertir bloqueos entre paquetes.
+    await cliente.query(`select id from cursos where id=$1 or id in
+      (select "cursoId" from "intentosInscripcion" where "pagoId"=$2) order by id for update`, [inicial.cursoId, id]);
     await cliente.query('select id from "obligacionesPago" where id=$1 for update',[id]);
     const resultado = await trabajo(cliente, (await obtenerPago(id,cliente))!);
     await cliente.query('commit'); return resultado;
@@ -51,7 +53,8 @@ export async function iniciarOperacion(pagoId: string, usuarioId: number, entrad
       return { ...anterior,nueva:false };
     }
     if (pago.estado === 'PAGADO' && entrada.medio!=='TRANSFERENCIA') throw new ErrorPago(409,'PAGO_CONFIRMADO','El pago ya está confirmado.');
-    const condiciones=(await cliente.query<{valido:boolean}>(`select case when $2='CURSO' then c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
+    const condiciones=(await cliente.query<{valido:boolean}>(`select case when exists(select 1 from "obligacionesPago" where id=$3 and "paqueteId" is not null)
+      then "paqueteVigente"($3,clock_timestamp()) when $2='CURSO' then c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA') and t.estado='PENDIENTE_PAGO' and t."venceEn">clock_timestamp() and i."intentoId"=t.id
       else exists(select 1 from "entregasConstancia" e where e."intentoId"=t.id and e."pagoId"=$3 and e.estado='RETENIDA') end as valido
       from "intentosInscripcion" t join cursos c on c.id=t."cursoId" left join inscripciones_curso i on i.curso_id=t."cursoId" and i.usuario_id=t."usuarioId" where t.id=$1`,[pago.intentoId,pago.concepto,pago.id])).rows[0];
     if (condiciones && !condiciones.valido && entrada.medio!=='TRANSFERENCIA') throw new ErrorPago(409,'RESERVA_NO_VIGENTE','La reserva venció o la obligación todavía no es exigible.');
@@ -123,7 +126,9 @@ export async function guardarHecho(cliente: PoolClient, pago: Pago, op: Operacio
   await cliente.query(`insert into "auditoriaPagos"("pagoId","actorId",accion,"operacionId") values($1,$2,'CONFIRMAR',$3)`,[pago.id,actorId,op.id]);
   await encolarAvisoPago(cliente,pago,op.id,'COMPROBANTE');
   if (reservaPendiente && (await cliente.query(`select 1 from "intentosInscripcion" where id=$1 and estado='EN_CURSO'`, [pago.intentoId])).rowCount) {
-    await avisarInscripcionConfirmada(cliente, pago.cursoId, pago.usuarioId, pago.intentoId);
+    const confirmadas = await cliente.query<{ cursoId: string; id: string }>(`
+      select "cursoId"::text,id from "intentosInscripcion" where "pagoId"=$1 and estado='EN_CURSO'`, [pago.id]);
+    for (const intento of confirmadas.rows) await avisarInscripcionConfirmada(cliente, intento.cursoId, pago.usuarioId, intento.id);
   }
   return 'CONFIRMADO' as const;
 }

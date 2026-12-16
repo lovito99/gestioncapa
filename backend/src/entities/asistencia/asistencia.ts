@@ -20,6 +20,7 @@ export type ClaseDeParticipante = {
   horaFin: string;
   lugar: string;
   estado: string;
+  motivoCancelacion?: string;
   miAsistencia: string | null;
   modalidad?: ModalidadSesion;
   qrRotatorio?: boolean;

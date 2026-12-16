@@ -34,7 +34,8 @@ y agremiado (`AGREMIADO`). HU-35 convierte coordinadores a administradores sin c
 | GET | `/clases/:id` | administrador e instructor (solo su clase) | `200 Clase` | 404 `CLASE_NO_EXISTE` |
 | POST | `/clases` `ClaseEntrada` | administrador | `201 Clase` | 422 `VALIDACION` (con `fields`), 409 `CONFLICTO_HORARIO` (con `details.claseId`) |
 | PUT | `/clases/:id` `ClaseEntrada` | administrador | `200 Clase` | igual que el anterior, más 404 |
-| POST | `/clases/:id/cancelar` | administrador | `200 Clase`, con `estado: "CANCELADA"` | 404 |
+| POST | `/clases/:id/reprogramar` `{fecha, horaInicio, horaFin}` | administrador o instructor asignado | `200 Clase` | 403, 404, 409 `CONFLICTO_HORARIO`, `CLASE_CANCELADA` o `CURSO_CERRADO`, 422 `VALIDACION` |
+| POST | `/clases/:id/cancelar` `{motivo}` | administrador o instructor asignado | `200 Clase` con `estado: "CANCELADA"` y `motivoCancelacion` | 403, 404, 409 `CLASE_CANCELADA` o `CURSO_CERRADO`, 422 `VALIDACION` |
 | GET | `/clases/:id/inscritos` | administrador | `200 [{id, nombre, email}]` | 404 |
 | POST | `/clases/:id/inscritos` `{email}` | administrador | `201 Participante` | 422 `VALIDACION` (`fields.email`), 404 `PARTICIPANTE_NO_EXISTE`, 409 `YA_INSCRITO` (con `details.participanteId` y `details.inscritoEn`), 409 `CLASE_CANCELADA` |
 | GET | `/clases/:id/asistencia` | administrador | `200 {inscritos, presentes, ausentes, registros: [{participante, estado: "PRESENTE"/"AUSENTE", horaRegistro}]}` | 404 |
@@ -74,6 +75,17 @@ Las pruebas en `frontend/src/mocks/asistencia.test.ts` (`npm test -w frontend`) 
 - **Anti-duplicado:** la asistencia debe ser única por (clase, participante) con una restricción `UNIQUE` en la base de datos.
 - **Clase cancelada:** no acepta inscripciones (409 `CLASE_CANCELADA`) ni genera QR.
 - **Sesión expirada:** responder 401 en cualquier ruta protegida hace que el frontend cierre la sesión.
+
+### HU-24 · Cambios de sesión
+
+El administrador y el instructor asignado pueden gestionar la sesión desde el curso o desde sus clases. La edición completa por `PUT` sigue reservada al administrador.
+
+- Reprogramar acepta únicamente `fecha` en formato `YYYY-MM-DD`, `horaInicio` y `horaFin` en formato `HH:mm` de Lima. La fecha debe ser posterior al corte configurado. Los horarios contiguos se permiten. La operación conserva el identificador, las inscripciones y la asistencia. Repetir el mismo horario devuelve la sesión sin duplicar el aviso.
+- Cancelar exige un motivo de 1 a 500 caracteres tras recortar espacios. Para clientes anteriores se conserva la petición sin cuerpo del administrador en clases sin curso. Las cancelaciones históricas pueden carecer de motivo.
+- La sesión cancelada sale de la agenda. El inscrito conserva la consulta del motivo en `GET /participante/clases`. Emitir el QR, iniciar la sala u obtener una credencial de ingreso devuelve 409 `CLASE_CANCELADA`. Las salas finalizadas conservan su historial.
+- Cada cambio efectivo encola un correo `CAMBIO_SESION` por agremiado activo inscrito, con acceso vigente cuando hay curso. Incluye el motivo de cancelación o el horario anterior y el nuevo. Los avisos de clases independientes admiten `cursoId: null` y enlazan a Mis clases. El envío depende del procesamiento de la cola de HU-29 y de la configuración SMTP.
+
+Aplicar la migración `0054-cambiosSesion.sql` antes de desplegar la API. Ver [especificación HU-24](esp/sprints/programacion/hu-24/SPEC.md).
 
 ## 5. Diferencias con el backend actual
 
@@ -124,14 +136,30 @@ El frontend ya tiene estas pantallas con datos simulados. Su contrato completo e
 
 ## Base CPPP: catálogo público y sesiones
 
-`GET /api/publico/cursos` admite los filtros del catálogo paginado: `buscar`,
-`modalidad` (`PRESENCIAL`, `VIRTUAL`, `HIBRIDA`), `categoria`, `pagina` (1–100000)
-y `tamanoPagina` (1–50, por defecto 6). No requiere sesión. Devuelve
-`{ items, total, pagina, tamanoPagina, totalPaginas, categorias }`. Cada item
-incluye únicamente id, título, descripción, nombre del instructor, horas,
-modalidad, costo, cupos, cupos disponibles, categoría y fechas. Solo publica
-cursos publicados del CPPP con fecha final vigente o por confirmar.
-No incluye módulos, materiales, inscritos ni identificadores internos de personas.
+### HU-15 · Clasificación de cursos
+
+`GET /api/publico/cursos` y `GET /api/catalogo/cursos/pagina` admiten
+`buscar`, `modalidad` (`PRESENCIAL`, `VIRTUAL`, `HIBRIDA`, `GRABADO`),
+`categoria`, `etiqueta`, `cobro` (`PREVIO`, `CERTIFICADO`, `GRATUITO`),
+`pagina` (1–100000) y `tamanoPagina` (1–50, por defecto 6). Los filtros se
+combinan. Ambas rutas devuelven
+`{ items, total, pagina, tamanoPagina, totalPaginas, categorias, etiquetas }`.
+Las opciones de clasificación se calculan antes de filtrar. Cada curso incluye
+la categoría y las etiquetas manuales, opcionales en la ficha pública si
+están vacías. `etiqueta=Gratuito` selecciona los cursos de costo cero.
+La ruta pública no requiere sesión y solo lista publicaciones vigentes o
+sin fecha final. Omite materiales, módulos, inscritos e identificadores de personas.
+
+| Operación exclusiva de ADMIN | Datos y respuesta |
+|---|---|
+| `GET /api/admin/catalogo` | `200 { categorias, etiquetas }` con opciones manuales, incluidas las que aún no tienen cursos |
+| `POST /api/admin/catalogo/categorias` o `POST /api/admin/catalogo/etiquetas` | `{ nombre }` de 1 a 80 caracteres. Devuelve 201, 409 por nombre repetido sin distinguir mayúsculas o 422 por etiqueta reservada «Gratuito» |
+| `PUT /api/admin/cursos/:id/clasificacion` | Reemplaza `{ categoria, etiquetas }` por nombre en una transacción. Devuelve el curso, 404 si no existe, 409 si está cerrado o 422 por clasificación inválida. Usar `[]` para quitar las etiquetas |
+| `DELETE /api/admin/catalogo/categorias?nombre=Arte` | 204 si se eliminó, 404 si no existe o 409 `CATEGORIA_EN_USO` hasta reasignar borradores y publicados. Se conserva el historial de los cerrados |
+
+`POST /api/cursos` acepta `etiquetas` como lista de nombres distintos. Al enviarla
+se validan la categoría y las etiquetas registradas. Si se omite, se conserva el
+alta anterior con categoría libre y valor predeterminado `General`.
 
 HU-56 ofrece `GET /api/publico/cursos/vigentes`, con datos limitados a las tarjetas
 para la web del CPPP, paginación y enlaces absolutos. La consulta entre orígenes
@@ -203,12 +231,72 @@ y `PENDIENTE_PAGO` para nuevas con costo; `TERMINADO` se conserva en las histór
 El detalle incluye `estadoInscripcion` y el historial `pagoPendiente`.
 Véase [HU-16](esp/inscripcionCurso.md) para cupos, concurrencia y compatibilidad.
 
+## HU-33 · Habilitación al inscribirse
+
+El servidor obtiene el DNI de la cuenta autenticada en cada alta nueva.
+El cuerpo de `POST /api/cursos/:id/inscribirme` sigue aceptando solo
+`versionCobro` y `tipoPrecio` según la oferta. Se conservan las inscripciones
+anteriores y los reintentos de reservas ya creadas.
+
+| Comprobación | Respuesta |
+| --- | --- |
+| Habilitado y vinculado al titular | Continúa el alta habitual de HU-16 y HU-43. |
+| Inhabilitado o ausente con externos desactivados | `403 AFILIACION_INHABILITADA`. Mensaje idéntico en ambos casos, «No pudimos completar tu inscripción. Acude al CPPP.» |
+| Ausente con externos autorizados | El detalle ofrece la tarifa general. El titular debe confirmarla. |
+| Cuenta sin DNI o sin vínculo verificado con una fila habilitada | `403 DNI_REQUERIDO` o `403 AFILIACION_NO_VERIFICADA`. |
+| Padrón sin vigencia, vacío o consulta agotada | `202` con `estado: "PENDIENTE_VERIFICACION"`, `yaInscrito: false`, `intentoId`, `pagoId` y `venceEn` nulos. Repetir la solicitud pendiente no la duplica. |
+
+El detalle privado `GET /api/cursos/:id` expone al titular `estadoRevision`
+si corresponde. Con `PENDIENTE` el curso sigue sin acceso ni cupo reservado.
+`RECHAZADA` indica acudir al CPPP y `RECONFIRMAR` requiere revisar la oferta.
+Al completarse la revisión se vuelve al estado habitual de inscripción.
+
+| Ruta exclusiva de ADMIN | Respuesta privada |
+| --- | --- |
+| `GET /api/admin/cursos/:id/verificaciones?desde=123` | `200` con `items` de hasta 20 solicitudes pendientes por orden de llegada. Cada una contiene `id`, `nombre` y `fecha`. Omitir `desde` al empezar y usar `siguiente` hasta recibir `null`. |
+| `POST /api/admin/cursos/:id/verificaciones/:solicitudId` | Vuelve a comprobar las condiciones y el padrón. Devuelve `200` con `estado` igual a `PENDIENTE`, `RECHAZADA`, `RECONFIRMAR` o `COMPLETADA`. Una solicitud ajena al curso o ya resuelta devuelve `409 SOLICITUD_NO_PENDIENTE`. |
+
+Ver [operación de HU-33](esp/inscripcionCurso.md#hu-33--verificación-del-padrón).
+
+## HU-27 · Búsqueda de colegiados
+
+En **Usuarios**, el administrador busca cuentas con `GET /api/usuarios`.
+Los instructores y agremiados reciben 403 `SIN_PERMISO`.
+La respuesta lleva `Cache-Control: private, no-store`.
+
+| Parámetro | Comportamiento |
+| --- | --- |
+| `buscar` | Hasta 180 caracteres. Coincidencia parcial en nombre o correo sin distinguir mayúsculas. El DNI se compara como texto con los ocho dígitos, incluidos los ceros iniciales. |
+| `rol` | Opcional. Admite `agremiado`, `instructor` o `admin`. Si se omite se conservan todos los roles. |
+| `pagina` | Desde 1. La primera es la predeterminada. |
+| `tamanoPagina` | Entre 1 y 50, con 20 por defecto. |
+
+La respuesta contiene `{ items, total, pagina, tamanoPagina }`. El total incluye
+solo las cuentas que coinciden con los filtros. Sin coincidencias se devuelve
+200 con `items: []` y `total: 0`. La lista se ordena por nombre e identificador.
+
+Cada elemento contiene `id`, `nombre`, `email`, `rol`, `activo`, `dniParcial` y
+`habilitacion`. El listado sustituye el DNI íntegro por `dniParcial` con formato
+`•••• 1234` o `null`. En la edición se omite `dni` para conservar el documento registrado.
+
+La habilitación es independiente de la activación de la cuenta. Se obtiene del
+padrón de HU-33 sin registrar una solicitud de inscripción.
+
+| Habilitación | Significado |
+| --- | --- |
+| `HABILITADO` | DNI habilitado y vinculado a esta cuenta. |
+| `INHABILITADO` | El padrón vigente indica que el DNI está inhabilitado. |
+| `SIN_VINCULO` | Falta verificar que la cuenta sea del titular habilitado. |
+| `NO_ENCONTRADO` | El DNI no figura en el padrón vigente. |
+| `SIN_DNI` | La cuenta no tiene DNI registrado. |
+| `NO_DISPONIBLE` | El padrón está vacío, ausente o fuera de vigencia. |
+
+Ver [especificación y criterios de HU-27](esp/sprints/acceso/hu-27/SPEC.md).
+
 ## HU-35 · Usuarios y roles del CPPP
 
-Roles del contrato: `ADMIN`, `INSTRUCTOR`, `AGREMIADO`; en la base: `admin`,
-`instructor`, `agremiado`. `GET /usuarios` solo para administrador, paginado con
-`pagina`, `tamanoPagina` (máximo 50) y `buscar` por nombre/correo. Devuelve
-`{ items: [{ id, nombre, email, rol, activo }], total, pagina, tamanoPagina }`.
+Los roles de sesión son `ADMIN`, `INSTRUCTOR` y `AGREMIADO`. En la gestión
+de usuarios se usan `admin`, `instructor` y `agremiado`.
 
 `POST /usuarios` crea una cuenta con `{ nombre, email, rol, activo, password,
 motivo }`; `PUT /usuarios/:id` actualiza los mismos campos sin `password`. El rol
@@ -219,6 +307,12 @@ administrativo ni desactivarla. Agremiados e instructores reciben 403.
 
 La lista de asistencia de sesión admite al administrador y al instructor
 asignado. El instructor ajeno recibe 403, incluso en sesiones sin curso.
+<<<<<<< HEAD
+=======
+
+### HU-20 · Constancias
+
+>>>>>>> main
 La emisión de constancias presenciales gratuitas, el PDF privado y la verificación
 pública tienen backend persistente. Véase [HU-20](esp/certificados.md).
 La consulta pública del código excluye DNI, nota y motivos. El documento completo
@@ -231,6 +325,10 @@ El historial devuelve `horasAcumuladas: { total, porAnio: [{ anio, horas }] }` y
 documento (o las horas del curso para certificados históricos sin instantánea).
 El año de emisión corresponde a `America/Lima`. El filtro anual se aplica en la
 interfaz; el PDF contiene el total y todos los años. Ver [HU-34](esp/horasAcumuladas.md).
+<<<<<<< HEAD
+=======
+
+>>>>>>> main
 # HU-53 — Cobro de cursos
 
 La creación y las respuestas comerciales añaden `modalidadCobro`
@@ -404,7 +502,7 @@ del certificado; una asistencia QR previa se conserva. Detalle y evidencia:
 | Método/ruta | Cambio |
 | --- | --- |
 | POST /api/cursos/:id/sesiones, POST /api/clases, PUT /api/clases/:id | Campo opcional `modalidad`: `PRESENCIAL`, `VIRTUAL` o `AMBAS` (otro valor → 422). Sin él: `PRESENCIAL` al crear y la actual al editar. `lugar` es obligatorio salvo en `VIRTUAL`, que guarda «Aula virtual». Recalculan la modalidad del curso y sincronizan su sala en la misma transacción |
-| POST /api/clases/:id/cancelar | Recalcula el curso y cancela la sala aún programada |
+| POST /api/clases/:id/cancelar | Recalcula el curso y cancela las salas programadas o iniciadas de la sesión |
 | POST /api/cursos/:id/sesiones | 409 `CURSO_GRABADO` si el curso es grabado |
 | POST /api/cursos, GET /api/catalogo/cursos/pagina | `modalidad` admite `GRABADO` (alta y filtro) |
 | GET /api/cursos/:id | `modalidad` calculada: todas presenciales → `PRESENCIAL`; todas virtuales → `VIRTUAL`; mezcla o «ambas» → `HIBRIDA`; sin sesiones programadas, la elegida al crear. Cada sesión trae `modalidad` y `reunion: {identificador,estado} \| null` (solo para ADMIN, instructor asignado o colegiado con acceso al curso) |
@@ -582,8 +680,10 @@ si falta se usa `costo`), `modalidadCobro`, `plazoPagoMinutos`, `versionCobro` y
   versión o el tipo cotizado, devuelve `409 COBRO_MODIFICADO` y se vuelve a
   cargar el curso. Con cobro `PREVIO` responde
   `estado: "PENDIENTE_PAGO"` y el frontend pasa a `/cursos/:id/pagar`.
-  Los impedimentos de identidad o afiliación devuelven `403`, el padrón
-  no disponible devuelve `503` y la tarifa general sin configurar devuelve `409`.
+  Los impedimentos de identidad o afiliación devuelven `403` y la tarifa
+  general sin configurar devuelve `409`. Si el padrón está indisponible, el
+  detalle informa `PADRON_NO_DISPONIBLE`. Se permite solicitar la verificación
+  sin cotización y el POST devuelve `202` según HU-33.
 
 ## Sprint 3 — Pagos del agremiado y bandeja del administrador (SCRUM-196/198, 199/201, HU-32, HU-54)
 
@@ -605,6 +705,39 @@ Campos nuevos de `GET /api/pagos/:id`:
 - `venceEn`: fin del plazo para pagar (cuenta regresiva de la pantalla).
 - `POST /api/pagos/:id/efectivo` con un importe distinto del pago → `422 IMPORTE_NO_COINCIDE` con `fields.importe`.
 - El rechazo de un voucher envía uno de los motivos de `MOTIVOS_RECHAZO` (`servicios/pagos.ts`) o un texto libre.
+
+## HU-31 · Notificaciones personales
+
+La campana aparece en el encabezado con sesión. La actualización ocurre al
+abrirla, al volver a la pestaña y cada 30 segundos con la página visible.
+Abrir la lista mantiene el contador. Seleccionar un aviso registra la primera
+lectura antes de navegar. Si la solicitud falla, el panel permite reintentar.
+
+| Método y ruta | Comportamiento |
+|---|---|
+| `GET /api/notificaciones` | Devuelve `{ items, noLeidas, siguiente }` del titular en orden descendente de ID. `limite` admite 1–50 y por defecto vale 15. Pasar `siguiente` como `antesDe` para consultar la página anterior en el tiempo. Un cursor nulo indica el final. |
+| `PUT /api/notificaciones/:id/lectura` | Sin parámetros de usuario. Devuelve `200 { leidoEn }` y conserva la fecha en solicitudes repetidas. Un ID ajeno o inexistente devuelve 404. |
+
+Ambas rutas requieren autenticación (401) y devuelven `Cache-Control: private,
+no-store`. Las entradas inválidas devuelven 422. El contador incluye toda la
+bandeja. Cada aviso contiene `id`, `tipo`, `nombre` del curso o sesión,
+`cursoId`, `claseId`, `creadoEn` y `leidoEn`. Las fechas son ISO 8601.
+La lectura y los identificadores que no correspondan son nulos.
+
+| Tipo | Destino al abrir |
+|---|---|
+| `inscripcion` | Curso confirmado |
+| `inscripcionClase`, `sesionModificada`, `sesionCancelada` | Detalle de la clase |
+| `reserva`, `pago`, `rechazo` | Pago del curso |
+| `conciliacion` | Estado del curso, sin dar por confirmada la inscripción |
+| `certificado`, `correccion` | Mis certificados |
+| `anulacion` | Historial |
+
+La migración `0056-avisosUsuario.sql` inicia las bandejas vacías. Cada evento
+nuevo se guarda en su transacción y se deduplica por titular, tipo y evento.
+La reserva y su posterior confirmación son eventos distintos. El envío SMTP
+y la lectura personal son independientes. La demo conserva avisos en memoria
+durante la sesión de la aplicación y se reinicia al recargar.
 
 ## SCRUM-211 — Plantillas de correo con la identidad del CPPP (HU-29)
 
@@ -667,6 +800,32 @@ el PDF y en el documento privado. La verificación pública del QR conserva sus
 campos de vigencia, sin publicar nota ni DNI.
 
 [Especificación de HU-19](esp/sprints/aprendizaje/hu-19/SPEC.md).
+
+## HU-30 · Autorizar un intento adicional
+
+El administrador y el instructor asignado pueden consultar el listado y
+autorizar un intento en un curso publicado. Las dos rutas requieren sesión
+y usan `Cache-Control: no-store`. Un agremiado o instructor ajeno recibe 403.
+
+| Método y ruta | Contrato |
+| --- | --- |
+| `GET /api/cursos/:id/evaluaciones/intentos-agotados` | Parámetro opcional `pagina` a partir de 1. Devuelve `{ items, hayMas }` con hasta 20 elementos. Cada uno contiene `usuarioId`, `nombre`, `evaluacionId`, `titulo` e `intentosUsados`. |
+| `POST /api/cursos/:id/evaluaciones/:evaluacionId/intentos-adicionales` | Recibe `{ usuarioId, intentosUsados, motivo }` con ID de texto y el contador entero del listado. El motivo exige de 1 a 500 caracteres tras recortar espacios. Devuelve 201 con `{ autorizadoEn }` en fecha ISO. |
+
+El servidor verifica la inscripción y el agotamiento bajo el mismo bloqueo
+que la rendición. El contador identifica la entrega previa. Una autorización
+duplicada, un contador desactualizado o un resultado definitivo producen 409.
+Tras una interrupción, actualizar el listado antes de tomar otra decisión.
+Un motivo o cuerpo inválido devuelve 422.
+
+La migración `0062-intentosAdicionales.sql` registra cada decisión con el
+titular, la evaluación, el número de la entrega previa, el autorizador, la fecha
+y el motivo. El aula, el detalle y la entrega de HU-19 mantienen el máximo
+publicado. El estado incluye `intentosAdicionales` cuando se otorgó al menos
+uno y suma las autorizaciones al calcular `intentosRestantes`. El colegiado
+no recibe los datos de auditoría.
+
+[Especificación de HU-30](esp/sprints/aprendizaje/hu-30/SPEC.md).
 
 ## HU-17 · Contenido y avance del curso
 
@@ -844,19 +1003,88 @@ inscripciones y sus filas las agrupan por curso. Las fechas y horas de sesión
 usan el calendario de Lima y los pagos se expresan en céntimos. Véase la
 [especificación del panel](esp/sprints/acceso/hu-12/SPEC.md).
 
+## HU-38 · Curso previo requerido
+
+En la ficha del curso, el administrador selecciona **Curso previo requerido**
+y pulsa **Guardar curso previo**. La opción **Ninguno** elimina el vínculo.
+Se admiten cursos de otros instructores y un solo previo directo por curso.
+
+| Método y ruta | Acceso | Contrato |
+| --- | --- | --- |
+| `GET /api/admin/cursos/:id/previo` | Administrador | Devuelve `{ previoId, disponibles }`. Cada opción incluye `id` y `titulo`. Se ofrecen cursos publicados o cerrados, excepto el propio. |
+| `PUT /api/admin/cursos/:id/previo` | Administrador | Recibe y devuelve `{ previoId }` como cadena de dígitos o `null`. Se admite editar un borrador o un curso publicado. |
+| `GET /api/cursos/:id/requisitos` | Agremiado | Incluye `previo` con `id`, `titulo` y `completado`, o `null` si el curso carece de previo. |
+
+La gestión responde 403 a otros roles, 404 si falta el curso de destino y
+409 si se intenta editar uno cerrado. Un previo inexistente, en borrador o
+que forme un ciclo directo o indirecto produce `422 CURSO_PREVIO_INVALIDO`.
+Los cambios de HU-38 y HU-44 comparten el bloqueo de escritura de la cadena.
+
+La inscripción valida el previo del titular antes de reservar un cupo o
+crear un pago. El error `409 CURSO_PREVIO_PENDIENTE` identifica el curso
+que debe terminar. Las inscripciones vigentes conservan sus condiciones.
+Se aplica el criterio académico de HU-44. Para los cursos históricos con
+cierre colectivo se comprueba la constancia válida o retenida.
+
+La migración `0057-previosCurso.sql` traslada los vínculos de HU-44 a
+`previosCurso` y conserva la política de evaluación. Coordinar el cambio
+con la actualización del backend porque la columna `previoId` pasa a la
+nueva tabla. La demo conserva los vínculos en memoria hasta la recarga.
+[Especificación de HU-38](esp/sprints/aprendizaje/hu-38/SPEC.md)
+
 ## HU-44 — Requisitos para completar un curso
 
 | Método y ruta | Acceso | Contrato |
 | --- | --- | --- |
-| `GET /api/cursos/:id/requisitos/configuracion` | Instructor asignado | Política guardada, modalidad, PDF obligatorios, nota del examen oficial publicado, cursos previos disponibles y estado de edición. |
+| `GET /api/cursos/:id/requisitos/configuracion` | Instructor asignado | Política guardada, modalidad, PDF obligatorios, nota del examen oficial publicado, cursos previos disponibles, estado de edición, `previoId` y `previoAdministrado`. |
 | `PUT /api/cursos/:id/requisitos/configuracion` | Instructor asignado | `porcentaje` entero de 1 a 90, `notaMinima` de 0 a 20 o `null` para prescindir del examen, `documentos` booleano y `previoId` de la misma oferta o `null`. |
 | `GET /api/cursos/:id/requisitos` | Agremiado | Requisito de inscripción del titular, avance académico de su inscripción vigente y cursos siguientes publicados. |
 
-Una nueva inscripción con un curso previo pendiente responde `409 CURSO_PREVIO_PENDIENTE`.
+Cuando `previoAdministrado` es verdadero, el instructor debe conservar
+el `previoId` asignado por administración al editar la evaluación. Intentar
+cambiarlo devuelve `409 PREVIO_ADMINISTRADO`. Al retirar el vínculo, el
+instructor puede volver a elegir uno de su oferta.
 La emisión usa los requisitos de la inscripción y mantiene la retención por
 pago cuando corresponda. El curso anterior se considera completado por mérito
 académico aunque su certificado esté retenido. El despliegue aplica primero la
 migración `0050-requisitosCurso.sql`. [Especificación de HU-44](esp/sprints/aprendizaje/hu-44/SPEC.md)
+
+## HU-45 · Trabajo final obligatorio
+
+El instructor asignado activa **Trabajo final obligatorio** en **Configurar
+requisitos**. La ficha del curso muestra el formulario de entrega al colegiado
+y la lista de trabajos al instructor. Esta funcionalidad usa la API real,
+igual que la configuración de HU-44.
+
+`PUT /api/cursos/:id/requisitos/configuracion` acepta el campo opcional
+`trabajo`. Por ejemplo, `{"plazo":"2035-08-12T18:30:00-05:00","notaMinima":14}`.
+El plazo lleva zona horaria y la interfaz usa la hora de Lima. Omitir el
+campo conserva la política anterior. El valor `null` desactiva el trabajo.
+La primera entrega fija ambas condiciones y la consulta de configuración
+devuelve `trabajoFijo: true`. El mínimo se aplica solo al trabajo.
+
+| Método y ruta | Acceso | Contrato |
+| --- | --- | --- |
+| `GET /api/cursos/:id/trabajos` | Instructor asignado o titular con acceso | Devuelve `{ trabajo, entregas }`. La política incluye plazo, nota mínima y `vencido`, o es nula. El colegiado ve solo su entrega. El PDF se descarga por separado. |
+| `POST /api/cursos/:id/trabajos` | Colegiado inscrito con acceso | Recibe `{ contenidoBase64 }` sin prefijo de URL. Devuelve 201 con `estado: ENTREGADO` y `entregadoEn`. |
+| `GET /api/cursos/:id/trabajos/:usuarioId/pdf` | Titular o instructor asignado | Devuelve el PDF adjunto como `trabajo.pdf`. |
+| `PUT /api/cursos/:id/trabajos/:usuarioId/calificacion` | Instructor asignado | Recibe `{ nota, comentario }`. Devuelve 200 con `estado: CALIFICADO` y `calificadoEn`. |
+
+La API comprueba que el archivo sea un PDF legible sin contraseña con al
+menos una página. El máximo es 5 MB (5 242 880 bytes antes de codificar).
+Devuelve 413 por exceso de tamaño, 422 por formato o campos inválidos, 403
+por falta de permiso y 409 por plazo vencido, entrega duplicada o calificación
+ya registrada. Las respuestas son privadas y llevan `Cache-Control: private,
+no-store`. La calificación admite de 0 a 20 con dos decimales y comentario
+obligatorio de hasta 2000 caracteres. El instructor puede calificar una
+entrega después de su vencimiento y antes del cierre.
+
+El avance y la certificación muestran `TRABAJO` entre los pendientes hasta
+alcanzar el mínimo. El cierre colectivo espera a que terminen las entregas
+pendientes con plazo abierto y se califiquen los trabajos recibidos.
+El instructor debe prever tiempo para la revisión dentro del plazo de cierre
+de siete días de HU-20. El despliegue requiere la migración
+`0058-trabajosCurso.sql`. [Especificación de HU-45](esp/sprints/aprendizaje/hu-45/SPEC.md)
 
 ## HU-42 — Convocatorias y pagos ante cancelaciones
 
@@ -879,3 +1107,118 @@ El proceso periódico encola el aviso de corte. Las decisiones y sus mensajes
 se guardan en la misma transacción. Las solicitudes conservan el pago de
 origen para su atención administrativa. En destino se aplica primero la
 migración `0051-convocatorias.sql`. [Especificación de HU-42](esp/sprints/programacion/hu-42/SPEC.md)
+
+## HU-46 · Programas de especialización
+
+La API real requiere la migración `0059-programas.sql`. Aplica las
+[reglas v2](esp/sprints/programas/hu-46/SPEC.md) en la transacción de alta
+y en la de emisión de cada aprobación, incluida la liberación por pago.
+
+| Método y ruta | Permiso | Resultado |
+| --- | --- | --- |
+| `GET /api/admin/programas` | ADMIN | Lista de programas con id, nombre, horasMinimas y títulos de los cursos. |
+| `POST /api/admin/programas` | ADMIN | Recibe nombre, horasMinimas y cursos (identificadores de texto). Responde 201 con el id. |
+| `GET /api/mis-programas/certificados` | AGREMIADO | Certificados vigentes propios con codigo, nombre del programa, horasLectivas y nota promedio. |
+| `GET /api/certificados/:codigo` | Público | Para el tipo PROGRAMA, curso contiene el nombre del programa. Se conservan los campos de estado, titular, horas y emisión. |
+| `GET /api/certificados/:codigo/documento` | Titular o ADMIN | Añade cursos con titulo y horasLectivas, fechas y nota promedio. |
+| `GET /api/certificados/:codigo/archivo` | Titular o ADMIN | Genera el PDF desde los datos guardados, con QR a /verificar/:codigo. |
+
+Ejemplo de alta con dos cursos de aprobación de 30 horas cada uno.
+
+```json
+{ "nombre": "Didáctica de las ciencias", "horasMinimas": 60, "cursos": ["12", "34"] }
+```
+
+El nombre es único sin distinguir mayúsculas (409). El mínimo debe ser positivo
+y alcanzable con los cursos seleccionados. Se admiten entre 2 y 100 cursos
+distintos de aprobación por solicitud. La validación devuelve 422 ante datos
+inválidos y el control de roles devuelve 403 para usuarios sin permiso.
+
+Cada certificado vigente de curso aporta sus horas y su nota acreditadas.
+La última aprobación debe emitirse como máximo en el aniversario del primer
+inicio, en fechas de Lima. Si la instantánea carece de inicio se usa la fecha
+del curso y, si falta, la inscripción. La corrección del nombre reemplaza el
+certificado de programa vigente y la anulación de una aprobación lo invalida.
+Las operaciones de corrección y anulación se hacen sobre certificados de curso.
+Los documentos del programa tienen código propio con prefijo `CPPP-P-`, llevan
+la marca de demostración y quedan fuera del total de horas de HU-34.
+
+## HU-48 · Cupones y paquetes de cursos
+
+[Reglas y alcance](esp/sprints/promociones/hu-48/SPEC.md). Requiere la
+migración `0060-promociones.sql`. Los importes de la API son enteros en
+céntimos de PEN. El administrador gestiona las promociones en Cursos.
+
+| Ruta | Permiso | Contrato |
+| --- | --- | --- |
+| `POST /api/admin/cupones` | ADMIN | Recibe codigo, descuentoCentimos, usos y vence. Devuelve 201 con codigo. |
+| `GET /api/admin/cupones` | ADMIN | Devuelve código, descuento, fecha y usos disponibles. |
+| `POST /api/pagos/:id/cupon` | AGREMIADO titular | Recibe codigo y devuelve importeCentimos actualizado. |
+| `POST /api/admin/paquetes` | ADMIN | Recibe nombre, precioCentimos y cursos. Devuelve 201 con id. |
+| `GET /api/paquetes` | ADMIN o AGREMIADO | Lista id, nombre, precioCentimos y títulos de cursos publicados de pago previo. |
+| `POST /api/paquetes/:id/comprar` | AGREMIADO | Cuerpo vacío. Devuelve cursoId para abrir la pantalla de pago y pagoId compartido. |
+
+### Cupón
+
+Ejemplo de creación para descontar S/ 10.50 en hasta 20 órdenes.
+
+```json
+{ "codigo": "DOCENTE-10", "descuentoCentimos": 1050, "usos": 20, "vence": "2027-03-31" }
+```
+
+El código admite hasta 40 letras sin tildes, dígitos o guiones y se compara
+en mayúsculas. La vigencia incluye el último día en Lima. Solo se aplica
+un cupón por orden pendiente y exigible, antes de la primera operación.
+El uso se consume al aplicar el descuento y se conserva si la reserva vence.
+La repetición del mismo código en esa orden devuelve el importe ya calculado.
+Un código inexistente devuelve 404, vencido o agotado devuelve 409 y un
+descuento que no deje saldo positivo devuelve 422. Las comisiones se calculan
+sobre el importe descontado. El cliente debe volver a consultar la orden
+para obtener la nueva cotización.
+
+### Paquete
+
+Ejemplo de alta con dos identificadores de cursos distintos.
+
+```json
+{ "nombre": "Didáctica y evaluación", "precioCentimos": 15000, "cursos": ["12", "34"] }
+```
+
+El paquete admite de 2 a 100 cursos. Al comprar se bloquean los cursos por
+id, se validan las condiciones de inscripción de cada uno y se reserva el
+conjunto con el menor plazo. Si falla una reserva, se revierte todo el
+conjunto. Repetir la compra mientras la reserva sigue vigente devuelve la
+misma orden. Cada curso comparte el mismo pagoId y el importe de la orden.
+Para calcular el total se cuenta cada orden una sola vez.
+
+`GET /api/pagos/:id` incluye cupon, descuentoCentimos y paquete (nombre y
+cursos), nulos cuando no corresponden. Solo una confirmación con todas las
+reservas vigentes habilita el acceso a todos los cursos y sus sesiones. Un
+abono tardío se registra para conciliación sin activar matrículas parciales.
+
+## HU-25 · Foro de preguntas por sesión
+
+La ficha privada del curso abre el hilo de cada sesión programada bajo demanda.
+Requiere la API real y la migración `0061-foroSesion.sql`. Las respuestas HTTP
+llevan `Cache-Control: private, no-store`.
+
+| Ruta | Permisos y resultado |
+| --- | --- |
+| `GET /api/sesiones/:id/foro` | Colegiado con acceso vigente al curso, instructor asignado o administrador. Devuelve `{ items, siguiente, puedePublicar, puedeEliminar }`. El parámetro `limite` admite de 1 a 50 mensajes y vale 15 por defecto. Para continuar, pasar `siguiente` como `antesDe` hasta recibir un cursor nulo. |
+| `POST /api/sesiones/:id/foro` | Colegiado con acceso vigente o instructor asignado. Recibe `{ texto }` para preguntar o `{ texto, preguntaId }` para responder. Devuelve 201 con `{ id }`. El servidor fija autor y fecha. Ante una interrupción, consultar el hilo antes de repetir la publicación para evitar duplicados. |
+| `DELETE /api/sesiones/:id/foro/:mensajeId` | Solo administrador. Devuelve 204 y retira el texto tanto del listado como de las citas. Conserva las respuestas independientes. |
+
+Cada elemento incluye `id`, `sesionId`, `autor` (nombre), `creadoEn` (fecha ISO),
+`texto`, `preguntaId` y `pregunta` (texto citado). Los identificadores son
+cadenas. El orden es por identificador descendente. En una pregunta los dos
+últimos campos son nulos. En una respuesta a una pregunta eliminada solo
+se anula la cita.
+
+Una solicitud sin autenticar recibe 401. La falta de acceso devuelve 403.
+Un mensaje inexistente, retirado o ajeno a la sesión devuelve 404, al igual
+que intentar responder a otra respuesta. Publicar fuera de una sesión
+programada de un curso publicado con convocatoria vigente devuelve 409.
+Los campos inválidos o adicionales devuelven 422. Se admiten de 1 a 2000
+caracteres de texto plano tras recortar espacios exteriores.
+
+[Especificación de HU-25](esp/sprints/aprendizaje/hu-25/SPEC.md)

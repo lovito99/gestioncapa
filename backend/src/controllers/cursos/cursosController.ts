@@ -7,6 +7,21 @@ type ConPortada = FastifyRequest<{ Params: { id: string; version: string; varian
 /** `limiteCuerpoPortada` admite la portada en base64 dentro del JSON. */
 export function cursosController(servicio: CursosService, opciones: { limiteCuerpoPortada: number; origenWebCppp?: string }): FastifyPluginAsync {
   return async (app) => {
+    app.get("/api/admin/catalogo", async () => servicio.opcionesCatalogo());
+
+    for (const tipo of ["categorias", "etiquetas"] as const) {
+      app.post(`/api/admin/catalogo/${tipo}`, async (request, reply) =>
+        reply.code(201).send(await servicio.crearOpcion(tipo, request.body)));
+    }
+
+    app.delete("/api/admin/catalogo/categorias", async (request, reply) => {
+      await servicio.eliminarCategoria(request.query);
+      return reply.code(204).send();
+    });
+
+    app.put("/api/admin/cursos/:id/clasificacion", async (request: ConId) =>
+      servicio.actualizarClasificacion(request.params.id, request.body));
+
     app.put("/api/cursos/:id/portada", { bodyLimit: opciones.limiteCuerpoPortada }, async (request: ConId) => {
       const resultado = await servicio.guardarPortada(request.params.id, request.body);
       request.log.info({ cursoId: request.params.id, usuarioId: request.usuario!.id }, "Portada guardada");
@@ -69,6 +84,16 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       return servicio.paginaCatalogo(request.usuario!, request.query);
     });
 
+    app.get("/api/admin/cursos/:id/verificaciones", async (request: ConId, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      return servicio.pendientesVerificacion(request.params.id, request.query);
+    });
+
+    app.post<{ Params: { id: string; solicitudId: string } }>("/api/admin/cursos/:id/verificaciones/:solicitudId", async (request, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      return servicio.revisarVerificacion(request.params.id, request.params.solicitudId, request.usuario!.id);
+    });
+
     app.post("/api/cursos/:id/inscribirme", async (request: ConId, reply) => {
       const resultado = await servicio.inscribirme(request.params.id, request.usuario!, request.body);
       reply.header("Cache-Control", "private, no-store");
@@ -76,6 +101,7 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
         const { estado, codigo, mensaje } = resultado.impedimento;
         return reply.code(estado).send({ code: codigo, message: mensaje });
       }
+      if (resultado.cuerpo.estado === "PENDIENTE_VERIFICACION") return reply.code(202).send(resultado.cuerpo);
       return reply.code(resultado.nueva ? 201 : 200).send(resultado.cuerpo);
     });
 

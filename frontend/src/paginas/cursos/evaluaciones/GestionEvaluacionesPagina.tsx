@@ -7,6 +7,7 @@ import { Boton } from '@/components/ui/Boton'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { Etiqueta } from '@/components/ui/Etiqueta'
+import { IntentosAdicionales } from './IntentosAdicionales'
 import { mensajeDeError } from '@/lib/api'
 import { evaluaciones, type EvaluacionAutor, type EvaluacionEntrada, type GestionEvaluaciones } from '@/servicios/evaluaciones'
 import { EditorEvaluacion } from './EditorEvaluacion'
@@ -91,5 +92,6 @@ export function GestionEvaluacionesPagina() {
           </li>)}
         </ul>}
     </>}
+    {!edicion && consulta.isSuccess && usuario && <IntentosAdicionales key={`${id}-${usuario.id}`} cursoId={id} actorId={usuario.id} />}
   </section>
 }

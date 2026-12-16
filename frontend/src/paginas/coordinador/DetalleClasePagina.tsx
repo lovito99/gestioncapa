@@ -1,3 +1,4 @@
+import { textoGrado } from '@/lib/academico'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Calendar, ClipboardList, Clock, DoorOpen, MapPin, Pencil, QrCode, User, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -43,6 +44,8 @@ export function DetalleClasePagina() {
   const { id = '' } = useParams()
   const clase = useClase(id)
   const inscritos = useInscritos(id)
+  // HU-59: las columnas aparecen cuando el servidor envía los datos académicos
+  const conAcademico = Boolean(inscritos.data?.some((p) => p.especialidad || p.gradoAcademico))
   const inscribir = useInscribirParticipante(id)
 
   const {
@@ -123,6 +126,7 @@ export function DetalleClasePagina() {
           </Link>
         </div>
       </header>
+      {cancelada && c.motivoCancelacion && <p className="text-sm wrap-anywhere text-muted">Motivo de cancelación · {c.motivoCancelacion}</p>}
 
       <section aria-label="Datos de la clase" className="flex flex-wrap gap-4 rounded-xl border border-line bg-white px-4 pt-5 pb-4">
         <Dato icono={Calendar}>{fechaCorta(c.fecha)}</Dato>
@@ -191,8 +195,10 @@ export function DetalleClasePagina() {
               <table className="w-full min-w-140">
                 <thead className="border-b border-line-soft bg-surface-3">
                   <tr>
-                    <th className={cn(th, "w-[54%]")}>Nombre</th>
+                    <th className={cn(th, !conAcademico && "w-[54%]")}>Nombre</th>
                     <th className={th}>Correo electrónico</th>
+                    {conAcademico && <th className={th}>Especialidad</th>}
+                    {conAcademico && <th className={th}>Grado académico</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line-soft">
@@ -200,6 +206,8 @@ export function DetalleClasePagina() {
                     <tr key={p.id}>
                       <td className="px-6 py-3.5 text-sm leading-5 text-ink">{p.nombre}</td>
                       <td className="px-6 py-3.5 text-sm leading-5 text-muted">{p.email}</td>
+                      {conAcademico && <td className="px-6 py-3.5 text-sm leading-5 text-muted">{p.especialidad ?? '—'}</td>}
+                      {conAcademico && <td className="px-6 py-3.5 text-sm leading-5 text-muted">{textoGrado(p.gradoAcademico) ?? '—'}</td>}
                     </tr>
                   ))}
                 </tbody>

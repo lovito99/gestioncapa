@@ -1,0 +1,34 @@
+id: frontend-figma
+nombre: Frontend del diseño de diciembre
+numero: null
+estado: verificacion-local
+instrucciones: AGENTS.md
+historias:
+  - id: HU-59
+    jira: SCRUM-267
+    titulo: Datos académicos del docente
+    estado: frontend-pendiente-backend
+    especificacion: hu-59/SPEC.md
+    plan: hu-59/plan.md
+    seguimiento: hu-59/todo.md
+  - id: HU-60
+    jira: SCRUM-270
+    titulo: Fecha límite de pago y reapertura
+    estado: frontend-pendiente-backend
+    especificacion: hu-60/SPEC.md
+    plan: hu-60/plan.md
+    seguimiento: hu-60/todo.md
+  - id: HU-61
+    jira: SCRUM-279
+    titulo: Consulta de constancias por DNI
+    estado: frontend-pendiente-backend
+    especificacion: hu-61/SPEC.md
+    plan: hu-61/plan.md
+    seguimiento: hu-61/todo.md
+  - id: REDISENO
+    jira: null
+    titulo: Menú lateral, portada pública, inicio por rol y lista de cursos
+    estado: implementada-pendiente-build
+    especificacion: rediseno/SPEC.md
+    plan: rediseno/plan.md
+    seguimiento: rediseno/todo.md

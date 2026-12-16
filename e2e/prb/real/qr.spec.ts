@@ -1,3 +1,4 @@
+import { irPorMenu } from '../../ayud/menu'
 import { expect, test } from '../../ayud/prueba'
 import { cuentas } from '../../ayud/datos'
 import { apiReal } from '../../ayud/rutas'
@@ -27,7 +28,7 @@ test('QR-07: el instructor ve el QR rotativo de su clase con el backend real', a
   expect(creada.status()).toBe(201)
 
   await entrar(page, cuentas.instr)
-  await page.getByRole('link', { name: 'Mis clases', exact: true }).click()
+  await irPorMenu(page, 'Mis clases')
   const primera = page.waitForResponse((r) => esQr(r.url()))
   await page.getByRole('row').filter({ hasText: 'QR rotativo E2E' }).getByRole('link', { name: 'Mostrar QR' }).click()
   const primerQr = await (await primera).json()

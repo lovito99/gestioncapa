@@ -1,3 +1,4 @@
+import { capacidades } from '@/lib/capacidades'
 import { UsuariosPagina } from '@/paginas/admin/UsuariosPagina'
 import { EfectivoPagina } from '@/paginas/pagos/EfectivoPagina'
 import { BandejaPagosPagina } from '@/paginas/pagos/BandejaPagosPagina'
@@ -44,6 +45,7 @@ import { PagarCursoPagina } from '@/paginas/pagos/PagarCursoPagina'
 import { PuertaPagina } from '@/paginas/asistenciaPuerta/PuertaPagina'
 import { AccesoGooglePagina } from '@/paginas/AccesoGooglePagina'
 import { SinPermisoPagina } from '@/paginas/SinPermisoPagina'
+import { ContrasenaTemporalPagina } from '@/paginas/ContrasenaTemporalPagina'
 import { ConsentimientoPagina, TerminosPagina } from '@/paginas/TerminosPagina'
 import { TextoLegalPagina } from '@/paginas/legal/TextoLegalPagina'
 import { AceptarCondicionesPagina } from '@/paginas/legal/AceptarCondicionesPagina'
@@ -63,6 +65,7 @@ export const router = createBrowserRouter([
   { path: '/login/google', element: <AccesoGooglePagina /> },
   { path: '/registro', element: <RegistroPagina /> },
   { path: '/recuperar', element: <RecuperarPagina /> },
+  { path: '/contrasena-temporal', element: <ContrasenaTemporalPagina /> },
   { path: '/confirmar-correo', element: <ConfirmarCorreoPagina /> },
   // Públicas: el QR del certificado lleva aquí sin pedir sesión
   { path: '/verificar', element: <VerificarCertificadoPagina /> },
@@ -202,6 +205,10 @@ export const router = createBrowserRouter([
       { path: '/historial/:usuarioId', element: <HistorialPagina /> },
       { path: '/cursos', element: <CursosPagina /> },
       { path: '/cursos/:id', element: <DetalleCursoPagina /> },
+      ...(capacidades.datosAcademicos ? [{ path: '/cursos/:id/inscritos',
+        hydrateFallbackElement: <Cargando texto="Cargando inscritos…" />,
+        lazy: async () => ({ Component: (await import('@/paginas/cursos/InscritosCursoPagina')).InscritosCursoPagina }),
+      }] : []),
     ] },
   ] },
   { element: <RutaProtegida />, children: [{ path: '/reuniones/:identificador', element: <SalaReunionPagina /> }] },

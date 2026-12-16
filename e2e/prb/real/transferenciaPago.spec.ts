@@ -35,7 +35,7 @@ test('HU32/T25: sube voucher, descarga, rechaza y confirma una transferencia con
       await participante.screenshot({path:test.info().outputPath(`declararTransferencia-${numero}.png`),fullPage:true})
     })
     await participante.goto(`/cursos/${curso.id}`)
-    await expect(participante.getByRole('heading',{name:'1. Contenido tras transferencia'})).toHaveCount(0)
+    await expect(participante.getByRole('heading',{name:'Módulo 1 · Contenido tras transferencia'})).toHaveCount(0)
     await page.goto(`/admin/pagos/conciliar?pago=${pagoId}`)
     const revision=page.getByRole('region',{name:`Transferencia ${referencia}`,exact:true})
     await expect(revision.getByText('BANCO FICTICIO E2E',{exact:false})).toBeVisible()
@@ -62,7 +62,7 @@ test('HU32/T25: sube voucher, descarga, rechaza y confirma una transferencia con
   await participante.goto(`/cursos/${curso.id}/pagar`)
   await expect(participante.getByRole('heading',{name:'¡Pago confirmado!',exact:true})).toBeVisible({timeout:10000})
   await participante.getByRole('link',{name:'Ir al curso',exact:true}).click()
-  await expect(participante.getByRole('heading',{name:'1. Contenido tras transferencia'})).toBeVisible()
+  await expect(participante.getByRole('heading',{name:'Módulo 1 · Contenido tras transferencia'})).toBeVisible()
   for(const ancho of [320,768,1024,1440]) {
     await participante.setViewportSize({width:ancho,height:900})
     await participante.evaluate(()=>document.fonts.ready)

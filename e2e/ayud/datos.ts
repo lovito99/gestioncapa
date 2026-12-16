@@ -1,11 +1,11 @@
 import { rutas } from './rutas'
 
 export const cuentas = {
-  coord: { email: 'ana.torres@cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Inicio del administrador' },
-  instr: { email: 'carlos.mendoza@cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Inicio del instructor' },
-  part: { email: 'maria.quispe@demo.cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Inicio del agremiado' },
-  luz: { email: 'luz.apaza@demo.cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Inicio del agremiado' },
-  admin: { email: 'admin@gestioncapa.local', password: 'demo123', inicio: rutas.panel, titulo: 'Inicio del administrador' },
+  coord: { email: 'ana.torres@cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Panel del administrador' },
+  instr: { email: 'carlos.mendoza@cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Hola, Carlos' },
+  part: { email: 'maria.quispe@demo.cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Hola, María' },
+  luz: { email: 'luz.apaza@demo.cpppregion-cusco.com', password: 'demo123', inicio: rutas.panel, titulo: 'Hola, Luz' },
+  admin: { email: 'admin@gestioncapa.local', password: 'demo123', inicio: rutas.panel, titulo: 'Panel del administrador' },
 } as const
 
 // Credenciales públicas, exclusivas de gestioncapa_e2e; no se leen secretos del .env.
@@ -13,7 +13,7 @@ export const cuentaReal = {
   email: 'admin@e2e.gestioncapa.local',
   password: 'ClaveLocalE2e123!',
   inicio: rutas.panel,
-  titulo: 'Inicio del administrador',
+  titulo: 'Panel del administrador',
 }
 
 export const claseNueva = {

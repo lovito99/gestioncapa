@@ -206,8 +206,8 @@ test('HU43-03: una clasificación que cambia, un padrón vencido y un afiliado i
   assert.equal((await confirmar()).json().code, 'AFILIACION_INHABILITADA');
   await pool.query(`update "controlPadronCppp" set "vigenteHasta"=statement_timestamp()-interval '1 day' where id=1`);
   const vencido = await confirmar();
-  assert.equal(vencido.statusCode, 503);
-  assert.equal(vencido.json().code, 'PADRON_NO_DISPONIBLE');
+  assert.equal(vencido.statusCode, 202);
+  assert.equal(vencido.json().estado, 'PENDIENTE_VERIFICACION');
   assert.equal((await pool.query('select 1 from "intentosInscripcion" where "cursoId"=$1', [curso.id])).rowCount, 0);
 });
 
@@ -233,4 +233,133 @@ test('HU43-03: la tarifa general por constancia conserva el importe al cerrar el
   const { rows } = await pool.query(`select concepto,"importeCentimos"::int as importe
     from "obligacionesPago" where "cursoId"=$1`, [curso.id]);
   assert.deepEqual(rows, [{ concepto: 'CONSTANCIA', importe: 6929 }]);
+});
+
+test('HU-33: verifica la cuenta aun sin HU-43 y conserva resultados privados con fecha', async contexto => {
+  const curso = await publicar();
+  const titular = await docente('titular33', '55003301');
+  const inhabilitado = await docente('inhabilitado33', '55003302');
+  const ausente = await docente('ausente33', '55003303');
+  await cargarPadron(contexto, [
+    { dni: '55003301', habilitado: true, usuarioId: titular.id },
+    { dni: '55003302', habilitado: false },
+  ]);
+  const alta = (persona: typeof titular) => pedir('POST', `/api/cursos/${curso.id}/inscribirme`, { versionCobro: 1 }, persona.token);
+  const rechazo = await alta(inhabilitado);
+  assert.equal(rechazo.statusCode, 403);
+  assert.deepEqual(rechazo.json(), (await alta(ausente)).json());
+  assert.match(rechazo.json().message, /Acude al CPPP/);
+  assert.equal((await alta(titular)).statusCode, 201);
+  const { rows } = await pool.query('select fecha,resultado from "verificacionesInscripcion" where "cursoId"=$1 order by id', [curso.id]);
+  assert.deepEqual(rows.map(fila => fila.resultado), ['INHABILITADO','NO_ENCONTRADO','HABILITADO']);
+  assert.ok(rows.every(fila => fila.fecha instanceof Date));
+});
+
+test('HU-33: un pendiente sin deuda ni acceso, revisión exclusiva y concurrente sin duplicados', async contexto => {
+  const curso = await publicar();
+  const titular = await docente('titular33', '55003301');
+  const ruta = `/api/cursos/${curso.id}`;
+  const cola = `/api/admin/cursos/${curso.id}/verificaciones`;
+  const alta = () => pedir('POST', ruta + '/inscribirme', { versionCobro: 1 }, titular.token);
+  const respuestas = await Promise.all([alta(), alta()]);
+  assert.deepEqual(respuestas.map(r => r.statusCode), [202,202]);
+  assert.equal(respuestas[0]!.json().estado, 'PENDIENTE_VERIFICACION');
+  const detalle = (await pedir('GET', ruta, undefined, titular.token)).json();
+  assert.equal(detalle.estadoRevision, 'PENDIENTE');
+  assert.equal(detalle.inscrito, false);
+  assert.equal(detalle.accesoContenido, false);
+  assert.equal(detalle.cuposDisponibles, 5);
+  assert.equal((await pool.query('select 1 from "obligacionesPago" where "cursoId"=$1', [curso.id])).rowCount, 0);
+  assert.equal((await pedir('GET', cola, undefined, titular.token)).statusCode, 403);
+  const lista = await pedir('GET', cola, undefined, administrador);
+  assert.doesNotMatch(lista.body, /55003301/);
+  assert.equal(lista.json().items.length, 1);
+  const revisar = (token = administrador) => pedir('POST', cola + '/' + lista.json().items[0].id, {}, token);
+  assert.equal((await revisar(titular.token)).statusCode, 403);
+  assert.equal((await revisar()).json().estado, 'PENDIENTE');
+  await cargarPadron(contexto, [{ dni: '55003301', habilitado: true, usuarioId: titular.id }]);
+  const revisiones = await Promise.all([revisar(), revisar()]);
+  assert.deepEqual(revisiones.map(r => r.statusCode).sort(), [200,409]);
+  assert.equal((await pedir('GET', cola, undefined, administrador)).json().items.length, 0);
+  assert.equal((await pedir('GET', ruta, undefined, titular.token)).json().estadoInscripcion, 'PENDIENTE_PAGO');
+  assert.equal((await pool.query('select 1 from "obligacionesPago" where "cursoId"=$1', [curso.id])).rowCount, 1);
+  const historial = await pool.query('select resultado,"revisorId" from "verificacionesInscripcion" where "cursoId"=$1 order by id', [curso.id]);
+  assert.deepEqual(historial.rows.map(fila => fila.resultado), ['NO_DISPONIBLE','NO_DISPONIBLE','HABILITADO']);
+  assert.ok(historial.rows[2].revisorId);
+});
+
+test('HU-33: tiempo de espera del padrón, revisión con rechazo y sin acceso', async contexto => {
+  const curso = await publicar({ costo: 0, modalidadCobro: 'GRATUITO', plazoPagoMinutos: null });
+  const titular = await docente('titular33', '55003301');
+  await cargarPadron(contexto, [{ dni: '55003301', habilitado: false }]);
+  const bloqueo = await pool.connect();
+  const ruta = `/api/cursos/${curso.id}`;
+  const cola = `/api/admin/cursos/${curso.id}/verificaciones`;
+  try {
+    await bloqueo.query('begin');
+    await bloqueo.query('lock table "padronCppp" in access exclusive mode');
+    const alta = await pedir('POST', ruta + '/inscribirme', {}, titular.token);
+    assert.equal(alta.statusCode, 202, alta.body);
+  } finally {
+    await bloqueo.query('rollback');
+    bloqueo.release();
+  }
+  const lista = await pedir('GET', cola, undefined, administrador);
+  const revision = await pedir('POST', cola + '/' + lista.json().items[0].id, {}, administrador);
+  assert.equal(revision.json().estado, 'RECHAZADA');
+  const detalle = (await pedir('GET', ruta, undefined, titular.token)).json();
+  assert.equal(detalle.estadoRevision, 'RECHAZADA');
+  assert.equal(detalle.inscrito, false);
+});
+
+test('HU-33: una revisión no acepta por el titular una tarifa general que no llegó a cotizarse', async contexto => {
+  activar(contexto);
+  const curso = await publicar({ precioGeneral: 69.29 });
+  const titular = await docente('ausente33', '55003303');
+  const ruta = `/api/cursos/${curso.id}`;
+  const cola = `/api/admin/cursos/${curso.id}/verificaciones`;
+  const alta = await pedir('POST', ruta + '/inscribirme', { versionCobro: curso.versionCobro }, titular.token);
+  assert.equal(alta.statusCode, 202);
+  await cargarPadron(contexto, [{ dni: '55003301', habilitado: true }]);
+  const lista = await pedir('GET', cola, undefined, administrador);
+  const revision = await pedir('POST', cola + '/' + lista.json().items[0].id, {}, administrador);
+  assert.equal(revision.json().estado, 'RECONFIRMAR');
+  const detalle = (await pedir('GET', ruta, undefined, titular.token)).json();
+  assert.equal(detalle.miPrecio.tipo, 'GENERAL');
+  assert.equal(detalle.inscrito, false);
+  assert.equal((await pool.query('select 1 from "obligacionesPago" where "cursoId"=$1', [curso.id])).rowCount, 0);
+  const confirmar = await pedir('POST', ruta + '/inscribirme', { versionCobro: curso.versionCobro, tipoPrecio: 'GENERAL' }, titular.token);
+  assert.equal(confirmar.statusCode, 201);
+});
+
+test('HU-33: cambiar el cobro mientras se revisa requiere volver a confirmar', async contexto => {
+  const curso = await publicar();
+  const titular = await docente('titular33', '55003301');
+  const ruta = `/api/cursos/${curso.id}`;
+  const cola = `/api/admin/cursos/${curso.id}/verificaciones`;
+  assert.equal((await pedir('POST', ruta + '/inscribirme', { versionCobro: 1 }, titular.token)).statusCode, 202);
+  const cambio = await pedir('PATCH', ruta + '/cobro', {
+    modalidadCobro: 'PREVIO', costo: 50, precioGeneral: 100, plazoPagoMinutos: 60, versionCobro: 1,
+  }, administrador);
+  assert.equal(cambio.statusCode, 200);
+  await cargarPadron(contexto, [{ dni: '55003301', habilitado: true, usuarioId: titular.id }]);
+  const lista = await pedir('GET', cola, undefined, administrador);
+  const revision = await pedir('POST', cola + '/' + lista.json().items[0].id, {}, administrador);
+  assert.equal(revision.json().estado, 'RECONFIRMAR');
+  assert.equal((await pool.query('select 1 from "intentosInscripcion" where "cursoId"=$1', [curso.id])).rowCount, 0);
+});
+
+test('HU-33: desactivar HU-43 no convierte una solicitud sin cotización en una compra', async contexto => {
+  activar(contexto);
+  const titular = await docente('titular33', '55003301');
+  const curso = await publicar({ precioGeneral: 69.29 });
+  const cola = `/api/admin/cursos/${curso.id}/verificaciones`;
+  const alta = await pedir('POST', `/api/cursos/${curso.id}/inscribirme`, { versionCobro: 1 }, titular.token);
+  assert.equal(alta.statusCode, 202);
+  env.inscripcionExternaHabilitada = false;
+  await cargarPadron(contexto, [{ dni: '55003301', habilitado: true, usuarioId: titular.id }]);
+  const lista = await pedir('GET', cola, undefined, administrador);
+  const revision = await pedir('POST', cola + '/' + lista.json().items[0].id, {}, administrador);
+  assert.equal(revision.json().estado, 'RECONFIRMAR');
+  assert.equal((await pool.query('select 1 from "obligacionesPago" where "cursoId"=$1', [curso.id])).rowCount, 0);
 });

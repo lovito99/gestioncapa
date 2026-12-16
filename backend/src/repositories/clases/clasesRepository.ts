@@ -2,7 +2,7 @@ import type { PoolClient } from "pg";
 import { pool, type Consultor } from "../../shared/database.js";
 import type { Clase, DatosClase, EstadoClase } from "../../entities/clases/clase.js";
 import type { ModalidadSesion } from "../../entities/cursos/modalidad.js";
-import { encolarAvisoCurso } from "../notificaciones/avisosCorreoRepository.js";
+import { encolarAvisoSesion } from "../notificaciones/avisosCorreoRepository.js";
 import { sincronizarSalaSesion } from "../reuniones/reunionesRepository.js";
 import { recalcularModalidadCurso } from "../cursos/modalidadCursoRepository.js";
 import { conTransaccion } from "../../shared/transaccion.js";
@@ -22,6 +22,7 @@ type FilaClase = {
   qrRotatorio: boolean;
   inscritos: number;
   estado: EstadoClase;
+  motivoCancelacion: string | null;
 };
 
 // to_char evita que pg convierta date/time a Date con la zona del proceso.
@@ -30,7 +31,7 @@ const SELECT_CLASE = `
          to_char(c.fecha, 'YYYY-MM-DD') as fecha,
          to_char(c.hora_inicio, 'HH24:MI') as hora_inicio,
          to_char(c.hora_fin, 'HH24:MI') as hora_fin,
-         c.lugar, c.modalidad, c.curso_id::text as curso_id, c.estado,
+         c.lugar, c.modalidad, c.curso_id::text as curso_id, c.estado, c."motivoCancelacion",
          case when c.modalidad <> 'VIRTUAL' then c."encargadoAsistenciaId"::text end as "encargadoId",
          (c.modalidad <> 'VIRTUAL' and c."qrRotatorio") as "qrRotatorio",
          (select count(*)::int from enrollments e where e.class_id = c.id) as inscritos
@@ -52,6 +53,7 @@ const aClase = (fila: FilaClase): Clase => ({
     ? { encargadoId: fila.encargadoId, qrRotatorio: fila.qrRotatorio }
     : {}),
   inscritos: fila.inscritos,
+  ...(fila.motivoCancelacion ? { motivoCancelacion: fila.motivoCancelacion } : {}),
   estado: fila.estado
 });
 
@@ -176,15 +178,17 @@ export async function actualizarClase(id: number, datos: DatosClase, consultor: 
 
 /** Respeta el orden curso → sesión usado en las transacciones de cobro y asistencia. */
 export async function bloquearCursoDeClase(id: number, cliente: PoolClient) {
-  return (await cliente.query<{ id: string }>(`select c.id::text from cursos c
-    join classes s on s.curso_id=c.id where s.id=$1 for update of c`, [id])).rows[0]?.id;
+  return (await cliente.query<{ id: string; cerrado: boolean; fechaCorte: string | null }>(`
+    select c.id::text, (c.estado='CERRADO' or c."estadoConvocatoria"='CANCELADA') as cerrado,
+      to_char(c."fechaCorte",'YYYY-MM-DD') as "fechaCorte" from cursos c
+    join classes s on s.curso_id=c.id where s.id=$1 for update of c`, [id])).rows[0];
 }
 
 /** Cambia PROGRAMADA → CANCELADA; devuelve false si no estaba programada. */
-export async function cancelarClase(id: number, consultor: Consultor = pool) {
+export async function cancelarClase(id: number, motivo: string | null, consultor: Consultor) {
   const resultado = await consultor.query(
-    `update classes set estado = 'CANCELADA', updated_at = now() where id = $1 and estado = 'PROGRAMADA'`,
-    [id]
+    `update classes set estado = 'CANCELADA', "motivoCancelacion" = $2, updated_at = now() where id = $1 and estado = 'PROGRAMADA'`,
+    [id, motivo]
   );
   return resultado.rowCount === 1;
 }
@@ -215,10 +219,14 @@ export async function buscarParticipante(email: string) {
 export async function inscribir(claseId: number, participanteId: string) {
   return conClaseBloqueada(claseId, async (cliente) => {
     const resultado = await cliente.query(
-      `insert into enrollments (class_id, user_id)
+      `with alta as (
+       insert into enrollments (class_id, user_id)
        select $1, $2 from classes where id = $1 and estado = 'PROGRAMADA'
          and (curso_id is null or (exists(select 1 from users where id=$2 and active and role='agremiado') and "tieneAccesoCurso"(curso_id,$2)))
-       on conflict do nothing`,
+       on conflict do nothing returning class_id,user_id
+      )
+      insert into "avisosUsuario" ("usuarioId",tipo,"eventoId","claseId")
+      select user_id,'inscripcionClase',class_id::text,class_id from alta`,
       [claseId, participanteId]
     );
     return resultado.rowCount === 1;
@@ -250,6 +258,6 @@ export const clasesRepository = {
   listarClases, listarClasesDeInstructor, obtenerClase, listarInstructores, esInstructorActivo, buscarConflicto,
   conInstructorBloqueado, enTransaccion, insertarClase, actualizarClase, bloquearCursoDeClase, cancelarClase,
   listarInscritos, buscarParticipante, inscribir, buscarInscripcion,
-  recalcularModalidadCurso, encolarAvisoCurso, sincronizarSalaSesion
+  recalcularModalidadCurso, encolarAvisoSesion, sincronizarSalaSesion
 };
 export type ClasesRepository = typeof clasesRepository;

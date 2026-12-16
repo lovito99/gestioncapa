@@ -1,0 +1,12 @@
+id: inscripciones
+nombre: Inscripciones
+numero: null
+estado: verificacion-local
+instrucciones: AGENTS.md
+historias:
+  - id: HU-33
+    titulo: Verificar habilitación del colegiado al inscribirse
+    puntos: 5
+    especificacion: hu-33/SPEC.md
+    plan: hu-33/plan.md
+    seguimiento: hu-33/todo.md

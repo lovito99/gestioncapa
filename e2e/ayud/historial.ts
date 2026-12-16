@@ -1,3 +1,4 @@
+import { abrirMenu, irPorMenu } from './menu'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { cuentas } from './datos'
@@ -6,7 +7,7 @@ import { completarAcceso, entrar } from './sesion'
 export async function flujoHistorial(page: Page, admin: Parameters<typeof entrar>[1]) {
   await entrar(page, cuentas.part)
   const primeraRespuesta = page.waitForResponse(r => /\/api\/colegiados\/[^/]+\/historial$/.test(new URL(r.url()).pathname) && r.status() === 200)
-  await page.getByRole('link', { name: 'Historial', exact: true }).click()
+  await irPorMenu(page, 'Historial')
   const maria = await (await primeraRespuesta).json() as { colegiado: { id: string; nombre: string }; horasAcumuladas: { total: number; porAnio: { anio: string; horas: number }[] } }
   await expect(page.getByRole('heading', { name: 'Mi historial', exact: true })).toBeVisible()
   const tarjetaHoras = page.getByRole('region', { name: 'Horas de capacitación acumuladas' })
@@ -40,7 +41,7 @@ export async function flujoHistorial(page: Page, admin: Parameters<typeof entrar
   const destino = page.url()
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await completarAcceso(page, cuentas.luz)
-  await expect(page.getByRole('navigation', { name: 'Navegación principal' })).toBeVisible()
+  await expect(await abrirMenu(page)).toBeVisible()
   const denegado = page.waitForResponse(r => new URL(r.url()).pathname === `/api/colegiados/${maria.colegiado.id}/historial` && r.status() === 403)
   await page.goto(`${new URL(destino).origin}/historial/${maria.colegiado.id}`)
   await denegado
@@ -48,8 +49,8 @@ export async function flujoHistorial(page: Page, admin: Parameters<typeof entrar
   await expect(page.getByRole('button', { name: 'Descargar resumen en PDF' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Cerrar sesión' }).click()
   await completarAcceso(page, admin)
-  await page.getByRole('link', { name: 'Historiales', exact: true }).click()
+  await irPorMenu(page, 'Historiales')
   await page.getByRole('link', { name: /Ver historial de María/ }).click()
   await expect(page.getByRole('heading', { name: 'Historial del colegiado', exact: true })).toBeVisible()
-  await expect(page.getByRole('main').getByText(`${maria.colegiado.nombre} · DNI ****1234`, { exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByText(`${maria.colegiado.nombre} · DNI ****1234 · Vista del administrador`, { exact: true })).toBeVisible()
 }
