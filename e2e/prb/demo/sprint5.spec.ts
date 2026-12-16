@@ -210,7 +210,7 @@ test('correos con error: destinatario y reintento', async ({ page }) => {
   await irPorMenu(page, 'Correos')
   const reintentos = page.getByRole('button', { name: /^Reintentar: / })
   await expect(reintentos).toHaveCount(2)
-  await expect(page.getByRole('heading', { name: 'maria.quispe@demo.pe' })).toBeVisible()
+  await expect(page.getByRole('cell', { name: /maria\.quispe@demo\.pe/ }).first()).toBeVisible()
   await sinDesborde(page)
   await toma(page, 'correos')
   await reintentos.first().click()

@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 
-export type RequisitosCurso = { porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null }
+export type RequisitosCurso = { porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null
+  /** Figma 14/12: cuántas justificaciones no cuentan en el porcentaje */
+  justificacionesMaximas?: number }
 export type RequisitoPendiente = { tipo: 'ASISTENCIA' | 'VIDEO' | 'EXAMEN' | 'DOCUMENTOS'; mensaje: string; materiales?: string[] }
 type Opcion = { id: string; titulo: string }
 export type ConfiguracionRequisitos = { requisitos: RequisitosCurso | null; modalidad: string; disponibles: Opcion[];

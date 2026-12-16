@@ -19,4 +19,40 @@ export const capacidades = {
   contrasenaTemporal: activa(import.meta.env.VITE_CONTRASENA_TEMPORAL),
   /** Rediseño · destinatario y «Reintentar» en los correos con error */
   reintentoCorreo: activa(import.meta.env.VITE_REINTENTO_CORREO),
+  // Subtareas del Sprint 5 (docs/esp/contratoSubtareasSprint5.md)
+  /** HU-27 */
+  buscadorColegiados: activa(import.meta.env.VITE_BUSCADOR_DNI),
+  /** HU-30 */
+  intentoAdicional: activa(import.meta.env.VITE_INTENTO_ADICIONAL),
+  /** HU-25 */
+  foro: activa(import.meta.env.VITE_FORO),
+  /** HU-45 */
+  trabajos: activa(import.meta.env.VITE_TRABAJOS),
+  /** HU-31 */
+  avisos: activa(import.meta.env.VITE_AVISOS),
+  /** HU-21 */
+  sedes: activa(import.meta.env.VITE_SEDES),
+  /** HU-24 */
+  cancelarSesion: activa(import.meta.env.VITE_CANCELAR_SESION),
+  /** HU-38 */
+  cursoPrevio: activa(import.meta.env.VITE_CURSO_PREVIO),
+  /** HU-15 */
+  categorias: activa(import.meta.env.VITE_CATEGORIAS),
+  /** HU-33 */
+  verificacion: activa(import.meta.env.VITE_VERIFICACION_PADRON),
+  /** HU-48 */
+  cupones: activa(import.meta.env.VITE_CUPONES),
+  /** HU-46 */
+  programas: activa(import.meta.env.VITE_PROGRAMAS),
+  // Figma 14/12 (docs/esp/contratoFigmaDiciembre.md)
+  /** Asistencia de la sesión, correcciones, descargas y justificaciones */
+  asistenciaSesion: activa(import.meta.env.VITE_ASISTENCIA_SESION),
+  /** Enlace de invitado a la sala virtual */
+  invitadosSala: activa(import.meta.env.VITE_INVITADOS_SALA),
+  /** Inscripción tardía por el instructor */
+  inscripcionTardia: activa(import.meta.env.VITE_INSCRIPCION_TARDIA),
+  /** «Inscripciones hasta» y aviso de inscripciones cerradas */
+  cierreInscripciones: activa(import.meta.env.VITE_CIERRE_INSCRIPCIONES),
+  /** Grabaciones de las sesiones */
+  grabaciones: activa(import.meta.env.VITE_GRABACIONES),
 }

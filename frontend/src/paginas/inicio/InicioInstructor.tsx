@@ -34,7 +34,7 @@ function Sesion({ sesion }: { sesion: SesionInstructor }) {
     )}
     {sesion.inscritos > (sesion.asistentes?.length ?? sesion.participantes.length) && <p className="text-sm text-muted">Abre la sesión para consultar la lista completa.</p>}
     <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-      {sesion.cursoId && <Link to={`/cursos/${sesion.cursoId}`} aria-label={`Material del curso de ${sesion.nombre}`} className={botonSecundario}>Material del curso</Link>}
+      {sesion.cursoId && <Link to={`/instructor/cursos/${sesion.cursoId}/material`} aria-label={`Material del curso de ${sesion.nombre}`} className={botonSecundario}>Material del curso</Link>}
       <Link to={`/instructor/clases/${sesion.id}/asistencia`} aria-label={`Tomar asistencia de ${sesion.nombre}`} className={botonPrimario}>Tomar asistencia</Link>
     </div>
   </article>

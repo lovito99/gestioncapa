@@ -9,7 +9,22 @@ import { handlersCertificados } from './certificados'
 import { handlersConstancias } from './constancias'
 import { dniPorUsuario, handlersAsistenciaPuerta, metodoDeMarca } from './asistenciaPuerta'
 import { handlersPagos } from './pagos'
-import { cursosSimulados, handlersCursos } from './cursos'
+import { cancelarSesionDemo, cursosSimulados, handlersCursos } from './cursos'
+import { handlersForo } from './foro'
+import { handlersIntentos } from './intentos'
+import { handlersTrabajos } from './trabajos'
+import { handlersAvisos } from './avisos'
+import { handlersCategorias } from './categorias'
+import { handlersCupones } from './cupones'
+import { handlersCursoPrevio } from './cursoPrevio'
+import { handlersProgramas } from './programas'
+import { handlersSedes } from './sedes'
+import { handlersAsistenciaSesion } from './asistenciaSesion'
+import { handlersInvitados } from './invitados'
+import { handlersInscripcionTardia } from './inscripcionTardia'
+import { handlersGrabaciones } from './grabaciones'
+import { handlersVerificaciones } from './verificaciones'
+import { leccionesHandlers } from './lecciones'
 import { delay, http, HttpResponse } from 'msw'
 import { fechaLarga, horaRegistro } from '@/lib/formato'
 import type {
@@ -172,6 +187,22 @@ export const handlers = [
   ...handlersCuenta,
   ...handlersUsuarios,
   ...handlersCursos,
+  // Subtareas del Sprint 5
+  ...handlersForo,
+  ...handlersIntentos,
+  ...handlersTrabajos,
+  ...handlersAvisos,
+  ...handlersCategorias,
+  ...handlersCupones,
+  ...handlersCursoPrevio,
+  ...handlersProgramas,
+  ...handlersSedes,
+  ...handlersAsistenciaSesion,
+  ...handlersInvitados,
+  ...handlersInscripcionTardia,
+  ...handlersGrabaciones,
+  ...handlersVerificaciones,
+  ...leccionesHandlers,
   ...handlersHistorial,
   ...handlersConstancias,
   ...handlersCertificados,
@@ -184,8 +215,13 @@ export const handlers = [
   ),
 
   // ---------- Autenticación ----------
-  http.get(`${API}/auth/google/estado`, () => HttpResponse.json({ habilitado: false })),
-  http.get(`${API}/publico/terminos`, () => HttpResponse.json({ documento: null })),
+  http.get(`${API}/auth/google/estado`, () => HttpResponse.json({ habilitado: true })),
+  // La demo no sale a Google
+  http.post(`${API}/auth/google/iniciar`, () => HttpResponse.json({ code: 'NO_DISPONIBLE_EN_DEMO', message: 'El acceso con Google está disponible al usar el servidor real.' }, { status: 503 })),
+  // Texto de ejemplo del Figma: el CPPP entregará la redacción definitiva
+  http.get(`${API}/publico/terminos`, () => HttpResponse.json({ documento: { version: '1.0',
+    terminos: '1. Uso de la plataforma\n\nTexto de ejemplo. El CPPP entregará la redacción definitiva sobre inscripción, pagos, devoluciones y certificados.',
+    privacidad: '2. Datos personales (Ley N.° 29733)\n\nTexto de ejemplo. Qué datos se recogen, para qué se usan, cuánto tiempo se guardan y cómo ejercer tus derechos.' } })),
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(400)
     const { email, password } = (await request.json()) as { email: string; password: string }
@@ -308,9 +344,12 @@ export const handlers = [
     const { respuesta } = exigirRol(request, 'ADMIN')
     if (respuesta) return respuesta
     await delay(300)
+    const cuerpo = await request.text()
+    const motivo = cuerpo ? String((JSON.parse(cuerpo) as { motivo?: string }).motivo ?? '').trim() : ''
     const clase = clases.find((c) => c.id === params.id)
-    if (!clase) return claseNoExiste()
+    if (!clase) return cancelarSesionDemo(String(params.id), motivo) ? new HttpResponse(null, { status: 204 }) : claseNoExiste()
     clase.estado = 'CANCELADA'
+    Object.assign(clase, { motivoCancelacion: motivo || null })
     return HttpResponse.json(conInscritos(clase))
   }),
 
@@ -421,6 +460,7 @@ export const handlers = [
         modalidad,
         qrRotatorio,
         miAsistencia: asistencias[id]?.[usuario.id] ?? null,
+        motivoCancelacion: (clases.find(c => c.id === id) as { motivoCancelacion?: string | null } | undefined)?.motivoCancelacion,
       }))
     return HttpResponse.json(mias)
   }),

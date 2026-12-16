@@ -9,6 +9,7 @@ import insignia from '@/assets/insignia-cppp.png'
 import { useAuth } from '@/auth/useAuth'
 import { inicioPorRol } from '@/auth/inicioPorRol'
 import { PaginaPublica } from '@/components/layout/Pagina'
+import { FondoCppp } from '@/components/layout/FondoCppp'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
 import { Entrada } from '@/components/ui/Entrada'
@@ -79,7 +80,8 @@ export function LoginPagina({ googleSinCuenta }: Props) {
 
   return (
     <PaginaPublica encabezado="acceso">
-      <main className="flex flex-1 flex-col items-center px-4 py-6 sm:pt-16 sm:pb-20">
+      <main className="relative isolate flex flex-1 flex-col items-center px-4 py-6 sm:pt-16 sm:pb-20">
+        <FondoCppp />
         <div className="flex w-full max-w-110 flex-col items-center gap-5 rounded-xl border border-line bg-white p-5 shadow-[0_8px_24px_rgba(48,8,18,0.08)] sm:p-10">
           <img src={insignia} alt="" width={44} height={60} className="h-15 w-11 object-contain" />
           <div className="flex flex-col items-center gap-1.5 text-center">
@@ -140,6 +142,8 @@ export function LoginPagina({ googleSinCuenta }: Props) {
                 {verPassword ? <EyeOff className="size-4.5" aria-hidden /> : <Eye className="size-4.5" aria-hidden />}
               </button>
             </div>
+
+            <Link to="/recuperar" className="self-center text-sm text-brand hover:underline">¿Olvidaste tu contraseña?</Link>
 
             <Boton type="submit" cargando={login.isPending} disabled={abriendoGoogle} className="h-12 w-full text-base font-medium sm:h-10">
               Ingresar

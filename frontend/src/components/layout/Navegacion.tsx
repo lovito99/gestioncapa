@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
+import { capacidades } from '@/lib/capacidades'
 import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
 import { cn } from '@/lib/cn'
 import { CPPP } from '@/lib/cppp'
@@ -30,6 +31,11 @@ const OPCIONES: Record<Rol, Opcion[]> = {
     { to: '/admin/reportes', texto: 'Reportes', end: true },
     { to: '/admin/notificaciones/correo', texto: 'Correos' },
     { to: '/admin/historial', texto: 'Historiales', end: true },
+    ...(capacidades.sedes ? [{ to: '/admin/sedes', texto: 'Sedes' }] : []),
+    ...(capacidades.categorias ? [{ to: '/admin/categorias', texto: 'Categorías' }] : []),
+    ...(capacidades.cupones ? [{ to: '/admin/cupones', texto: 'Cupones y paquetes' }] : []),
+    ...(capacidades.programas ? [{ to: '/programas', texto: 'Programas' }] : []),
+    ...(capacidades.verificacion ? [{ to: '/admin/verificaciones', texto: 'Verificaciones' }] : []),
     ...(!modoDemoActivo ? [{ to: '/admin/convocatorias', texto: 'Convocatorias' }] : []),
     REUNIONES,
     { to: '/admin', texto: 'Estado del sistema', end: true },
@@ -42,6 +48,7 @@ const OPCIONES: Record<Rol, Opcion[]> = {
     { to: '/participante/mi-qr', texto: 'Mi QR' },
     { to: '/participante/certificados', texto: 'Mis certificados' },
     { to: '/participante/escanear', texto: 'Registrar asistencia' },
+    ...(capacidades.programas ? [{ to: '/programas', texto: 'Programas' }] : []),
   ],
 }
 

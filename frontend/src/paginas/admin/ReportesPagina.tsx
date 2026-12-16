@@ -12,8 +12,10 @@ import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { notaVigesimal } from '@/lib/formato'
 import { capacidades } from '@/lib/capacidades'
+import { ReporteSesiones } from '@/paginas/asistenciaSesion/ReporteSesiones'
 import { cn } from '@/lib/cn'
 import { cursos } from '@/servicios/cursos'
+import { sedes } from '@/servicios/sedes'
 import { reportes, type FilaReporte, type FiltrosReportes, type FormatoReporte } from '@/servicios/reportes'
 
 const filtroInicial = { cursoId: '', desde: '', hasta: '' }
@@ -101,6 +103,7 @@ export function ReportesPagina() {
   const [descarga, setDescarga] = useState<FormatoReporte | null>(null)
   const [errorDescarga, setErrorDescarga] = useState('')
   const listaCursos = useQuery({ queryKey: ['reportes', actorId, 'cursos'], queryFn: () => cursos.listar() })
+  const listaSedes = useQuery({ queryKey: ['sedes'], queryFn: sedes.listar, enabled: capacidades.sedes })
   const indicadores = useQuery({
     queryKey: ['reportes', actorId, 'indicadores', filtros],
     queryFn: ({ signal }) => reportes.indicadores(filtros, signal),
@@ -171,6 +174,12 @@ export function ReportesPagina() {
           </Campo>
           <Boton type="submit" disabled={Boolean(descarga)}>Aplicar filtros</Boton>
         </div>
+        {capacidades.sedes && <Campo etiqueta="Sede" className="mt-4 max-w-100">
+          <Selector value={borrador.sedeId ?? ''} onChange={event => setBorrador({ ...borrador, sedeId: event.target.value })}>
+            <option value="">Todas las sedes</option>
+            {listaSedes.data?.map(sede => <option key={sede.id} value={sede.id}>{sede.nombre}</option>)}
+          </Selector>
+        </Campo>}
         {listaCursos.isError && <ErrorCarga mensaje="No se pudo cargar la lista de cursos." onReintentar={listaCursos.refetch} />}
         {errorFechas && <p className="mt-3 text-sm text-danger" role="alert">{errorFechas}</p>}
       </form>
@@ -229,6 +238,8 @@ export function ReportesPagina() {
           )}
         </section>
       )}
+
+      {capacidades.asistenciaSesion && <ReporteSesiones />}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-end" role="group" aria-label="Exportación">
         <Boton variante="secundario" className="text-brand ring-brand" disabled={!listo || Boolean(descarga)} cargando={descarga === 'xlsx'} onClick={() => void descargar('xlsx')}><Download className="size-4" aria-hidden /> Excel</Boton>

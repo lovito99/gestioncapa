@@ -34,8 +34,9 @@ export async function recorrerGestionAdmin(page: Page, datosPersistentes = false
   await page.getByRole('button', { name: 'Inscribir', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Inscritos (1)', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Ver asistencia', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Asistencia', exact: true })).toBeVisible()
-  await expect(page.getByRole('row').filter({ hasText: cuentas.luz.email })).toContainText('Ausente')
+  // Con la pantalla del Figma 14/12 la tabla identifica por nombre; la anterior, por correo.
+  await expect(page.getByRole('heading', { name: /^Asistencia( de la sesión)?$/ })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: new RegExp(`${cuentas.luz.email}|Luz Marina`) })).toContainText('Ausente')
   await page.getByRole('link', { name: 'Volver al detalle de la clase' }).click()
   await expect(page).toHaveURL(detalle)
   await page.getByRole('link', { name: 'Mostrar QR', exact: true }).click()

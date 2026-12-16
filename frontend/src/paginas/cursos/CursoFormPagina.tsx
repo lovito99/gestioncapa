@@ -24,6 +24,9 @@ import { CobroCursoFormulario, EditarCobroCurso } from './CobroCursoFormulario'
 import { CampoPortada } from './CampoPortada'
 import { CompartirCurso } from './CompartirCurso'
 import { PlazoPagoCurso } from './PlazoPagoCurso'
+import { CursoPrevio } from './CursoPrevio'
+import { EtiquetasCurso } from './EtiquetasCurso'
+import { categorias } from '@/servicios/categorias'
 import { precioGeneralDe, precioGeneralParaEnviar, validarCobro, type CambioPortada, type ErroresCobro } from './reglasCurso'
 import { ETIQUETA_MODALIDAD_SESION } from './formatoCurso'
 import {
@@ -48,6 +51,7 @@ const esquema = z
     instructorId: z.string().min(1, 'Selecciona un instructor.'),
     fechaInicio: z.string().min(1, 'Ingresa la fecha de inicio.'),
     fechaFin: z.string().min(1, 'Ingresa la fecha de fin.'),
+    cierreInscripciones: z.string().optional(),
     horasLectivas: numero('Ingresa las horas lectivas.').gt(0, 'Las horas lectivas deben ser mayores que 0.').max(10000),
     cupos: numero('Ingresa los cupos.').int('Los cupos deben ser un número entero.').min(1, 'Debe haber al menos 1 cupo.').max(1000000),
     tipoCertificado: z.enum(['PARTICIPACION', 'APROBACION'], { error: 'Selecciona el tipo de certificado.' }),
@@ -62,6 +66,9 @@ type Formulario = z.infer<typeof esquema>
 /** Módulo en edición: `id` solo existe si ya está guardado en el servidor. */
 type ModuloBorrador = { clave: string; id?: string; titulo: string }
 
+/** ISO → valor de `datetime-local` en hora de Lima */
+const horaLima = (iso?: string | null) => iso ? new Date(new Date(iso).getTime() - 5 * 3600_000).toISOString().slice(0, 16) : ''
+
 const valoresDe = (curso?: DetalleCurso): Partial<Formulario> =>
   curso
     ? {
@@ -71,6 +78,7 @@ const valoresDe = (curso?: DetalleCurso): Partial<Formulario> =>
         instructorId: curso.instructorId,
         fechaInicio: curso.fechaInicio ?? '',
         fechaFin: curso.fechaFin ?? '',
+        cierreInscripciones: horaLima(curso.cierreInscripciones),
         horasLectivas: curso.horasLectivas,
         cupos: curso.cupos,
         tipoCertificado: curso.tipoCertificado,
@@ -194,6 +202,8 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     formState: { errors, isDirty },
   } = useForm<Formulario>({ resolver: zodResolver(esquema), defaultValues: valoresDe(curso) })
   // La vista previa de la portada por defecto cambia con el nombre y la categoría
+  const clasificaciones = useQuery({ queryKey: ['categorias'], queryFn: categorias.listar, enabled: capacidades.categorias })
+  const opcionesCategoria = clasificaciones.data?.filter(c => c.tipo === 'CATEGORIA').map(c => c.nombre)
   const [titulo, categoria, inicio] = useWatch({ control, name: ['titulo', 'categoria', 'fechaInicio'] })
   const sugerencia = z.iso.date().safeParse(inicio).success ? new Date(`${inicio}T00:00:00Z`) : null
   sugerencia?.setUTCDate(sugerencia.getUTCDate() - 3)
@@ -203,8 +213,11 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     mutationFn: async ({ datos, publicar }: { datos: Formulario; publicar: boolean }) => {
       // El cobro de un curso existente se guarda en su propia sección («Cobro»)
       const condiciones = curso ? cobroDe(curso) : cobro
+      const { cierreInscripciones: cierre, ...campos } = datos
       const entrada: CursoEntrada = {
-        ...datos,
+        ...campos,
+        // El backend actual rechaza campos desconocidos: solo se envía cuando lo soporta.
+        ...(capacidades.cierreInscripciones && { cierreInscripciones: cierre ? `${cierre}:00-05:00` : null }),
         // HU-36: la modalidad se calcula por las sesiones; se conserva la planificada
         modalidad: curso?.modalidad ?? modalidadNueva,
         modalidadCobro: condiciones.modalidadCobro || undefined,
@@ -378,7 +391,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
                   Selecciona una categoría
                 </option>
                 {/* Un curso antiguo puede tener una categoría que ya no está en la lista */}
-                {[...new Set([...CATEGORIAS_CURSO, ...(curso ? [curso.categoria] : [])])].map((c) => (
+                {[...new Set([...(opcionesCategoria ?? CATEGORIAS_CURSO), ...(curso ? [curso.categoria] : [])])].map((c) => (
                   <option key={c} value={c}>
                     {c}
                   </option>
@@ -414,6 +427,9 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
               <Entrada type="date" estado={estado('fechaFin')} {...register('fechaFin')} />
             </Campo>
           </div>
+          {capacidades.cierreInscripciones && <Campo etiqueta="Inscripciones hasta" ayuda="Si no la defines, se usa el inicio del curso.">
+            <Entrada type="datetime-local" {...register('cierreInscripciones')} />
+          </Campo>}
           <div className="grid gap-4 sm:grid-cols-3">
             <Campo etiqueta="Horas lectivas" obligatorio error={errors.horasLectivas?.message}>
               <Entrada type="number" inputMode="decimal" min="0" step="any" placeholder="Ej.: 24" estado={estado('horasLectivas')} {...register('horasLectivas', { valueAsNumber: true })} />
@@ -473,6 +489,8 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
       {curso && <EditarCobroCurso key={`${curso.id}-${curso.versionCobro}`} curso={curso} />}
 
       {capacidades.plazoPago && curso && !cerrado && curso.modalidadCobro === 'PREVIO' && <PlazoPagoCurso curso={curso} />}
+      {capacidades.categorias && curso && !cerrado && <EtiquetasCurso cursoId={curso.id} />}
+      {capacidades.cursoPrevio && curso && !cerrado && <CursoPrevio curso={curso} />}
 
       <Modulos
         curso={curso}

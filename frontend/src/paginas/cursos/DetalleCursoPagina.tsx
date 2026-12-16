@@ -1,5 +1,5 @@
 import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
-import { useCallback, useId, useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -7,18 +7,13 @@ import { useAuth } from '@/auth/useAuth'
 import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
-import { Campo } from '@/components/ui/Campo'
-import { Dialogo } from '@/components/ui/Dialogo'
-import { Entrada } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { capacidades } from '@/lib/capacidades'
-import { cn } from '@/lib/cn'
-import { tituloModulo } from '@/lib/tituloModulo'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { cursoTieneAulaDemo, modoDemoActivo } from '@/lib/aulaGrabadaDemo'
-import { cursos, descargarMaterialPdf, leerPdfBase64 as leerPdf, type DetalleCurso, type MaterialEntrada, type ModuloCurso } from '@/servicios/cursos'
+import { cursos, type DetalleCurso } from '@/servicios/cursos'
 import { BotonCompartir } from './CompartirCurso'
 import { ConfirmarInscripcion } from './ConfirmarInscripcion'
 import { cuposCurso, fechasCurso } from './formatoCurso'
@@ -28,11 +23,13 @@ import { perdioElCupo, textoLimite } from '@/lib/plazoPago'
 import { EtiquetaCategoria, EtiquetaCobro, EtiquetaModalidad, FilaDato, PortadaCurso, PreciosCurso } from './piezasCurso'
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
+import { EstadoInscripcion } from './EstadoInscripcion'
+import { HerramientasCurso } from './herramientas/HerramientasCurso'
 import { SesionesDetalle } from './SesionesDetalle'
 import { AvanceRequisitos } from './AvanceRequisitos'
 import { MiConvocatoria } from './MiConvocatoria'
 
-import { GestionLeccionesYoutube } from './lecciones/GestionLeccionesYoutube'
+import { ModuloMaterial } from './ModuloMaterial'
 
 export function DetalleCursoPagina() {
   const { id = '' } = useParams()
@@ -46,6 +43,7 @@ export function DetalleCursoPagina() {
     await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] }), cache.invalidateQueries({ queryKey: ['historial'] }), cache.invalidateQueries({ queryKey: ['participante', 'clases'] })])
     cambiarConfirmando(false)
     if (resultado.estado === 'PENDIENTE_PAGO') navegar(`/cursos/${id}/pagar`)
+    else if (resultado.estado === 'PENDIENTE_VERIFICACION') toast.info('Tu inscripción quedó pendiente de verificación.')
     else toast.success('Inscripción confirmada. Ya puedes ver el curso.')
   }, onError: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
   const publicar = useMutation({ mutationFn: () => cursos.publicar(id), onSuccess: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
@@ -54,6 +52,12 @@ export function DetalleCursoPagina() {
   if (esApiError(consulta.error, 'SIN_PERMISO')) return <Navigate to={`/capacitaciones/${id}`} replace />
   if (consulta.isError) return <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar el curso.')} onReintentar={consulta.refetch} />
   const curso = consulta.data
+  // Figma 14/12: lo que impide inscribirse se explica en su propia pantalla
+  if (usuario?.rol === 'AGREMIADO' && curso.estado === 'PUBLICADO') {
+    if (curso.estadoInscripcion === 'PENDIENTE_VERIFICACION') return <EstadoInscripcion curso={curso} motivo="verificacion" />
+    if (!curso.inscrito && esApiError(inscripcion.error, 'NO_HABILITADO')) return <EstadoInscripcion curso={curso} motivo="noHabilitado" />
+    if (capacidades.cursoPrevio && !curso.inscrito && curso.cursoPrevio && !curso.cursoPrevio.cumplido) return <EstadoInscripcion curso={curso} motivo="previo" />
+  }
   if (usuario?.rol === 'AGREMIADO' && perdioElCupo(curso)) return <PagoCerrado curso={curso} />
   const gestion = usuario?.rol === 'ADMIN' || usuario?.rol === 'INSTRUCTOR'
   const agremiado = usuario?.rol === 'AGREMIADO'
@@ -102,6 +106,7 @@ export function DetalleCursoPagina() {
       </div>
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-32">
+        <HerramientasCurso curso={curso} />
         {agremiado && curso.estado === 'PUBLICADO' && !suspendido && <TarjetaInscripcion curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
         {agremiado && curso.estado === 'CERRADO' && inscripcionVigente && curso.accesoContenido !== false && !modoDemoActivo &&
           <EnlaceEvaluaciones curso={curso} />}
@@ -139,11 +144,16 @@ export function DetalleCursoPagina() {
     </Aviso>}
     {agremiado && curso.miInscripcion?.pagoId && curso.estadoInscripcion !== 'PENDIENTE_PAGO' && <PagoCurso pagoId={curso.miInscripcion.pagoId} />}
     {/* La asistencia, los requisitos y el material son para quien gestiona el curso o ya está inscrito */}
+    {capacidades.grabaciones && !grabado && (gestion || (curso.inscrito && curso.accesoContenido !== false)) &&
+      <Link to={`/cursos/${id}/grabaciones`} className="w-fit text-sm font-semibold text-brand underline">Ver grabaciones de las sesiones</Link>}
+    {capacidades.inscripcionTardia && puedeAgregar && curso.estado === 'PUBLICADO' &&
+      <Link to={`/instructor/cursos/${id}/inscripcion-tardia`} className="w-fit text-sm font-semibold text-brand underline">Inscripción tardía</Link>}
     {!grabado && (gestion || curso.inscrito) && <SesionesCurso curso={curso} administrador={usuario?.rol === 'ADMIN' && curso.estado !== 'CERRADO'} participante={agremiado} sinLista />}
-    {puedeAgregar && grabado && !modoDemoActivo && <GestionLeccionesYoutube key={id} cursoId={id} modulos={curso.modulos} />}
+    {puedeAgregar && grabado &&
+      <Link to={`/${usuario?.rol === 'ADMIN' ? 'admin' : 'instructor'}/cursos/${id}/lecciones`} className="w-fit text-sm font-semibold text-brand underline">Lecciones del curso grabado</Link>}
     {(gestion || (curso.inscrito && curso.accesoContenido !== false && !aulaDemo)) && <>
       <h2 className="font-serif text-xl leading-7 font-bold text-ink">{puedeAgregar ? 'Material del curso' : 'Módulos y material'}</h2>
-      <ol className="space-y-4">{curso.modulos.map(modulo => <Modulo key={modulo.id} cursoId={id} modulo={modulo} puedeAgregar={puedeAgregar} />)}</ol>
+      <ol className="space-y-4">{curso.modulos.map(modulo => <ModuloMaterial key={modulo.id} cursoId={id} modulo={modulo} puedeAgregar={puedeAgregar} />)}</ol>
     </>}
   </div>
 }
@@ -158,6 +168,7 @@ function EnlaceEvaluaciones({ curso }: { curso: DetalleCurso }) {
 
 /** S3 4.1 · Tarjeta «Tu precio» con el aviso del cobro y el botón «Inscribirme». */
 function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: DetalleCurso; aulaDemo: boolean; alInscribirme: () => void }) {
+  const [ahora] = useState(() => Date.now())
   if (curso.impedimentoInscripcion && !curso.inscrito) return <section aria-label="Inscripción">
     <Aviso tipo="advertencia" titulo="Inscripción no disponible">{curso.impedimentoInscripcion.mensaje}</Aviso>
   </section>
@@ -168,6 +179,9 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
   const plazo = curso.plazoPagoMinutos ? textoPlazo(curso.plazoPagoMinutos) : 'unos días'
   const limite = cobro === 'PREVIO' && curso.modalidad !== 'GRABADO' ? curso.plazoPago : null
   const cerrado = !!limite?.cerrado && !curso.inscrito
+  const previoPendiente = curso.cursoPrevio && !curso.cursoPrevio.cumplido ? curso.cursoPrevio : null
+  const vencidas = capacidades.cierreInscripciones && !!curso.cierreInscripciones && Date.parse(curso.cierreInscripciones) < ahora
+  const contacto = curso.instructorContacto
   return <section aria-label="Inscripción" className="flex flex-col gap-3.5 rounded-xl border border-line bg-white p-6">
     {cobro === 'GRATUITO' ? <>
       <p className="text-xs leading-4 font-semibold text-brand">Precio</p>
@@ -183,6 +197,8 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
     {limite && !limite.cerrado && (!curso.inscrito || pendiente) && <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm leading-5 text-warning">Paga antes del {textoLimite(limite.limite)}</p>}
     {cerrado ? (
       <Aviso tipo="advertencia" titulo="Pago cerrado">El plazo para pagar este curso venció el {textoLimite(limite!.limite)} Si el CPPP lo reabre, podrás inscribirte.</Aviso>
+    ) : curso.estadoInscripcion === 'PENDIENTE_VERIFICACION' ? (
+      <Aviso tipo="advertencia" titulo="Inscripción pendiente de verificación">No pudimos consultar la base de afiliados. El CPPP revisará tu inscripción y verás el resultado aquí.</Aviso>
     ) : curso.inscrito ? (
       pendiente ? <>
         <Aviso tipo="advertencia" titulo="Inscripción pendiente de pago">Tu cupo está reservado. Paga antes de que venza el plazo para acceder al curso.</Aviso>
@@ -192,7 +208,12 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
           ? 'Entra al aula para empezar o retomar tus actividades.' : 'Revisa las sesiones y el material del curso.'}</Aviso>
         {curso.accesoContenido !== false && curso.estadoInscripcion !== 'CANCELADA' && (aulaDemo || !modoDemoActivo) && <EnlaceEvaluaciones curso={curso} />}
       </>
-    ) : <>
+    ) : vencidas ? <>
+      <Boton disabled className="h-12 w-full text-base">Inscribirme</Boton>
+      <Aviso tipo="advertencia" titulo="Inscripciones cerradas">
+        Comunícate con el instructor: {[curso.instructorNombre, contacto?.correo, contacto?.celular].filter(Boolean).join(' · ')}
+      </Aviso>
+    </> : <>
       {cobro === 'PREVIO' && <Aviso tipo="advertencia" titulo="Pago antes de llevar el curso">Al inscribirte tendrás {plazo} para pagar. Mientras tanto no podrás ver el contenido ni registrar asistencia.</Aviso>}
       {cobro === 'CERTIFICADO' && <Aviso titulo="Pagas solo el certificado">Llevas el curso gratis. Pagas la constancia al terminar, si cumples los requisitos.</Aviso>}
       {cobro === 'GRATUITO' && <Aviso tipo="exito" titulo="Curso gratuito">Ni la inscripción ni la constancia requieren pago.</Aviso>}
@@ -200,101 +221,9 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
         <p className="font-semibold">Este curso no tiene cupos disponibles</p>
         <p>No puedes inscribirte.</p>
       </div>}
-      <Boton onClick={alInscribirme} disabled={sinCupos} className="h-12 w-full text-base">{sinCupos ? 'Sin cupos' : 'Inscribirme'}</Boton>
+      {previoPendiente && <Aviso tipo="advertencia" titulo="Tienes un curso previo pendiente">Para inscribirte primero termina <Link className="font-semibold underline" to={`/cursos/${previoPendiente.id}`}>{previoPendiente.titulo}</Link>.</Aviso>}
+      <Boton onClick={alInscribirme} disabled={sinCupos || !!previoPendiente} className="h-12 w-full text-base">{sinCupos ? 'Sin cupos' : 'Inscribirme'}</Boton>
       {cobro !== 'GRATUITO' && <p className="text-xs leading-4 text-muted">Formas de pago: tarjeta o Yape (en línea), transferencia BCP o efectivo en la sede.</p>}
     </>}
   </section>
-}
-
-const TIPOS_MATERIAL = [['PDF', 'PDF'], ['ENLACE', 'Enlace'], ['VIDEO', 'Video']] as const
-
-function Modulo({ cursoId, modulo, puedeAgregar }: { cursoId: string; modulo: ModuloCurso; puedeAgregar: boolean }) {
-  const cache = useQueryClient()
-  const [tipo, cambiarTipo] = useState<'PDF' | 'ENLACE' | 'VIDEO'>('PDF')
-  const [error, cambiarError] = useState('')
-  const [ocupado, cambiarOcupado] = useState(false)
-  const [descargando, cambiarDescargando] = useState(false)
-  const [agregando, cambiarAgregando] = useState(false)
-  const [aQuitar, cambiarAQuitar] = useState<ModuloCurso['materiales'][number] | null>(null)
-  const quitar = useMutation({
-    mutationFn: (materialId: string) => cursos.quitarMaterial(cursoId, modulo.id, materialId),
-    onSuccess: async () => {
-      cambiarAQuitar(null)
-      await cache.invalidateQueries({ queryKey: ['curso', cursoId] })
-    },
-  })
-  const formularioAlta = useId()
-  const cerrarAlta = useCallback(() => { cambiarAgregando(false); cambiarError('') }, [])
-  const guardar = async (evento: FormEvent<HTMLFormElement>) => {
-    evento.preventDefault()
-    const formulario = evento.currentTarget
-    const datos = new FormData(formulario)
-    cambiarError(''); cambiarOcupado(true)
-    try {
-      const titulo = String(datos.get('titulo') ?? '').trim()
-      let entrada: MaterialEntrada
-      if (tipo === 'PDF') {
-        const archivo = datos.get('archivo')
-        if (!(archivo instanceof File) || !archivo.size) throw new Error('Selecciona un archivo PDF.')
-        entrada = { titulo, tipo, contenidoBase64: await leerPdf(archivo) }
-      } else entrada = { titulo, tipo, url: String(datos.get('url') ?? '').trim() }
-      await cursos.material(cursoId, modulo.id, entrada)
-      formulario.reset()
-      cambiarAgregando(false)
-      await cache.invalidateQueries({ queryKey: ['curso', cursoId] })
-    } catch (fallo) { cambiarError(fallo instanceof Error ? fallo.message : 'No pudimos agregar el material.') }
-    finally { cambiarOcupado(false) }
-  }
-  const descargar = async (materialId: string) => {
-    cambiarError(''); cambiarDescargando(true)
-    try {
-      await descargarMaterialPdf(cursoId, modulo.id, materialId)
-    } catch { cambiarError('No pudimos descargar el PDF. Revisa tu conexión e intenta de nuevo.') }
-    finally { cambiarDescargando(false) }
-  }
-  return <li className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 sm:p-6">
-    <h3 className="font-serif text-lg font-bold text-ink">{tituloModulo(modulo)}</h3>
-    {modulo.materiales.length === 0 ? <p className="text-sm text-muted">Aún no hay material en este módulo.</p> : <ul className="space-y-2">{modulo.materiales.map(material => <li key={material.id}
-      className="flex items-center justify-between gap-3 rounded-lg border border-line px-4 py-3">
-      <div className="min-w-0">
-        {material.tipo === 'PDF' ? <button type="button" disabled={descargando} className="text-left text-brand underline" onClick={() => void descargar(material.id)}>Descargar PDF: {material.titulo}</button> :
-          material.url ? <a className="text-brand underline" href={material.url} target="_blank" rel="noopener noreferrer">{material.tipo === 'VIDEO' ? 'Video' : 'Enlace'}: {material.titulo} <span className="sr-only">(abre otra pestaña)</span></a> :
-            <Link className="text-brand underline" to={`/cursos/${cursoId}/aula`}>Ver en el aula: {material.titulo}</Link>}
-      </div>
-      {puedeAgregar && capacidades.quitarMaterial && <button type="button" aria-label={`Quitar ${material.titulo}`}
-        className="min-h-10 shrink-0 rounded px-2 text-sm font-semibold text-brand hover:underline" onClick={() => { quitar.reset(); cambiarAQuitar(material) }}>Quitar</button>}
-    </li>)}</ul>}
-    {puedeAgregar && <Boton variante="secundario" className="text-brand ring-brand" aria-label={`Agregar material a ${modulo.titulo}`}
-      onClick={() => { cambiarError(''); cambiarTipo('PDF'); cambiarAgregando(true) }}>+ Agregar material</Boton>}
-    {error && !agregando && <p role="alert" className="text-danger">{error}</p>}
-    <Dialogo abierto={puedeAgregar && agregando} onCerrar={cerrarAlta} titulo="Agregar material"
-      acciones={<>
-        <Boton variante="secundario" className="bg-transparent text-brand ring-0 hover:bg-brand-soft" disabled={ocupado} onClick={cerrarAlta}>Cancelar</Boton>
-        <Boton type="submit" form={formularioAlta} cargando={ocupado}>Agregar</Boton>
-      </>}>
-      <form id={formularioAlta} onSubmit={e => void guardar(e)}>
-        <fieldset disabled={ocupado} className="grid min-w-0 gap-3">
-          <fieldset>
-            <legend className="mb-1.5 text-sm font-medium text-ink">Tipo</legend>
-            <div className="grid grid-cols-3 gap-2">{TIPOS_MATERIAL.map(([valor, texto]) => <label key={valor}
-              className={cn('flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm text-ink', tipo === valor ? 'border-brand bg-brand-soft' : 'border-line')}>
-              <input type="radio" name="tipo" value={valor} checked={tipo === valor} onChange={() => cambiarTipo(valor)} className="accent-brand" />{texto}
-            </label>)}</div>
-          </fieldset>
-          <Campo etiqueta="Título" obligatorio><Entrada name="titulo" required maxLength={160} data-autofocus /></Campo>
-          {tipo === 'PDF' ? <Campo etiqueta="Archivo" obligatorio ayuda="PDF de hasta 5 MB."><Entrada className="h-auto min-h-11 py-2 sm:h-auto" name="archivo" type="file" accept="application/pdf,.pdf" required /></Campo>
-            : <Campo etiqueta="URL HTTPS" obligatorio><Entrada name="url" type="url" pattern="https://.*" maxLength={2048} required placeholder="https://…" /></Campo>}
-        </fieldset>
-        {error && <p role="alert" className="mt-3 text-sm text-danger">{error}</p>}
-      </form>
-    </Dialogo>
-    <Dialogo abierto={!!aQuitar} onCerrar={() => cambiarAQuitar(null)} titulo="¿Quitar este material?"
-      acciones={<>
-        <Boton variante="secundario" data-autofocus onClick={() => cambiarAQuitar(null)}>Cancelar</Boton>
-        <Boton variante="peligro" cargando={quitar.isPending} onClick={() => aQuitar && quitar.mutate(aQuitar.id)}>Quitar material</Boton>
-      </>}>
-      <p>«{aQuitar?.titulo}» dejará de estar disponible para los participantes del curso.</p>
-      {quitar.isError && <p role="alert" className="mt-2 text-danger">{mensajeDeError(quitar.error, 'No pudimos quitar el material.')}</p>}
-    </Dialogo>
-  </li>
 }

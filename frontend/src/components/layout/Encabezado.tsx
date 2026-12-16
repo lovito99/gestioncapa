@@ -7,6 +7,8 @@ import { CPPP } from '@/lib/cppp'
 import { loginDelCursoActual } from '@/lib/retornoCurso'
 import { LogoInsignia } from './Logo'
 import { CajonNavegacion } from './Navegacion'
+import { Campana } from './Campana'
+import { capacidades } from '@/lib/capacidades'
 
 export function BotonCerrarSesion({ className }: { className?: string }) {
   const { cerrar } = useAuth()
@@ -40,7 +42,7 @@ export function Encabezado({ variante = 'completo' }: { variante?: VarianteEncab
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white print:hidden">
       <div className="px-4 lg:px-10">
-        <div className="mx-auto flex max-w-300 flex-wrap items-center justify-between gap-3 py-2.5 sm:px-6 sm:py-3">
+        <div className={cn('mx-auto flex max-w-300 flex-wrap items-center justify-between gap-3 py-2.5 sm:px-6 sm:py-3', usuario && 'max-sm:flex-nowrap max-sm:gap-1')}>
           {/* En celular el Figma acorta el nombre y pone el enlace a la web debajo */}
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <CajonNavegacion />
@@ -49,12 +51,12 @@ export function Encabezado({ variante = 'completo' }: { variante?: VarianteEncab
               <LogoInsignia alto={44} className="max-sm:hidden" />
             </Link>
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="font-serif text-sm font-bold text-ink sm:text-base">
+              <span className={cn('font-serif text-sm font-bold text-ink sm:text-base', usuario && 'max-sm:text-xs')}>
                 <span className="sm:hidden">CPPP {CPPP.region}</span>
                 <span className="max-sm:hidden">{CPPP.nombre}</span>
               </span>
               <span className="text-xs leading-4 font-medium tracking-[0.96px] text-brand uppercase max-sm:hidden">{CPPP.region}</span>
-              <a href={CPPP.web.url} target="_blank" rel="noreferrer" className={cn('text-xs leading-4 font-medium text-brand underline sm:hidden', usuario && 'hidden')}>
+              <a href={CPPP.web.url} target="_blank" rel="noreferrer" className="text-xs leading-4 font-medium text-brand underline sm:hidden">
                 Ir a la web del CPPP ↗
               </a>
             </span>
@@ -88,7 +90,8 @@ export function Encabezado({ variante = 'completo' }: { variante?: VarianteEncab
                 <Link to="/perfil" className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold whitespace-nowrap text-brand hover:bg-surface-3 max-lg:hidden">
                   <UserRound className="size-4" aria-hidden /> Mi perfil
                 </Link>
-                <BotonCerrarSesion className="max-sm:px-0" />
+                {capacidades.avisos && <Campana />}
+                <BotonCerrarSesion className="max-sm:px-0 max-sm:text-xs" />
               </>
             )}
           </div>

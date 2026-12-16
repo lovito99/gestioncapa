@@ -13,6 +13,8 @@ import { moderacionInicial, mediosModerados, type EstadoModeracion } from '@/ser
 import { reuniones } from '@/servicios/reuniones'
 import { conectarSala, type EstadoSala, type MensajeSala, type ParticipanteSala, type PoliticasSala, type SolicitudEspera } from '@/servicios/salaJitsi'
 import { PanelSalaEspera } from './salaSegura'
+import { ControlInvitados } from './ControlInvitados'
+import { capacidades } from '@/lib/capacidades'
 import { Avatar, BotonBarra, DialogoExpulsar, DialogoGrabacion, PanelPermisos, PantallaFinSala, VestibuloSala, type PermisosSala } from './piezasSala'
 
 const estadoInicial: EstadoSala = { conectada: false, microfonoActivo: false, camaraActiva: false, microfonoDisponible: false, camaraDisponible: false, compartiendoPantalla: false }
@@ -216,6 +218,7 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
         </div>
         <div role="tabpanel" id="panel-sala" aria-labelledby={`pestana-${pestana}`} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 pb-3">
           {pestana === 'participantes' && <>
+            {moderador && capacidades.invitadosSala && reunion.data && <ControlInvitados reunionId={identificador} modoInicial={reunion.data.salaEspera ?? 'TODOS'} />}
             {moderador && solicitudes.length > 0 && <PanelSalaEspera solicitudes={solicitudes} inscritos={inscritos.data ?? []} ocupado={ocupado}
               alAdmitir={id => void ejecutar(() => usarSala().admitir(id))}
               alRechazar={id => void ejecutar(() => usarSala().rechazar(id))}

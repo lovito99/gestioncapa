@@ -35,6 +35,8 @@ export function VestibuloSala({ reunion, nombre, moderador, esperando, conectand
   microfono: boolean; camara: boolean; alMicrofono: () => void; alCamara: () => void; alEntrar?: () => void
 }) {
   const volver = useVolver()
+  // Figma 14/12: si la sala de espera es solo para invitados, el inscrito entra directo.
+  const directo = reunion?.salaEspera === 'INVITADOS'
   return <div className="fixed inset-0 z-50 overflow-auto">
     <PaginaPublica>
       <main className="mx-auto flex w-full max-w-300 flex-col gap-6 px-4 pt-6 pb-16 sm:px-10 sm:pt-10">
@@ -53,6 +55,8 @@ export function VestibuloSala({ reunion, nombre, moderador, esperando, conectand
           <section aria-label="Datos de la sesión" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-6">
             {moderador
               ? <Aviso titulo="Eres el anfitrión">Los colegiados esperarán en la sala de espera hasta que los admitas.</Aviso>
+              : directo && !esperando
+              ? <Aviso tipo="exito" titulo="Estás inscrito: entras directo">Entrarás con el micrófono apagado. Puedes activarlo dentro de la sala.</Aviso>
               : <Aviso tipo="advertencia" titulo={esperando ? 'Esperando que el instructor te admita' : conectando ? 'Entrando a la sala de espera…' : 'Listo para entrar'}>
                 {esperando ? 'Entrarás automáticamente. No cierres esta ventana.' : 'Solo entran los inscritos, después de que el instructor los admite.'}
               </Aviso>}
@@ -63,7 +67,7 @@ export function VestibuloSala({ reunion, nombre, moderador, esperando, conectand
             </dl>}
             {reunion?.grabacionPrevista && <Aviso titulo="Esta sesión se grabará">La grabación se usa solo para el curso. Al entrar aceptas que se registre tu participación (Ley 29733).</Aviso>}
             {reunion && !moderador && <Aviso titulo="Para que cuente tu asistencia">Mantente conectado al menos el {reunion.porcentajeMinimo} % de la sesión. Tu tiempo se registra solo.</Aviso>}
-            {alEntrar && <Boton onClick={alEntrar} cargando={conectando} disabled={!reunion} className="h-12 w-full text-base sm:h-10 sm:text-sm">{moderador ? 'Entrar a la sala' : 'Entrar a la sala de espera'}</Boton>}
+            {alEntrar && <Boton onClick={alEntrar} cargando={conectando} disabled={!reunion} className="h-12 w-full text-base sm:h-10 sm:text-sm">{moderador || directo ? 'Entrar a la sala' : 'Entrar a la sala de espera'}</Boton>}
             <button type="button" onClick={volver} className="text-sm font-semibold text-brand hover:underline">{esperando || conectando ? 'Salir de la sala de espera' : 'Volver'}</button>
           </section>
         </div>

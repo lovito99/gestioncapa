@@ -51,7 +51,7 @@ function VerificacionCertificado() {
     <PaginaPublica>
       <div className="mx-auto flex w-full max-w-140 flex-col gap-4 px-4 pt-6 pb-8 sm:pt-10">
         <div>
-          <h1 className="font-serif text-2xl font-bold text-ink">Verificar certificado</h1>
+          <h1 className="font-serif text-2xl font-bold text-ink">{porDni ? 'Consultar constancias' : 'Verificar certificado'}</h1>
           <p className="mt-1 text-sm text-muted">{porDni ? 'Busca con el DNI y el primer apellido.' : 'Escanea el QR del certificado o escribe su código.'}</p>
         </div>
 

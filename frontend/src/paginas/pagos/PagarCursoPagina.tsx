@@ -1,4 +1,4 @@
-import { Banknote, BookOpen, CircleCheck, Clock, Copy, CreditCard, Download, FileText, Landmark, Upload, X, type LucideIcon } from 'lucide-react'
+import { Banknote, BookOpen, CircleCheck, CircleX, RefreshCw, Clock, Copy, CreditCard, Download, FileText, Landmark, Upload, X, type LucideIcon } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -11,14 +11,18 @@ import { mensajeDeError, esApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { cursos, type DetalleCurso } from '@/servicios/cursos'
 import { guardarDescarga } from '@/servicios/historial'
-import { codigoOrdenDe, leerVoucher, nombreInstrumento, pagoNecesitaActualizacion, pagos, type Pago } from '@/servicios/pagos'
+import { codigoOrdenDe, leerVoucher, nombreInstrumento, pagoNecesitaActualizacion, pagos, type OpcionPagoEnLinea, type Pago } from '@/servicios/pagos'
 import { ETIQUETA_MODALIDAD, fechasCurso } from '@/paginas/cursos/formatoCurso'
 import { PortadaCurso } from '@/paginas/cursos/piezasCurso'
 import { PagoCerrado } from '@/paginas/cursos/PagoCerrado'
 import { perdioElCupo } from '@/lib/plazoPago'
 import { soles } from '@/paginas/cursos/reglasCurso'
 import { EstadoIntentoEnLinea, PagoEnLinea } from './PagoEnLinea'
+import { ImportesEnLinea } from './ImportesEnLinea'
+import { opcionElegida, pagoEnVerificacion } from './opcionesEnLinea'
 import { EstadoCorreosPago } from './ArchivoVoucher'
+import { CuponPago } from './CuponPago'
+import { capacidades } from '@/lib/capacidades'
 
 type Paso = 'elegir' | 'en-linea' | 'transferencia' | 'efectivo'
 const centimos = (c: number) => soles(c / 100)
@@ -44,6 +48,11 @@ export function PagarCursoPagina() {
     refetchInterval: (q) => (q.state.data && pagoNecesitaActualizacion(q.state.data) ? 5000 : false),
   })
   const [paso, setPaso] = useState<Paso>('elegir')
+  // Id del rechazo que el colegiado decidió reintentar: solo un rechazo nuevo vuelve a mostrar la tarjeta
+  const [rechazoIgnorado, setRechazoIgnorado] = useState('')
+  const [instrumentoElegido, elegirInstrumento] = useState('')
+  // Figma 14/12: con cupones, primero se revisa el resumen y después se elige cómo pagar
+  const [resumenVisto, verResumen] = useState(false)
   useEffect(() => {
     if (pago.data?.estado === 'PAGADO') {
       void Promise.all(['curso', 'historial', 'participante'].map(clave => cache.invalidateQueries({ queryKey: [clave] })))
@@ -64,6 +73,8 @@ export function PagarCursoPagina() {
   if (pago.isError) return <Contenedor><ErrorCarga mensaje={mensajeDeError(pago.error, 'No pudimos cargar tu pago.')} onReintentar={pago.refetch} /></Contenedor>
 
   const p = pago.data!
+  const ultimaEnLinea = p.operaciones.find(o => o.medio !== 'TRANSFERENCIA' && o.medio !== 'EFECTIVO')
+  const rechazado = ultimaEnLinea?.estado === 'RECHAZADO' && ultimaEnLinea.id !== rechazoIgnorado
   const c = curso.data
   const enRevision = p.estado === 'PENDIENTE' && p.transferencias.some((t) => t.estado === 'DECLARADO' || t.estado === 'INICIADO')
   if (p.estado === 'PAGADO') return <Contenedor><PagoAprobado pago={p} cursoId={id} /></Contenedor>
@@ -78,6 +89,21 @@ export function PagarCursoPagina() {
   }
   const { titulo, texto } = encabezados[paso]
   const refrescar = () => pago.refetch({ throwOnError: true })
+  const opcion = paso === 'en-linea' && !rechazado && !pagoEnVerificacion(p) ? opcionElegida(p, instrumentoElegido) : undefined
+  const conResumen = capacidades.cupones && p.concepto !== 'CONSTANCIA' && !p.operaciones.length && !p.transferencias.length
+
+  if (conResumen && !resumenVisto) return (
+    <Contenedor>
+      <EnlaceVolver to="/participante/cursos">Volver a mis cursos</EnlaceVolver>
+      <header className="flex flex-col gap-1">
+        <h1 className="font-serif text-xl leading-7 font-bold text-ink sm:text-2xl sm:leading-8">Pagar curso</h1>
+        <p className="text-sm leading-5 text-muted">{c.titulo}</p>
+      </header>
+      <CuponPago pagoId={p.id} importeCentimos={p.importeCentimos} alAplicar={() => void refrescar()}>
+        <Boton className="self-end max-sm:self-stretch" onClick={() => verResumen(true)}>Continuar al pago</Boton>
+      </CuponPago>
+    </Contenedor>
+  )
 
   return (
     <Contenedor ancho>
@@ -95,13 +121,15 @@ export function PagarCursoPagina() {
       )}
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_23.75rem] lg:items-start lg:gap-6">
         <div className="order-2 flex min-w-0 flex-col gap-4 lg:order-1">
-          {paso === 'elegir' && <><EstadoIntentoEnLinea pago={p} /><ElegirMedio pago={p} alContinuar={setPaso} /></>}
-          {paso === 'en-linea' && <PagoEnLinea key={p.id} pago={p} alActualizar={refrescar} />}
+          {paso === 'elegir' && <><EstadoIntentoEnLinea pago={p} /><ElegirMedio pago={p} alContinuar={siguiente => { if (ultimaEnLinea) setRechazoIgnorado(ultimaEnLinea.id); setPaso(siguiente) }} /></>}
+          {paso === 'en-linea' && (rechazado
+            ? <PagoRechazado pago={p} alReintentar={() => setRechazoIgnorado(ultimaEnLinea!.id)} alOtraForma={() => setPaso('elegir')} />
+            : <PagoEnLinea key={p.id} pago={p} alActualizar={refrescar} seleccion={instrumentoElegido} alElegir={elegirInstrumento} />)}
           {paso === 'transferencia' && <PagarTransferencia pago={p} />}
           {paso === 'efectivo' && <PagarEfectivo pago={p} />}
         </div>
         <div className="order-1 lg:order-2 lg:sticky lg:top-32">
-          <ResumenPago pago={p} curso={c} />
+          <ResumenPago pago={p} curso={c} opcion={opcion} />
         </div>
       </div>
     </Contenedor>
@@ -126,7 +154,7 @@ function Fila({ etiqueta, children, fuerte = false }: { etiqueta: string; childr
 }
 
 /** Tarjeta «Resumen del pago» común a todas las pantallas de pago. */
-function ResumenPago({ pago, curso }: { pago: Pago; curso: DetalleCurso }) {
+function ResumenPago({ pago, curso, opcion }: { pago: Pago; curso: DetalleCurso; opcion?: OpcionPagoEnLinea }) {
   const etiquetaPrecio = { GENERAL: 'Precio general', COLEGIADO: 'Precio de colegiado' }
   const concepto = pago.concepto === 'CONSTANCIA' ? 'Constancia' : curso.miPrecio ? etiquetaPrecio[curso.miPrecio.tipo] : 'Precio del curso'
   return (
@@ -145,6 +173,9 @@ function ResumenPago({ pago, curso }: { pago: Pago; curso: DetalleCurso }) {
       <hr className="border-line" />
       <dl className="flex flex-col gap-3">
         <Fila etiqueta={concepto}>{centimos(pago.importeCentimos)}</Fila>
+      </dl>
+      {opcion && <ImportesEnLinea opcion={opcion} />}
+      <dl className="flex flex-col gap-3">
         <Fila etiqueta="Código de orden" fuerte>{codigoOrdenDe(pago)}</Fila>
       </dl>
       {pago.venceEn && (
@@ -398,7 +429,7 @@ function PagoAprobado({ pago, cursoId }: { pago: Pago; cursoId: string }) {
   return (
     <Resultado tono="exito" icono={CircleCheck} titulo="¡Pago confirmado!" texto={pago.incidencias.length
       ? 'El pago se registró y requiere conciliación del CPPP.'
-      : 'El CPPP confirmó la recepción de tu pago.'}>
+      : 'Tu inscripción está confirmada.'}>
       <Datos>
         <Fila etiqueta="Código de orden">{codigoOrdenDe(pago)}</Fila>
         <Fila etiqueta="Medio">{instrumento ? nombreInstrumento[instrumento]
@@ -411,6 +442,23 @@ function PagoAprobado({ pago, cursoId }: { pago: Pago; cursoId: string }) {
       <div className="flex w-full flex-col gap-3">
         <Link to={`/cursos/${cursoId}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-base font-semibold text-white hover:bg-brand-ink"><BookOpen className="size-5" aria-hidden />Ir al curso</Link>
         <Boton variante="secundario" onClick={() => void descargar()} cargando={descargando} className="h-12 w-full text-base text-brand ring-brand"><Download className="size-5" aria-hidden />Descargar comprobante</Boton>
+      </div>
+    </Resultado>
+  )
+}
+
+/** Figma 14/12: el rechazo de la pasarela tiene su propia tarjeta. */
+function PagoRechazado({ pago, alReintentar, alOtraForma }: { pago: Pago; alReintentar: () => void; alOtraForma: () => void }) {
+  return (
+    <Resultado tono="error" icono={CircleX} titulo="No se pudo completar el pago" texto="La pasarela rechazó el pago o lo canceló. No se hizo ningún cargo y tu inscripción sigue pendiente.">
+      <Datos>
+        <Fila etiqueta="Código de orden">{codigoOrdenDe(pago)}</Fila>
+        <Fila etiqueta="Estado">Pendiente de pago</Fila>
+        {pago.venceEn && <Fila etiqueta="Fecha límite">{fechaHora(pago.venceEn, true)}</Fila>}
+      </Datos>
+      <div className="flex w-full flex-col gap-3">
+        <Boton onClick={alReintentar} className="h-12 w-full text-base"><RefreshCw className="size-5" aria-hidden />Intentar de nuevo</Boton>
+        <Boton variante="secundario" onClick={alOtraForma} className="h-12 w-full text-base text-brand ring-brand">Pagar por transferencia o efectivo</Boton>
       </div>
     </Resultado>
   )

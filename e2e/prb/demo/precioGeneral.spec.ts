@@ -1,3 +1,4 @@
+import { continuarAlPago } from '../../ayud/pagoCurso'
 import { randomInt, randomUUID } from 'node:crypto'
 import { test, expect } from '../../ayud/prueba'
 
@@ -37,6 +38,7 @@ test('HU43: un docente externo revisa y confirma el precio general', async ({ pa
   expect(respuesta.status()).toBe(201)
   expect(respuesta.request().postDataJSON()).toEqual({ versionCobro: expect.any(Number), tipoPrecio: 'GENERAL' })
   await expect(page).toHaveURL(`/cursos/${curso.id}/pagar`)
+  await continuarAlPago(page)
   const resumen = page.getByRole('region', { name: 'Resumen del pago' })
   await expect(resumen).toContainText('Precio general')
   await expect(resumen).toContainText('S/ 90.00')

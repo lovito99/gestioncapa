@@ -1,11 +1,13 @@
 import { http, HttpResponse } from 'msw'
 import { z } from 'zod'
 import { usuarios } from './datos'
+import { dniPorUsuario } from './asistenciaPuerta'
 import type { Rol } from '@/types/api'
 const API = import.meta.env.VITE_API_URL ?? '/api'
 const datosUsuario = z.object({ nombre:z.string().trim().min(1).max(120),email:z.email().trim().toLowerCase().optional(),dni:z.string().regex(/^\d{8}$/).optional(),rol:z.enum(['admin','instructor','agremiado']),activo:z.boolean(),motivo:z.string().trim().min(1).max(1000),password:z.string().min(8).optional() }).strict()
 const etiquetas = { ADMIN:'Administrador',INSTRUCTOR:'Instructor',AGREMIADO:'Agremiado' }
-const publico = (u: typeof usuarios[number]) => ({ id:u.id,nombre:u.nombre,email:u.email,dni:u.dni??null,rol:u.rol.toLowerCase(),activo:u.activo!==false })
+// HU-27: la habilitación solo aplica a agremiados
+const publico = (u: typeof usuarios[number]) => ({ id:u.id,nombre:u.nombre,email:u.email,dni:u.dni??dniPorUsuario[u.id]??null,rol:u.rol.toLowerCase(),activo:u.activo!==false,habilitado:u.rol==='AGREMIADO'?u.activo!==false:null })
 function autorizar(request: Request) {
   const actor=usuarios.find(u => u.activo!==false && request.headers.get('Authorization')===`Bearer demo-${u.id}`)
   const status=actor ? 403 : 401
@@ -16,7 +18,7 @@ export const handlersUsuarios = [
     const auth=autorizar(request);if(auth.error)return auth.error
     const url=new URL(request.url), pagina=Number(url.searchParams.get('pagina')??1), tamano=Number(url.searchParams.get('tamanoPagina')??20),buscar=(url.searchParams.get('buscar')??'').toLocaleLowerCase('es')
     if(!Number.isInteger(pagina)||pagina<1||!Number.isInteger(tamano)||tamano<1||tamano>50)return HttpResponse.json({message:'Revisa la página y el límite de resultados.'},{status:422})
-    const lista=usuarios.filter(u => `${u.nombre} ${u.email}`.toLocaleLowerCase('es').includes(buscar))
+    const lista=usuarios.filter(u => `${u.nombre} ${u.email} ${u.dni??dniPorUsuario[u.id]??''}`.toLocaleLowerCase('es').includes(buscar.trim()))
     return HttpResponse.json({items:lista.slice((pagina-1)*tamano,pagina*tamano).map(publico),total:lista.length,pagina,tamanoPagina:tamano})
   }),
   ...(['POST','PUT'] as const).map(metodo => http[metodo==='POST'?'post':'put'](`${API}/usuarios${metodo==='PUT'?'/:id':''}`,async ({request,params}) => {

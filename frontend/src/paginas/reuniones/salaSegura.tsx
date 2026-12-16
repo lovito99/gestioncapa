@@ -3,6 +3,8 @@ import type { AsistenciaReunion, ParticipanteAutorizado, PoliticasReunion, Reuni
 import type { SolicitudEspera } from '@/servicios/salaJitsi'
 import { Clock, X } from 'lucide-react'
 import { politicasDesdeFormulario } from './politicasFormulario'
+import { esInvitado } from '@/servicios/invitados'
+import { capacidades } from '@/lib/capacidades'
 import { Avatar } from './piezasSala'
 
 const estiloCampo = 'mt-1 block w-full rounded-lg border border-line bg-white p-2'
@@ -66,15 +68,18 @@ export function PanelSalaEspera({ solicitudes, inscritos, ocupado, alAdmitir, al
     <ul className="flex flex-col gap-2">{solicitudes.map(solicitud => {
       const inscrito = persona(solicitud)
       const retirado = inscrito?.estado === 'retirado'
-      const nombre = inscrito?.nombre ?? solicitud.nombre
-      const detalle = !solicitud.usuarioIdentificador ? 'Identidad no verificada' : retirado ? 'Expulsado de esta sesión' : inscrito ? 'Inscrito' : 'No inscrito: no puede entrar'
+      // El invitado entra con un enlace que generó el anfitrión: se puede admitir sin estar inscrito.
+      const invitado = capacidades.invitadosSala && esInvitado(solicitud.usuarioIdentificador)
+      const admisible = invitado || (inscrito && !retirado)
+      const nombre = inscrito?.nombre ?? (invitado ? `${solicitud.nombre} (invitado)` : solicitud.nombre)
+      const detalle = invitado ? 'Con enlace de invitado' : !solicitud.usuarioIdentificador ? 'Identidad no verificada' : retirado ? 'Expulsado de esta sesión' : inscrito ? 'Inscrito' : 'No inscrito: no puede entrar'
       return <li key={solicitud.identificador} className="flex items-center gap-2">
         <Avatar nombre={nombre} oscuro />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm leading-5 text-ink">{nombre}</p>
-          <p className={`text-xs leading-4 ${inscrito && !retirado ? 'text-success' : 'text-danger'}`}>{detalle}</p>
+          <p className={`text-xs leading-4 ${admisible ? 'text-success' : 'text-danger'}`}>{detalle}</p>
         </div>
-        {inscrito && !retirado && <button type="button" disabled={ocupado} onClick={() => alAdmitir(solicitud.identificador)}
+        {admisible && <button type="button" disabled={ocupado} onClick={() => alAdmitir(solicitud.identificador)}
           className="h-8 rounded-lg bg-brand px-3 text-xs font-semibold text-white hover:bg-brand-ink disabled:opacity-50">Admitir</button>}
         <button type="button" disabled={ocupado} onClick={() => alRechazar(solicitud.identificador)} aria-label={`Rechazar a ${nombre}`}
           className="rounded p-1 text-brand hover:bg-white disabled:opacity-50"><X className="size-4" aria-hidden /></button>

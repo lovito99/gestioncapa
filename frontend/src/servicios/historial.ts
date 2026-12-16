@@ -14,7 +14,7 @@ export type IntentoAnterior={intentoId:string;estado:string;modalidadCobro:strin
 export type Historial = {
   horasAcumuladas: { total: number; porAnio: { anio: string; horas: number }[] };
   colegiado: ColegiadoHistorial; generadoEn: string; asistenciaGeneral: ResumenAsistencia; sesionesIndependientes: SesionHistorial[];
-  cursos: { id: string; titulo: string; estado: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'CANCELADA'; horasLectivas: number; modalidad: string; inscritoEn: string; terminadoEn: string | null;
+  cursos: { id: string; titulo: string; estado: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION' | 'CANCELADA'; horasLectivas: number; modalidad: string; inscritoEn: string; terminadoEn: string | null;
     pagoId?:string|null;estadoEntrega?:'RETENIDA'|'EMITIDA'|null;estadoFinanciero?:string;importeCentimos?:number|null;modalidadCobro?:string|null;venceEn?:string|null;
     intentosAnteriores?:IntentoAnterior[];
     estadoConvocatoria?: 'PENDIENTE' | 'CONFIRMADA' | 'POSTERGADA' | 'CANCELADA';

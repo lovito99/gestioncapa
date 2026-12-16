@@ -16,6 +16,8 @@ export type Reunion = PoliticasReunion & {
   inicioProgramado: string
   finProgramado: string
   estado: 'programada' | 'iniciada' | 'cancelada' | 'finalizada'
+  /** Figma 14/12: con `INVITADOS` los inscritos entran directo */
+  salaEspera?: 'INVITADOS' | 'TODOS'
 }
 export type CredencialReunion = { token: string; dominio: string; direccionServidor: string; nombreSala: string; nombre: string }
 export type ParticipanteAutorizado = { identificador: string; nombre: string; correo: string; rol: string; estado: string }

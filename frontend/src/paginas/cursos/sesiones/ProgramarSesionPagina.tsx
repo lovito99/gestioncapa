@@ -15,6 +15,8 @@ import { mensajeDeError } from '@/lib/api'
 import { cursos, type DetalleCurso, type SalaSesion, type SesionCurso, type SesionEntrada } from '@/servicios/cursos'
 import type { ModalidadSesion } from '@/servicios/modalidadCurso'
 import { SEDES, sesionesProgramadas, validarSesion, type Errores, type Valores } from './reglasSesion'
+import { capacidades } from '@/lib/capacidades'
+import { sedes } from '@/servicios/sedes'
 
 const PORCENTAJES = [50, 60, 70, 80, 90, 100] as const
 
@@ -68,6 +70,10 @@ function Formulario({ curso, sesion, numero, encargados, cargandoEncargados }: {
 }) {
   const navegar = useNavigate()
   const cache = useQueryClient()
+  // HU-21: con la gestión de sedes solo se ofrecen las activas; la sede ya guardada se conserva
+  const listaSedes = useQuery({ queryKey: ['sedes'], queryFn: sedes.listar, enabled: capacidades.sedes })
+  const activas = listaSedes.data?.filter(s => s.activa).map(s => s.nombre) ?? SEDES
+  const opcionesSede = [...new Set([...activas, ...(sesion?.sede ? [sesion.sede] : [])])]
   const [v, cambiar] = useState<Valores>(() => valoresIniciales(curso, sesion))
   const [errores, cambiarErrores] = useState<Errores>({})
   const [aviso, cambiarAviso] = useState<{ titulo: string; texto: string }>()
@@ -167,7 +173,7 @@ function Formulario({ curso, sesion, numero, encargados, cargandoEncargados }: {
               <Campo etiqueta="Sede" obligatorio error={errores.sede}>
                 <Selector value={v.sede} onChange={e => poner('sede', e.target.value)} estado={errores.sede ? 'error' : 'normal'}>
                   <option value="">Selecciona una sede</option>
-                  {SEDES.map(s => <option key={s} value={s}>{s}</option>)}
+                  {opcionesSede.map(s => <option key={s} value={s}>{s}</option>)}
                 </Selector>
               </Campo>
               <Campo etiqueta="Aula o referencia" obligatorio error={errores.aula}>

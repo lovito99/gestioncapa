@@ -8,6 +8,7 @@ import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { Entrada, Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { mensajeDeError } from '@/lib/api'
+import { capacidades } from '@/lib/capacidades'
 import { cursos } from '@/servicios/cursos'
 import { requisitosCurso, type ConfiguracionRequisitos, type RequisitosCurso } from '@/servicios/requisitosCurso'
 
@@ -48,7 +49,9 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
     try {
       await guardar({ porcentaje: Number(valores.get('porcentaje')), documentos: valores.has('documentos'),
         notaMinima: examen ? datos.examen?.notaMinima ?? Number(valores.get('nota')) : null,
-        previoId: String(valores.get('previo') ?? '') || null })
+        previoId: String(valores.get('previo') ?? '') || null,
+        // El backend actual rechaza campos desconocidos: solo se envía cuando lo soporta.
+        ...(capacidades.asistenciaSesion && !grabado && { justificacionesMaximas: Number(valores.get('justificaciones')) }) })
       cambiarGuardado(true)
     } catch (fallo) {
       cambiarError(mensajeDeError(fallo, 'No pudimos guardar los requisitos.'))
@@ -77,6 +80,9 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
         <input name="documentos" type="checkbox" defaultChecked={inicial?.documentos ?? false} className="size-4 accent-brand" />
         Pide documentos obligatorios
       </label>
+      {capacidades.asistenciaSesion && !grabado && <Campo etiqueta="Justificaciones que no cuentan como falta" ayuda="Las que pasen este tope cuentan como falta. Las justificadas no suman horas.">
+        <Entrada name="justificaciones" type="number" min={0} max={20} step={1} required defaultValue={inicial?.justificacionesMaximas ?? 1} />
+      </Campo>}
       <Campo etiqueta="Curso previo" ayuda="El colegiado debe completar este curso antes de inscribirse aquí.">
         <Selector name="previo" defaultValue={inicial?.previoId ?? ''}>
           <option value="">Ninguno</option>

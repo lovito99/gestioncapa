@@ -6,9 +6,10 @@ import { fechaCorta, rangoHorario } from '@/lib/formato'
 import { useMisClases } from '@/servicios/clases'
 import { useSesionesDelegadas } from '@/servicios/asistenciaPuerta'
 import { useAuth } from '@/auth/useAuth'
+import { capacidades } from '@/lib/capacidades'
 
 const th = 'px-6 py-4 text-left text-xs leading-4 font-medium tracking-[0.6px] text-muted uppercase'
-const td = 'px-6 py-6.5 text-sm leading-5 text-muted whitespace-nowrap'
+const td = 'px-6 py-6.5 text-sm leading-5 text-muted sm:whitespace-nowrap max-sm:p-0'
 
 export function MisClasesPagina() {
   const { usuario } = useAuth()
@@ -32,8 +33,8 @@ export function MisClasesPagina() {
             <p className="py-12 text-center text-sm text-muted">No tienes clases programadas.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-190">
-                <thead className="border-b border-line bg-surface-2">
+              <table role="table" className="w-full max-sm:block sm:min-w-190">
+                <thead className="border-b border-line bg-surface-2 max-sm:sr-only">
                   <tr>
                     <th className={th}>Clase</th>
                     <th className={th}>Fecha</th>
@@ -42,14 +43,14 @@ export function MisClasesPagina() {
                     <th className={cn(th, "text-right")}>Acción</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line-soft">
+                <tbody className="divide-y divide-line-soft max-sm:block">
                   {clases.map((clase) => (
-                    <tr key={clase.id}>
-                      <td className={cn(td, 'font-medium text-ink')}>{clase.nombre}</td>
-                      <td className={td}>{fechaCorta(clase.fecha)}</td>
-                      <td className={td}>{rangoHorario(clase.horaInicio, clase.horaFin)}</td>
-                      <td className={td}>{clase.lugar}</td>
-                      <td className="px-6 py-4 text-right">
+                    <tr role="row" key={clase.id} className="max-sm:flex max-sm:flex-col max-sm:gap-1 max-sm:p-4">
+                      <td role="cell" className={cn(td, 'font-medium text-ink')}>{clase.nombre}</td>
+                      <td role="cell" className={td}><span className="sm:hidden">Fecha: </span>{fechaCorta(clase.fecha)}</td>
+                      <td role="cell" className={td}><span className="sm:hidden">Horario: </span>{rangoHorario(clase.horaInicio, clase.horaFin)}</td>
+                      <td role="cell" className={td}><span className="sm:hidden">Lugar: </span>{clase.lugar}</td>
+                      <td role="cell" className="px-6 py-4 text-right max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-2 max-sm:p-0 max-sm:pt-2 max-sm:text-left">
                         {clase.modalidad !== 'VIRTUAL' && clase.qrRotatorio !== false && <Link
                           to={`/instructor/clases/${clase.id}/qr`}
                           className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-light"
@@ -60,6 +61,8 @@ export function MisClasesPagina() {
                         {clase.modalidad !== 'VIRTUAL' && (!clase.encargadoId || clase.encargadoId === usuario?.id) &&
                           <Link to={`/instructor/clases/${clase.id}/puerta`} className="ml-3 font-semibold text-brand underline">Asistencia en puerta</Link>}
                         <Link to={`/instructor/clases/${clase.id}/asistencia`} className="ml-3 font-semibold text-brand underline">Ver asistencia</Link>
+                        {capacidades.inscripcionTardia && (clase.curso?.id ?? clase.cursoId) &&
+                          <Link to={`/instructor/cursos/${clase.curso?.id ?? clase.cursoId}/inscripcion-tardia`} className="ml-3 font-semibold text-brand underline">Inscripción tardía</Link>}
                       </td>
                     </tr>
                   ))}

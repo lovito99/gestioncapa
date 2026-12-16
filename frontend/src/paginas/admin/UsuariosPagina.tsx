@@ -9,7 +9,9 @@ import { Etiqueta } from '@/components/ui/Etiqueta'
 import { Entrada, Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 
-type Persona = { id: string; nombre: string; email: string; dni?: string | null; rol: 'admin' | 'instructor' | 'agremiado'; activo: boolean }
+type Persona = { id: string; nombre: string; email: string; dni?: string | null; rol: 'admin' | 'instructor' | 'agremiado'; activo: boolean; habilitado?: boolean | null }
+// HU-27: en la lista el DNI solo muestra sus últimos 4 dígitos
+const dniOculto = (dni?: string | null) => dni ? `****${dni.slice(-4)}` : 'Sin DNI'
 const nombresRol = { admin: 'Administrador', instructor: 'Instructor', agremiado: 'Agremiado' }
 export function UsuariosPagina() {
   const cache = useQueryClient()
@@ -76,25 +78,34 @@ export function UsuariosPagina() {
 
   const abrir = (persona: Persona | null) => { cambiarEditar(persona); cambiarError(''); cambiarFormulario(true) }
   const accion = 'min-h-10 rounded text-sm font-semibold text-brand hover:underline'
-  const columnas = 'md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.5fr)_8rem_7rem_10rem]'
+  const columnas = 'lg:grid-cols-[minmax(0,1.3fr)_6rem_minmax(0,1.4fr)_7rem_6.5rem_8rem_9.5rem]'
 
-  return <div className="mx-auto w-full max-w-280 space-y-5 px-4 py-6 wrap-anywhere sm:px-8 sm:py-10">
+  return <div className="mx-auto w-full max-w-300 space-y-5 px-4 py-6 wrap-anywhere sm:px-8 sm:py-10">
     <div>
       <h1 className="font-serif text-2xl font-bold text-ink">Usuarios</h1>
       <p className="mt-1 text-sm text-muted">Crea cuentas, asigna roles y desactiva accesos.</p>
     </div>
-    <Campo etiqueta="Buscar"><Entrada type="search" placeholder="Nombre o correo" value={buscar} onChange={e => { cambiarBuscar(e.target.value); cambiarPagina(1) }} /></Campo>
+    <Campo etiqueta="Buscar"><Entrada type="search" placeholder={capacidades.buscadorColegiados ? 'Nombre, DNI o correo' : 'Nombre o correo'} value={buscar} onChange={e => { cambiarBuscar(e.target.value); cambiarPagina(1) }} /></Campo>
     {consulta.isPending ? <Cargando /> : consulta.isError ? <ErrorCarga mensaje="No pudimos cargar los usuarios." onReintentar={consulta.refetch} /> : <>
-      {!consulta.data.total ? <p className="text-sm text-muted">No hay usuarios que coincidan con la búsqueda.</p> :
-        <div className="overflow-hidden rounded-xl border border-line bg-white">
-          <div aria-hidden className={`hidden gap-3 border-b border-line px-4 py-3 text-xs font-medium text-muted uppercase md:grid ${columnas}`}>
-            <span>Nombre</span><span>Correo</span><span>Rol</span><span>Estado</span><span>Acciones</span>
+      {!consulta.data.total ? <div role="status" className="rounded-xl border border-line bg-white p-5 text-sm">
+          <p className="font-semibold text-ink">{capacidades.buscadorColegiados ? 'No encontramos ningún colegiado' : 'No hay usuarios que coincidan con la búsqueda.'}</p>
+          <p className="mt-1 text-muted">Revisa lo que escribiste, prueba con menos letras{capacidades.buscadorColegiados ? ' o con el DNI completo' : ''}, o crea la cuenta con «Nuevo usuario».</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Boton variante="secundario" onClick={() => { cambiarBuscar(''); cambiarPagina(1) }}>Limpiar búsqueda</Boton>
+            <Boton onClick={() => abrir(null)}>Registrar usuario</Boton>
           </div>
-          <ul className="divide-y divide-line">{consulta.data.items.map(p => <li key={p.id} className={`grid gap-x-3 gap-y-1 px-4 py-3 text-sm md:items-center ${columnas}`}>
-            <span className="font-semibold text-ink md:font-normal">{p.nombre}</span>
+        </div> :
+        <div className="overflow-hidden rounded-xl border border-line bg-white">
+          <div aria-hidden className={`hidden gap-3 border-b border-line px-4 py-3 text-xs font-medium text-muted uppercase lg:grid ${columnas}`}>
+            <span>Nombre</span><span>DNI</span><span>Correo</span><span>Rol</span><span>Estado</span><span>Habilitación</span><span>Acciones</span>
+          </div>
+          <ul className="divide-y divide-line">{consulta.data.items.map(p => <li key={p.id} className={`grid gap-x-3 gap-y-1 px-4 py-3 text-sm lg:items-center ${columnas}`}>
+            <span className="font-semibold text-ink lg:font-normal">{p.nombre}</span>
+            <span className="text-muted"><span className="lg:hidden">DNI </span>{dniOculto(p.dni)}</span>
             <span className="text-muted">{p.email}</span>
             <span className="text-muted">{nombresRol[p.rol]}</span>
             <span><Etiqueta tono={p.activo ? 'exito' : 'neutro'}>{p.activo ? 'Activo' : 'Desactivado'}</Etiqueta></span>
+            <span>{p.habilitado == null ? <span className="text-muted max-lg:hidden">—</span> : <Etiqueta tono={p.habilitado ? 'exito' : 'peligro'}>{p.habilitado ? 'Habilitado' : 'No habilitado'}</Etiqueta>}</span>
             <span className="flex gap-4">
               <button type="button" className={accion} aria-label={`Editar ${p.nombre}`} onClick={() => abrir(p)}>Editar</button>
               <button type="button" className={accion} aria-label={`${p.activo ? 'Desactivar' : 'Activar'} ${p.nombre}`}

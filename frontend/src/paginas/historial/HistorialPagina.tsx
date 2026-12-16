@@ -1,3 +1,4 @@
+import { capacidades } from '@/lib/capacidades'
 import { Calendar } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -51,7 +52,7 @@ export function HistorialPagina() {
   const anios = historial.horasAcumuladas.porAnio
   const horas = anio ? anios.find(a => a.anio === anio)?.horas ?? 0 : historial.horasAcumuladas.total
   const enCurso = historial.cursos.filter(c => c.estado === 'EN_CURSO')
-  const pendientes = historial.cursos.filter(c => c.estado === 'PENDIENTE_PAGO')
+  const pendientes = historial.cursos.filter(c => c.estado === 'PENDIENTE_PAGO' || c.estado === 'PENDIENTE_VERIFICACION')
   const terminados = historial.cursos.filter(c => c.estado === 'TERMINADO')
   const cancelados = historial.cursos.filter(c=>c.estado==='CANCELADA')
 
@@ -117,12 +118,14 @@ function TarjetaCurso({ curso, descargando, onDescargar }: { curso: CursoHistori
   return <article className={tarjeta}>
     <div className="flex items-start gap-2">
       <h3 className="min-w-0 flex-1 text-base font-semibold text-ink">{curso.titulo}</h3>
-      <Etiqueta tono={curso.estado === 'PENDIENTE_PAGO' || curso.estado==='CANCELADA' ? 'advertencia' : terminado ? 'exito' : 'marca'}>{curso.estado==='CANCELADA'?'Reserva cancelada':curso.estado === 'PENDIENTE_PAGO' ? 'Pendiente de pago' : terminado ? 'Terminado' : 'En curso'}</Etiqueta>
+      <Etiqueta tono={curso.estado === 'PENDIENTE_PAGO' || curso.estado==='CANCELADA' ? 'advertencia' : terminado ? 'exito' : 'marca'}>{curso.estado==='CANCELADA'?'Reserva cancelada':curso.estado === 'PENDIENTE_PAGO' ? 'Pendiente de pago' : curso.estado === 'PENDIENTE_VERIFICACION' ? 'Pendiente de verificación' : terminado ? 'Terminado' : 'En curso'}</Etiqueta>
     </div>
     {fechas.length > 0 && <p className="flex items-center gap-2 text-sm text-muted">
       <Calendar className="size-4 shrink-0 text-brand" aria-hidden />{rangoFechasCorto(fechas[0]!, fechas.at(-1)!)}
     </p>}
     <Avance asistencia={curso.asistencia} />
+    {capacidades.asistenciaSesion && usuario?.rol === 'AGREMIADO' && curso.sesiones.length > 0 &&
+      <Link to={`/historial/asistencia/${curso.id}`} className="w-fit text-sm font-semibold text-brand underline">Ver asistencia del curso</Link>}
     <IntentosAnteriores intentos={curso.intentosAnteriores} administrador={usuario?.rol==='ADMIN'} />
     {curso.estadoEntrega==='RETENIDA' && <p className="text-sm">{curso.estadoFinanciero==='PAGADO'?'Pago confirmado. Constancia en preparación.':'Constancia retenida hasta confirmar el pago.'} <Link to={`/cursos/${curso.id}`} className="font-semibold text-brand underline">Consultar curso y pago</Link></p>}
     {curso.sesiones.length > 0 && <div className="border-t border-line pt-2.5"><Sesiones sesiones={curso.sesiones} /></div>}

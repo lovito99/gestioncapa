@@ -1,3 +1,4 @@
+import { continuarAlPago } from './pagoCurso'
 import { irPorMenu } from './menu'
 import { expect, type Page } from '@playwright/test'
 import { cuentas } from './datos'
@@ -79,6 +80,7 @@ export async function flujoInscripcionPublica(page: Page, administrador: Paramet
     // S3 7.1: con pago previo se pasa a «¿Cómo quieres pagar?»; gratis, el curso queda confirmado
     if (curso.costo) {
       await expect(page).toHaveURL(`/cursos/${curso.id}/pagar`)
+      await continuarAlPago(page)
       await expect(page.getByRole('heading', { name: '¿Cómo quieres pagar?', exact: true })).toBeVisible()
       // Sin recargar: en la demo, recargar reinicia los datos simulados
       await page.getByRole('link', { name: 'Volver a mis cursos', exact: true }).click()

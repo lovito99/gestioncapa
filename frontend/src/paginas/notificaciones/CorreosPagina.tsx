@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Boton } from '@/components/ui/Boton'
+import { Accion, EncabezadoPagina, Tabla, type Columna } from '@/components/ui/Tabla'
 import { Aviso } from '@/components/ui/Aviso'
 import { Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
@@ -27,34 +28,37 @@ const fechaLima = new Intl.DateTimeFormat('es-PE', {
 })
 const hora = (fecha: string) => fechaLima.format(new Date(fecha))
 
-function ResultadoCorreo({ aviso }: { aviso: AvisoCorreo }) {
+function Reintentar({ aviso }: { aviso: AvisoCorreo }) {
   const cache = useQueryClient()
   const reintentar = useMutation({ mutationFn: notificacionesCorreo.reintentar, onSuccess: () => cache.invalidateQueries({ queryKey: ['correos'] }) })
-  return (
-    <li className="space-y-2 rounded-xl border border-line bg-white p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold text-ink wrap-anywhere">{aviso.destinatario ?? etiquetasTipoCorreo[aviso.tipo]}</h2>
-        <span className="rounded bg-brand-soft px-2 py-1 text-sm font-medium text-ink">{etiquetasEstadoCorreo[aviso.estado]}</span>
-      </div>
-      {aviso.destinatario && <p className="text-sm text-muted">Evento: {etiquetasTipoCorreo[aviso.tipo]}</p>}
-      <div className="flex flex-wrap gap-4 text-sm">
-        <Link className="text-brand underline" to={'/cursos/' + aviso.cursoId}>Curso #{aviso.cursoId}</Link>
-        {aviso.pagoId && <Link className="text-brand underline" to={'/admin/pagos?pago=' + aviso.pagoId}>Pago #{aviso.pagoId}</Link>}
-      </div>
-      <p className="text-sm text-muted">{aviso.intentos} {aviso.intentos === 1 ? 'intento' : 'intentos'} · Registrado el {hora(aviso.creadoEn)}</p>
-      {aviso.enviadoEn && <p className="text-sm text-muted">Aceptación SMTP el {hora(aviso.enviadoEn)}</p>}
-      {aviso.proximoIntentoEn && <p className="text-sm text-muted">Próximo intento desde el {hora(aviso.proximoIntentoEn)}</p>}
-      {aviso.ultimoError && <p className="text-sm text-ink">Error: {motivos[aviso.ultimoError] ?? 'El resultado requiere revisión.'}</p>}
-      {aviso.estado === 'INCIERTO' && <p className="break-all text-xs text-muted">Identificador del aviso {aviso.id}</p>}
-      {capacidades.reintentoCorreo && aviso.estado === 'FALLIDO' && <div className="flex flex-wrap items-center gap-3">
-        <Boton variante="secundario" className="text-brand ring-brand" cargando={reintentar.isPending}
-          aria-label={`Reintentar: ${etiquetasTipoCorreo[aviso.tipo]}${aviso.destinatario ? ` a ${aviso.destinatario}` : ''}`}
-          onClick={() => reintentar.mutate(aviso.id)}>Reintentar</Boton>
-        {reintentar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(reintentar.error, 'No pudimos reintentar el envío.')}</p>}
-      </div>}
-    </li>
-  )
+  if (!capacidades.reintentoCorreo || aviso.estado !== 'FALLIDO') return <span className="text-muted">—</span>
+  return <>
+    <Accion deshabilitada={reintentar.isPending} onClick={() => reintentar.mutate(aviso.id)}
+      etiqueta={`Reintentar: ${etiquetasTipoCorreo[aviso.tipo]}${aviso.destinatario ? ` a ${aviso.destinatario}` : ''}`}>Reintentar</Accion>
+    {reintentar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(reintentar.error, 'No pudimos reintentar el envío.')}</p>}
+  </>
 }
+
+const columnas: Columna<AvisoCorreo>[] = [
+  { titulo: 'Destinatario', principal: true, celda: aviso => <div className="wrap-anywhere">
+    <p>{aviso.destinatario ?? '—'}</p>
+    <p className="flex flex-wrap gap-3 text-xs font-normal">
+      <Link className="text-brand underline" to={'/cursos/' + aviso.cursoId}>Curso #{aviso.cursoId}</Link>
+      {aviso.pagoId && <Link className="text-brand underline" to={'/admin/pagos?pago=' + aviso.pagoId}>Pago #{aviso.pagoId}</Link>}
+    </p>
+  </div> },
+  { titulo: 'Evento', celda: aviso => <>
+    <p>{etiquetasTipoCorreo[aviso.tipo]}</p>
+    <p className="text-xs text-muted">{aviso.enviadoEn ? `Aceptación SMTP el ${hora(aviso.enviadoEn)}` : `Registrado el ${hora(aviso.creadoEn)}`}</p>
+  </> },
+  { titulo: 'Error', celda: aviso => <>
+    <p>{aviso.ultimoError ? motivos[aviso.ultimoError] ?? 'El resultado requiere revisión.' : etiquetasEstadoCorreo[aviso.estado]}</p>
+    {aviso.proximoIntentoEn && <p className="text-xs text-muted">Próximo intento desde el {hora(aviso.proximoIntentoEn)}</p>}
+    {aviso.estado === 'INCIERTO' && <p className="break-all text-xs text-muted">Identificador del aviso {aviso.id}</p>}
+  </> },
+  { titulo: 'Intentos', celda: aviso => aviso.intentos },
+  { titulo: 'Acción', celda: aviso => <Reintentar aviso={aviso} /> },
+]
 
 export function CorreosPagina() {
   const [tipo, setTipo] = useState<TipoCorreo | ''>('')
@@ -68,7 +72,7 @@ export function CorreosPagina() {
 
   return (
     <div className="mx-auto max-w-300 space-y-5 px-4 py-6 sm:px-10 sm:py-10">
-      <h1 className="font-serif text-2xl font-bold text-ink">Notificaciones por correo</h1>
+      <EncabezadoPagina titulo="Correos con error" detalle="Envíos que fallaron. El sistema los reintenta automáticamente." />
       <div className="grid gap-3 sm:max-w-xl sm:grid-cols-2">
         <label className="space-y-1 text-sm font-medium text-ink">
           <span>Tipo de aviso</span>
@@ -95,7 +99,7 @@ export function CorreosPagina() {
             </section>
             {correos.data.items.length === 0
               ? <p role="status" className="py-5 text-muted">No hay avisos para los filtros seleccionados.</p>
-              : <ul aria-label="Avisos por correo" className="space-y-3">{correos.data.items.map(aviso => <ResultadoCorreo key={aviso.id} aviso={aviso} />)}</ul>}
+              : <Tabla etiqueta="Avisos por correo" columnas={columnas} filas={correos.data.items} clave={aviso => aviso.id} />}
             {(pagina > 1 || correos.data.haySiguiente) && <nav aria-label="Páginas de avisos" className="flex flex-wrap items-center gap-3">
               <Boton variante="secundario" disabled={pagina === 1} onClick={() => setPagina(pagina - 1)}>Anterior</Boton>
               <span className="text-sm text-muted">Página {pagina}</span>

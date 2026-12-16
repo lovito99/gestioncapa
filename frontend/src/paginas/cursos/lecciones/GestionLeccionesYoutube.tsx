@@ -79,7 +79,7 @@ export function GestionLeccionesYoutube({ cursoId, modulos }: { cursoId: string;
   }
 
   return <section aria-labelledby={tituloSeccion} className="space-y-4">
-    <h2 id={tituloSeccion} className="font-serif text-xl font-bold text-ink">Lecciones de YouTube</h2>
+    <h2 id={tituloSeccion} className="sr-only">Lecciones de YouTube</h2>
     {datos.puedeGestionar && <p className="text-sm text-muted">El agremiado ve las lecciones en este mismo orden. Usa «Subir» y «Bajar» para cambiarlo.</p>}
     {!datos.puedeGestionar && datos.lecciones.length === 0 &&
       <p className="text-sm text-muted">Las lecciones de YouTube se agregan en cursos grabados abiertos con acceso gratuito al video.</p>}
@@ -96,6 +96,7 @@ export function GestionLeccionesYoutube({ cursoId, modulos }: { cursoId: string;
           return <li key={item.id} className="space-y-3 px-4 py-3">
             <div className="flex flex-wrap items-center gap-3">
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand">{indice + 1}</span>
+              <span aria-hidden className="h-10 w-16 shrink-0 rounded bg-brand-ink max-sm:hidden" />
               <div className="min-w-40 flex-1">
                 <h4 className="text-ink wrap-anywhere">{item.titulo}</h4>
                 <p className="text-xs text-muted wrap-anywhere">{item.youtubeId ? `youtube.com/watch?v=${item.youtubeId} · ` : ''}{formatearDuracion(item.duracionSegundos)}</p>

@@ -1,7 +1,8 @@
 import { api } from '@/lib/api'
 import { guardarDescarga } from './historial'
 
-export type FiltrosReportes = { cursoId: string; desde: string; hasta: string }
+/** `sedeId` (HU-21) solo se envía si se elige una sede. */
+export type FiltrosReportes = { cursoId: string; desde: string; hasta: string; sedeId?: string }
 export type FormatoReporte = 'pdf' | 'xlsx'
 export type IndicadoresReporte = {
   horasDictadas: number
@@ -32,7 +33,7 @@ type ReporteCurso = {
 }
 
 const ruta = '/admin/reportes'
-const fechas = (filtros: FiltrosReportes) => ({ desde: filtros.desde || undefined, hasta: filtros.hasta || undefined })
+const fechas = (filtros: FiltrosReportes) => ({ desde: filtros.desde || undefined, hasta: filtros.hasta || undefined, sedeId: filtros.sedeId || undefined })
 const paramsDe = (filtros: FiltrosReportes) => ({ ...fechas(filtros), cursoId: filtros.cursoId || undefined })
 
 export const reportes = {

@@ -1,3 +1,4 @@
+import { continuarAlPago } from './pagoCurso'
 import { irPorMenu } from './menu'
 import { expect, type Page } from '@playwright/test'
 import { cuentas } from './datos'
@@ -31,6 +32,7 @@ export async function flujoInscripcionCurso(page: Page, admin: Parameters<typeof
   expect((await respuesta).status()).toBe(201)
   // S3 7.1: tras confirmar se elige la forma de pago; la reserva queda pendiente
   await expect(page).toHaveURL(`/cursos/${id}/pagar`)
+  await continuarAlPago(page)
   await expect(page.getByText('Pendiente de pago', { exact: true }).first()).toBeVisible()
   await irPorMenu(page, 'Inicio')
   const pendientes = page.getByRole('region', { name: 'Pagos pendientes', exact: true })

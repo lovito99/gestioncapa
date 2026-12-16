@@ -137,6 +137,8 @@ export interface ClaseParticipante {
   horaFin: string
   lugar: string
   estado: EstadoClase
+  /** Motivo que escribió quien canceló la sesión */
+  motivoCancelacion?: string | null
   /** Fecha-hora ISO 8601 en que registró su asistencia, `null` si aún no la registra */
   miAsistencia: string | null
   modalidad?: ModalidadSesion

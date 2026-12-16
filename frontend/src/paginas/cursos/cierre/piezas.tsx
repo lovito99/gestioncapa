@@ -27,8 +27,9 @@ export function Celda({ children, className }: { children: ReactNode; className?
 export function Tabla({ cabeceras, children }: { cabeceras: string[]; children: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-line bg-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
-      <table className="w-full min-w-180">
-        <thead className="bg-surface-3">
+      {/* En celular (Figma) cada fila es una tarjeta */}
+      <table role="table" className="w-full max-sm:block sm:min-w-180 max-sm:[&_tbody]:block max-sm:[&_td]:p-0 max-sm:[&_tbody_tr]:flex max-sm:[&_tbody_tr]:flex-col max-sm:[&_tbody_tr]:items-start max-sm:[&_tbody_tr]:gap-1 max-sm:[&_tbody_tr]:p-4">
+        <thead className="bg-surface-3 max-sm:sr-only">
           <tr>
             {cabeceras.map((c) => (
               <th key={c} className={th}>

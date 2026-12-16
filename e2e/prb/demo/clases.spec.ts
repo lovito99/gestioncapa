@@ -70,8 +70,8 @@ test('CLA-04: inscribe un agremiado y evita duplicados o cuentas inexistentes', 
 test('CLA-05: muestra asistencia y el estado vacío de una clase sin inscritos', async ({ page }) => {
   await page.getByRole('link', { name: 'Ver detalle de Seguridad y salud en el trabajo' }).click()
   await page.getByRole('link', { name: 'Ver asistencia' }).click()
-  await expect(page.getByRole('heading', { name: 'Asistencia', exact: true })).toBeVisible()
-  await expect(page.getByRole('row').filter({ hasText: cuentas.part.email })).toContainText('Presente')
+  await expect(page.getByRole('heading', { name: /^Asistencia( de la sesión)?$/ })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'María Fernanda' })).toContainText('Presente')
   await page.goto(rutas.asistencia('c-2'))
   await expect(page.getByRole('heading', { name: 'Esta clase aún no tiene agremiados inscritos' })).toBeVisible()
   await page.getByRole('link', { name: 'Ir a inscribir agremiados' }).click()

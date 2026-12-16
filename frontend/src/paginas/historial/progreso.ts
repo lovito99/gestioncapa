@@ -11,6 +11,7 @@ const sesiones = (n: number) => (n === 1 ? '1 sesión' : `${n} sesiones`)
  */
 export function queTeFalta(curso: CursoHistorial): Aviso | null {
   if (curso.estado==='CANCELADA') return {tono:'advertencia',texto:'Tu reserva venció y el cupo se liberó. Revisa el catálogo si deseas inscribirte de nuevo.'}
+  if (curso.estado === 'PENDIENTE_VERIFICACION') return { tono: 'advertencia', texto: 'El CPPP revisará tu habilitación para confirmar la inscripción.' }
   if (curso.estado === 'PENDIENTE_PAGO') return { tono: 'advertencia', texto: 'Tu vacante está reservada. La inscripción se confirmará cuando se confirme el pago.' }
   if (curso.certificados.some((c) => c.estado === 'VALIDO')) return null
   const requisito = curso.requisitoAsistencia

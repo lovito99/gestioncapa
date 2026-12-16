@@ -56,9 +56,15 @@ export async function flujoCatalogo(page: Page, admin: Parameters<typeof entrar>
   await page.getByRole('combobox', { name: 'Modalidad' }).selectOption('VIRTUAL')
   await expect(page).toHaveURL(url => url.searchParams.get('modalidad') === 'VIRTUAL' && !url.searchParams.has('pagina'))
   await expect(page.getByRole('status')).toContainText('de 4 cursos')
+  // Con el Figma 14/12 las categorías son botones; la pantalla anterior usa una lista
+  const botones = page.getByRole('group', { name: 'Categoría o costo' })
+  const conBotones = await botones.isVisible()
   const masFiltros = page.getByRole('button', { name: 'Más filtros' })
-  if (await masFiltros.isVisible()) await masFiltros.click()
-  await page.getByRole('combobox', { name: 'Categoría' }).selectOption(categoria)
+  if (conBotones) await botones.getByRole('button', { name: categoria, exact: true }).click()
+  else {
+    if (await masFiltros.isVisible()) await masFiltros.click()
+    await page.getByRole('combobox', { name: 'Categoría' }).selectOption(categoria)
+  }
   await expect(page).toHaveURL(url => url.searchParams.get('modalidad') === 'VIRTUAL' && url.searchParams.get('categoria') === categoria)
   await expect(page.getByRole('status')).toContainText('de 4 cursos')
   await expect(page.getByText('Página 1 de 1')).toBeVisible()
@@ -67,7 +73,8 @@ export async function flujoCatalogo(page: Page, admin: Parameters<typeof entrar>
   await expect(page.getByRole('button', { name: 'Limpiar filtros' })).toHaveCount(0)
   await expect(page.getByRole('searchbox', { name: 'Buscar curso' })).toHaveValue('')
   await expect(page.getByRole('combobox', { name: 'Modalidad' })).toHaveValue('')
-  if (await masFiltros.isVisible()) await expect(page.getByRole('combobox', { name: 'Categoría' })).toHaveValue('')
+  if (conBotones) await expect(botones.getByRole('button', { name: 'Todos', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  else if (await masFiltros.isVisible()) await expect(page.getByRole('combobox', { name: 'Categoría' })).toHaveValue('')
   await buscar(fixtures[8]!.titulo)
   await expect(page.getByRole('status')).toContainText('No hay cursos que coincidan')
   await buscar(fixtures[7]!.titulo)

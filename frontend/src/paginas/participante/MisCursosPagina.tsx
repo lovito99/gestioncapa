@@ -93,7 +93,7 @@ function TarjetaCurso({ curso }: { curso: CursoInscrito }) {
         </h2>
         {curso.estadoConvocatoria === 'CANCELADA' || curso.estadoConvocatoria === 'POSTERGADA' ?
           <Etiqueta tono="advertencia">{curso.estadoConvocatoria === 'CANCELADA' ? 'Curso cancelado' : 'Curso postergado'}</Etiqueta> :
-        curso.estado==='CANCELADA'?<Etiqueta tono="advertencia">Reserva cancelada</Etiqueta>:curso.estado === 'PENDIENTE_PAGO' ? <Etiqueta tono="advertencia">Pendiente de pago</Etiqueta> : <>
+        curso.estado==='CANCELADA'?<Etiqueta tono="advertencia">Reserva cancelada</Etiqueta>:curso.estado === 'PENDIENTE_PAGO' ? <Etiqueta tono="advertencia">Pendiente de pago</Etiqueta> : curso.estado === 'PENDIENTE_VERIFICACION' ? <Etiqueta tono="advertencia">Pendiente de verificación</Etiqueta> : <>
           {curso.pagoPendiente && <Etiqueta tono="advertencia">Pendiente de pago</Etiqueta>}
           <Etiqueta tono={terminado ? 'exito' : 'marca'}>{terminado ? 'Terminado' : grabado ? 'Aula grabada' : 'En curso'}</Etiqueta>
         </>}

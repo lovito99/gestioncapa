@@ -25,12 +25,18 @@ export type Curso = {
   miPrecio?: MiPrecio | null;
   /** HU-60: fecha límite de pago del curso; `cupoLiberado` indica que quien consulta lo perdió al vencer. */
   plazoPago?: PlazoPago | null;
+  /** HU-38: curso que hay que terminar antes de inscribirse. */
+  cursoPrevio?: { id: string; titulo: string; cumplido: boolean } | null;
+  /** Figma 14/12: «Inscripciones hasta» (ISO); sin definir se usa el inicio del curso. */
+  cierreInscripciones?: string | null;
+  /** Se envía cuando las inscripciones cerraron, para escribirle al instructor. */
+  instructorContacto?: { correo: string; celular: string | null } | null;
   impedimentoInscripcion?: { codigo: string; mensaje: string };
   id: string; titulo: string; descripcion: string; instructorId: string; instructorNombre: string;
   horasLectivas: number; modalidad: ModalidadCurso; costo: number; cupos: number;
   categoria: string; fechaInicio: string | null; fechaFin: string | null; cuposDisponibles: number; inscrito?: boolean;
   tipoCertificado: 'PARTICIPACION' | 'APROBACION'; notaMinima: number; estado: 'BORRADOR' | 'PUBLICADO' | 'CERRADO';
-  estadoInscripcion?: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'CANCELADA' | null;
+  estadoInscripcion?: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION' | 'CANCELADA' | null;
   accesoContenido?: boolean;
   miInscripcion?: { intentoId:string;modalidadCobro:ModalidadCobro;importeCentimos:number;moneda:'PEN';plazoPagoMinutos:number|null;
     inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
@@ -49,7 +55,7 @@ export type SalaSesion = { grabacionPrevista: boolean; pantallaPermitida: boolea
 export type SesionEntrada = { nombre: string; fecha: string; horaInicio: string; horaFin: string; lugar: string; modalidad: ModalidadSesion
   sede?: string; aula?: string; encargadoId?: string | null; qrRotatorio?: boolean; sala?: SalaSesion }
 /** `reunion` solo llega a quien gestiona el curso o tiene acceso a él (HU-36). */
-export type SesionCurso = Omit<SesionEntrada, 'qrRotatorio'> & { id: string; cursoId?: string; qrRotatorio?: boolean | null; estado: 'PROGRAMADA' | 'CANCELADA'; reunion: { identificador: string; estado: string } | null }
+export type SesionCurso = Omit<SesionEntrada, 'qrRotatorio'> & { motivoCancelacion?: string | null; id: string; cursoId?: string; qrRotatorio?: boolean | null; estado: 'PROGRAMADA' | 'CANCELADA'; reunion: { identificador: string; estado: string } | null }
 export type AsistenciaCurso = { totalSesiones: number; presentes: number; porcentaje: number; requisitoAsistencia: number; cumpleAsistencia: boolean }
 export type DetalleCurso = Curso & { modulos: ModuloCurso[]; sesiones: SesionCurso[] }
 export type EvaluacionCertificacion = { nota: number | null; aprobado: boolean; avanceCompleto: boolean }
@@ -68,6 +74,7 @@ export type CursoEntrada = Pick<Curso, 'titulo' | 'descripcion' | 'instructorId'
   categoria?: string; fechaInicio?: string | null; fechaFin?: string | null;
   notaMinima?: number; modulos: ModuloEntrada[]
   cupoMinimo?: number | null; fechaCorte?: string | null;
+  cierreInscripciones?: string | null;
 }
 /** Categorías que ofrece el formulario de curso; pendientes de confirmar con el CPPP */
 export const CATEGORIAS_CURSO = ['Educación', 'Evaluación', 'Didáctica', 'Gestión escolar', 'Tecnología educativa', 'Seguridad y salud', 'General']
@@ -85,7 +92,7 @@ export function leerPdfBase64(archivo: File): Promise<string> {
   })
 }
 export type MaterialEntrada = { titulo: string } & ({ tipo: 'PDF'; contenidoBase64: string } | { tipo: 'ENLACE' | 'VIDEO'; url: string })
-export type FiltrosCatalogo = { buscar?: string; modalidad?: string; categoria?: string; cobro?: string; pagina?: number; tamanoPagina?: number }
+export type FiltrosCatalogo = { buscar?: string; modalidad?: string; categoria?: string; cobro?: string; etiqueta?: string; pagina?: number; tamanoPagina?: number }
 /** Portada que se sube con el curso: JPG, PNG o WebP de hasta 1 MB (SCRUM-182). */
 export type PortadaEntrada = { nombre: string; tipo: 'image/jpeg' | 'image/png' | 'image/webp'; contenidoBase64: string }
 /** Enlace para compartir que abre la ficha pública del curso. */
@@ -139,7 +146,7 @@ export const cursos = {
   publico: async (filtros: FiltrosCatalogo) => (await api.get<PaginaCatalogo<CursoPublico>>('/publico/cursos', { params: filtros })).data,
   catalogo: async (filtros: FiltrosCatalogo) => (await api.get<PaginaCatalogo>('/catalogo/cursos/pagina', { params: filtros })).data,
   inscribirme: async (id: string, versionCobro?: number, tipoPrecio?: MiPrecio['tipo']) =>
-    (await api.post<{ cursoId: string; estado: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO'; yaInscrito: boolean }>(
+    (await api.post<{ cursoId: string; estado: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION'; yaInscrito: boolean }>(
       `/cursos/${id}/inscribirme`, { versionCobro, tipoPrecio })).data,
   programarSesion: async (id: string, entrada: SesionEntrada) => (await api.post<SesionCurso>(`/cursos/${id}/sesiones`, entrada)).data,
   /** Editar una sesión: es una clase del curso, se guarda con `PUT /clases/:id`. */

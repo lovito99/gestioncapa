@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
 import { useEnlaceCuenta } from '@/auth/useEnlaceCuenta'
 import { PaginaPublica } from '@/components/layout/Pagina'
+import { FondoCppp } from '@/components/layout/FondoCppp'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { Campo } from '@/components/ui/Campo'
@@ -54,12 +55,12 @@ export function RecuperarPagina() {
   const cambiada = token === null && estado === 'confirmado'
   const vencido = estado === 'vencido'
   const titulo = enviado ? 'Revisa tu correo' : cambiada ? 'Contraseña actualizada'
-    : token !== null || vencido ? 'Nueva contraseña' : '¿Olvidaste tu contraseña?'
+    : token !== null || vencido ? 'Nueva contraseña' : enviado ? 'Revisa tu correo' : '¿Olvidaste tu contraseña?'
   const tarjeta = 'space-y-4 rounded-xl border border-line bg-white p-5'
   const pie = 'flex flex-col gap-3 sm:flex-row sm:justify-end'
   const volver = <Link to="/login" className="inline-flex h-10 items-center justify-center rounded-lg px-5 text-sm font-semibold text-brand ring-1 ring-brand ring-inset hover:bg-brand-soft">Volver a iniciar sesión</Link>
 
-  return <PaginaPublica><main className="mx-auto w-full max-w-120 space-y-5 px-4 py-8 wrap-anywhere sm:py-12">
+  return <PaginaPublica><div className="relative isolate flex-1"><FondoCppp /><main className="mx-auto w-full max-w-120 space-y-5 px-4 py-8 wrap-anywhere sm:py-12">
     {!enviado && !cambiada && <EnlaceVolver to="/login">Volver a iniciar sesión</EnlaceVolver>}
     <div>
       <h1 className="font-serif text-2xl font-bold text-ink">{titulo}</h1>
@@ -98,5 +99,5 @@ export function RecuperarPagina() {
     {!cambiada && <p className="text-sm text-muted">
       <a className="font-semibold text-brand underline" href={`https://wa.me/51${CPPP.whatsapp}?text=${mensaje}`} target="_blank" rel="noreferrer">Solicitar ayuda al CPPP</a>
     </p>}
-  </main></PaginaPublica>
+  </main></div></PaginaPublica>
 }

@@ -1,5 +1,7 @@
 import { categoriasCatalogo } from '@/servicios/cursos'
 import { crearCursosDemo } from './cursosDemo'
+import { cursoPrevioDemo } from './cursoPrevio'
+import { padronDemo } from './padron'
 import { academicoPorUsuario } from './academico'
 import { http, HttpResponse } from 'msw'
 import { usuarios, clases, asistencias, participantes, inscripciones } from './datos'
@@ -45,6 +47,7 @@ function sesionesDe(cursoId: string): SesionCurso[] {
       // La demo no simula salas: las sesiones con sala aparecen como «se habilita al iniciar».
       const extra = c as Partial<Pick<SesionCurso, 'sede' | 'aula' | 'encargadoId' | 'qrRotatorio' | 'sala'>>
       return { id: c.id, nombre: c.nombre, fecha: c.fecha, horaInicio: c.horaInicio, horaFin: c.horaFin, lugar: c.lugar, estado: c.estado, modalidad,
+        motivoCancelacion: (c as { motivoCancelacion?: string | null }).motivoCancelacion,
         sede: extra.sede, aula: extra.aula, encargadoId: extra.encargadoId, qrRotatorio: extra.qrRotatorio, sala: extra.sala,
         reunion: modalidad === 'PRESENCIAL' ? null : { identificador: `demo-${c.id}`, estado: 'programada' } }
     })
@@ -62,6 +65,8 @@ function filaCierre(curso: DetalleCurso, agremiadoId: string): FilaCierre {
   const nombre = participantes.find(p => p.id === agremiadoId)?.nombre ?? usuarios.find(u => u.id === agremiadoId)?.nombre ?? agremiadoId
   return { agremiado: { id: agremiadoId, nombre }, presentes, sesiones, porcentaje, cumple: sesiones > 0 && porcentaje >= curso.requisitoAsistencia }
 }
+
+const inscripcionesCerradas = (curso: DetalleCurso) => Boolean(curso.cierreInscripciones && new Date(curso.cierreInscripciones) < new Date())
 
 export function estadoInscripcionDemo(curso: DetalleCurso, usuarioId: string) {
   if (!inscripcionesCursosDemo.get(curso.id)?.has(usuarioId)) return null
@@ -102,7 +107,8 @@ function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
   const sesiones = sesionesDe(curso.id)
   // HU-36: `curso.modalidad` guarda la planificada; la respuesta la clasifica por sesiones.
   const modalidad = modalidadDerivada(sesiones.filter(s => s.estado === 'PROGRAMADA').map(s => s.modalidad), curso.modalidad)
-  return { ...curso,plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
+  const instructor = inscripcionesCerradas(curso) ? usuarios.find(u => u.id === curso.instructorId) : null
+  return { ...curso, instructorContacto: instructor ? { correo: instructor.email, celular: instructor.celular ?? null } : null,cursoPrevio: cursoPrevioDemo(curso.id, usuarioId, cursosSimulados),plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
     miInscripcion: pago ? { intentoId: pago.id, modalidadCobro: modalidadCobroDe(curso), importeCentimos: pago.importeCentimos, moneda: 'PEN', plazoPagoMinutos: curso.plazoPagoMinutos ?? null,
       inscritoEn: new Date().toISOString(), venceEn: pago.venceEn ?? null, pagoId: pago.id, estado: estadoInscripcion ?? 'EN_CURSO', estadoFinanciero: pago.estado === 'PAGADO' ? 'PAGADO' : 'PENDIENTE' } : null,
     accesoContenido: estadoInscripcion === 'PENDIENTE_PAGO' ? false : curso.accesoContenido }
@@ -174,6 +180,15 @@ function detalle(request: Request, id: string) {
   return { curso, usuario: auth.usuario! }
 }
 export const sesionesDeCurso = sesionesDe
+/** Cancela una sesión de ejemplo (no es una clase); devuelve `false` si no existe. */
+export function cancelarSesionDemo(sesionId: string, motivo: string) {
+  const demo = [...sesionesDemo.values()].flat().find(s => s.sesion.id === sesionId)
+  if (demo) Object.assign(demo.sesion, { estado: 'CANCELADA', motivoCancelacion: motivo || null })
+  return Boolean(demo)
+}
+/** Si el agremiado figura presente en una sesión de ejemplo (no son clases). */
+export const presenteEnSesionDemo = (cursoId: string, sesionId: string, agremiadoId: string) =>
+  sesionesDemo.get(cursoId)?.some(s => s.sesion.id === sesionId && s.presentes.includes(agremiadoId)) ?? false
 const titulo = z.string().trim().min(1).max(160)
 const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 /** S3 6.1: campos nuevos opcionales (sede, aula, encargado, QR rotatorio y reglas de la sala). */
@@ -191,6 +206,7 @@ const esquema = z.object({
   plazoPagoMinutos: z.number().int().min(1).max(525600).nullable().optional(),
   categoria: z.string().trim().min(1).max(80).default('General'),
   fechaInicio: fechaOpcional, fechaFin: fechaOpcional,
+  cierreInscripciones: z.iso.datetime({ offset: true }).nullable().optional(),
   titulo, descripcion: z.string().trim().max(5000).default(''), instructorId: z.string(),
   horasLectivas: z.number().positive().max(10000), modalidad: z.enum(modalidadesCurso),
   costo: z.number().min(0).max(9999999999.99).multipleOf(0.01), precioGeneral: z.number().min(0).max(9999999999.99).multipleOf(0.01).optional(),
@@ -232,14 +248,17 @@ function resumenPublico(curso: DetalleCurso) {
     precioGeneral: curso.precioGeneral ?? costo, portadaUrl: curso.portadaUrl ?? null, admiteExternos: true,
     plazoPagoMinutos: curso.plazoPagoMinutos ?? null, versionCobro: curso.versionCobro ?? 1 }
 }
+/** HU-15 · Etiquetas marcadas en cada curso. */
+export const etiquetasPorCursoDemo = new Map<string, string[]>()
+
 function catalogoPaginado(request: Request, publico = false, usuarioId = '') {
-  const consulta = z.object({ buscar: z.string().trim().max(160).default(''), categoria: z.string().min(1).max(80).optional(), modalidad: z.enum(modalidadesCurso).optional(), cobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(), pagina: z.coerce.number().int().min(1).max(100000).default(1), tamanoPagina: z.coerce.number().int().min(1).max(50).default(6) }).strict().safeParse(Object.fromEntries(new URL(request.url).searchParams))
+  const consulta = z.object({ buscar: z.string().trim().max(160).default(''), categoria: z.string().min(1).max(80).optional(), modalidad: z.enum(modalidadesCurso).optional(), cobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(), etiqueta: z.string().min(1).max(80).optional(), pagina: z.coerce.number().int().min(1).max(100000).default(1), tamanoPagina: z.coerce.number().int().min(1).max(50).default(6) }).strict().safeParse(Object.fromEntries(new URL(request.url).searchParams))
   if (!consulta.success) return error(422, 'Revisa los filtros y la página solicitada.')
-  const { buscar, categoria, modalidad, cobro, pagina, tamanoPagina } = consulta.data
+  const { buscar, categoria, modalidad, cobro, etiqueta, pagina, tamanoPagina } = consulta.data
   const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })
   const publicados = cursosSimulados.filter(c => c.estado === 'PUBLICADO' && (!publico || !c.fechaFin || c.fechaFin >= hoy))
-  const filtrados = publicados.filter(c => normalizar(c.titulo).includes(normalizar(buscar)) && (!categoria || c.categoria === categoria) && (!modalidad || disponibilidad(c).modalidad === modalidad) && (!cobro || modalidadCobroDe(c) === cobro)).sort((a,b) => Number(b.id)-Number(a.id))
+  const filtrados = publicados.filter(c => normalizar(c.titulo).includes(normalizar(buscar)) && (!categoria || c.categoria === categoria) && (!etiqueta || etiquetasPorCursoDemo.get(c.id)?.includes(etiqueta)) && (!modalidad || disponibilidad(c).modalidad === modalidad) && (!cobro || modalidadCobroDe(c) === cobro)).sort((a,b) => Number(b.id)-Number(a.id))
   return HttpResponse.json({ items: filtrados.slice((pagina-1)*tamanoPagina,pagina*tamanoPagina).map(c => publico ? resumenPublico(disponibilidad(c, '')) : disponibilidad(c, usuarioId)), total: filtrados.length, pagina, tamanoPagina, totalPaginas: Math.ceil(filtrados.length/tamanoPagina), categorias: [...categoriasCatalogo] })
 }
 
@@ -249,7 +268,7 @@ function alcanceCertificacion(curso: DetalleCurso) {
     ? error(409, 'Esta entrega emite constancias gratuitas sin examen.', 'CERTIFICACION_FUERA_ALCANCE') : null
 }
 
-export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PAGO'>()
+export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION'>()
 {
   // Pagos de ejemplo para la bandeja del administrador (Figma S3 8.1)
   const porTitulo = (texto: string) => cursosSimulados.find(c => c.titulo.includes(texto))!
@@ -422,13 +441,19 @@ export const handlersCursos = [
       return error(409, 'Las condiciones cambiaron. Recarga el curso y confírmalas antes de inscribirte.', 'COBRO_MODIFICADO')
     }
     if (!yaInscrito && modalidadCobroDe(curso) === 'PREVIO' && pagoCerrado(curso.id)) return error(409, 'El plazo para pagar este curso ya terminó.', 'PAGO_CERRADO')
+    if (!yaInscrito && inscripcionesCerradas(curso)) return error(409, 'Las inscripciones cerraron. Comunícate con el instructor.', 'INSCRIPCIONES_CERRADAS')
+    const previo = cursoPrevioDemo(curso.id, auth.usuario!.id, cursosSimulados)
+    if (!yaInscrito && previo && !previo.cumplido) return error(409, `Primero debes terminar el curso «${previo.titulo}».`, 'CURSO_PREVIO_PENDIENTE')
     if (!yaInscrito && inscritos.size >= curso.cupos) return error(409, 'El curso está sin cupos. Elige otra capacitación.', 'SIN_CUPOS')
+    // HU-33: sin respuesta del padrón queda pendiente; no habilitado o no encontrado se rechaza sin decir el motivo
+    const padron = padronDemo.get(auth.usuario!.id)
+    if (!yaInscrito && padron === 'NO_HABILITADO') return error(403, 'No podemos completar tu inscripción. Acércate al CPPP para revisar tu situación.', 'NO_HABILITADO')
     inscritos.add(auth.usuario!.id); inscripcionesCursosDemo.set(curso.id, inscritos)
     if (curso.id === idCursoAulaDemo && avanceAulaDemo(auth.usuario!.id) === undefined) guardarAvanceAulaDemo(auth.usuario!.id, 0)
     if (!yaInscrito) {
       registrarFechaInscripcion(curso.id, auth.usuario!.id)
       const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
-      estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
+      estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, padron === 'SIN_RESPUESTA' ? 'PENDIENTE_VERIFICACION' : pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
       cuposLiberados.delete(`${curso.id}:${auth.usuario!.id}`)
       if (pagoPrevio) {
         const pago = crearPago({ cursoId: curso.id, cursoTitulo: curso.titulo, usuarioId: auth.usuario!.id, importeCentimos: Math.round((precio?.importe ?? curso.costo) * 100), plazoMinutos: curso.plazoPagoMinutos ?? 4320 })
