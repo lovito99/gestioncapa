@@ -42,15 +42,20 @@ test('PRG-10: la coordinadora crea, edita y cancela una clase con el backend rea
   await expect(fila.getByRole('link', { name: `Editar ${claseNueva.nombre}`, exact: true })).toHaveCount(0)
 })
 
-test('HU-24: el instructor reprograma y cancela con motivo, incluso el enlace guardado al QR queda bloqueado', async ({ page }) => {
-  const nombre = 'Taller HU-24'
+test('HU-24: el instructor reprograma y cancela con motivo, incluso el enlace guardado al QR queda bloqueado', async ({ page }, intento) => {
+  // La BD conserva las clases si un intento falla antes de cancelarlas.
+  const indice = intento.repeatEachIndex * (intento.project.retries + 1) + intento.retry
+  const nombre = `Taller HU-24 (${indice})`
+  const fecha = (dia: number) => new Date(Date.UTC(2036, 3, dia + 2 * indice)).toISOString().slice(0, 10)
+  const nuevaFecha = fecha(11)
   await entrar(page, cuentas.coord)
   await page.goto(rutas.nueva)
-  await completarClase(page, { ...claseNueva, nombre, fecha: '2036-04-10' })
+  await completarClase(page, { ...claseNueva, nombre, fecha: fecha(10) })
   await page.getByRole('checkbox', { name: 'Permitir también el QR rotatorio' }).check()
   await page.getByRole('button', { name: 'Guardar clase' }).click()
   await expect(page).toHaveURL(rutas.clases)
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  // El aviso de creación puede cubrir el botón mientras el puntero está encima.
+  await page.getByRole('button', { name: 'Cerrar sesión' }).press('Enter')
   await expect(page).toHaveURL(rutas.login)
   await entrar(page, cuentas.instr)
   await page.goto(rutas.instructor)
@@ -60,12 +65,12 @@ test('HU-24: el instructor reprograma y cancela con motivo, incluso el enlace gu
   const dialogo = page.getByRole('alertdialog')
   const guardar = dialogo.getByRole('button', { name: 'Guardar horario' })
   await expect(guardar).toBeDisabled()
-  await dialogo.getByLabel('Nueva fecha').fill('2036-04-11')
+  await dialogo.getByLabel('Nueva fecha').fill(nuevaFecha)
   await guardar.click()
   await expect(dialogo).toHaveCount(0)
   await page.reload()
   await fila.getByRole('button', { name: 'Reprogramar' }).click()
-  await expect(dialogo.getByLabel('Nueva fecha')).toHaveValue('2036-04-11')
+  await expect(dialogo.getByLabel('Nueva fecha')).toHaveValue(nuevaFecha)
   await dialogo.getByRole('button', { name: 'Volver' }).click()
   await fila.getByRole('button', { name: 'Cancelar sesión' }).click()
   const confirmar = dialogo.getByRole('button', { name: 'Sí, cancelar sesión' })
