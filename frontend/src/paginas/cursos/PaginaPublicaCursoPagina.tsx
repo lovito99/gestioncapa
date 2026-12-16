@@ -4,7 +4,6 @@ import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
-import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
@@ -93,7 +92,6 @@ function TarjetaPrecio({ curso }: { curso: CursoPublicoDetalle }) {
         </div>}
       {!curso.admiteExternos && curso.precioGeneral != null && <p className="text-xs text-muted">La inscripción con tarifa general todavía no está disponible.</p>}
       {cobro === 'PREVIO' && <Aviso tipo="advertencia" titulo="Pago antes de llevar el curso">Al inscribirte tendrás {plazo} para pagar. Mientras tanto no podrás ver el contenido ni registrar asistencia.</Aviso>}
-      <EnlacesLegales />
       {cobro === 'CERTIFICADO' && <Aviso titulo="Pagas solo el certificado">Llevas el curso gratis. Pagas la constancia al terminar, si cumples los requisitos.</Aviso>}
       {cobro === 'GRATUITO' && <Aviso tipo="exito" titulo="Curso gratuito">Ni la inscripción ni la constancia requieren pago.</Aviso>}
       {curso.vigente === false
@@ -101,7 +99,7 @@ function TarjetaPrecio({ curso }: { curso: CursoPublicoDetalle }) {
         : <Boton onClick={inscribirme} disabled={sinCupos} className="h-12 w-full text-base sm:h-10 sm:text-sm">{sinCupos ? 'Sin cupos' : 'Inscribirme'}</Boton>}
       {!usuario && curso.vigente !== false && !sinCupos && <p className="text-center text-xs leading-4 text-muted">Te pediremos iniciar sesión o crear tu cuenta y volverás a este curso.</p>}
       {cobro !== 'GRATUITO' && <p className="text-xs leading-4 text-muted">Formas de pago: tarjeta o Yape (en línea), transferencia BCP o efectivo en la sede.</p>}
-      <EnlaceTerminos className="text-sm font-semibold text-brand underline" />
+      <EnlacesLegales />
     </section>
   )
 }

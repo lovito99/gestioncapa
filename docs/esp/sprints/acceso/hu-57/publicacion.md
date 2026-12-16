@@ -13,6 +13,11 @@ revisar el paquete descrito en [SPEC.md](SPEC.md) y usar
 CPPP del texto exacto. [publicacion.ejemplo.json](publicacion.ejemplo.json)
 es un borrador que no se puede activar como aprobado.
 
+El validador rechaza los marcadores del borrador en la referencia de aprobación,
+las versiones, los títulos y el contenido de ambos documentos. Esto incluye
+`PENDIENTE-CPPP`, `borrador-hu57-`, `BORRADOR GENERADO` y `[CPPP:`. El operador
+debe contrastar la referencia y ambos textos con la aprobación del CPPP.
+
 No ejecutar las instrucciones SQL del flujo anterior sobre
 `documentosConsentimiento`: no activan el paquete legal vigente.
 No se transfieren ni inventan aceptaciones entre ambos modelos.

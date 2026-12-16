@@ -176,3 +176,40 @@ de destino. No marcar criterios completos por descubrimiento de tests o tipos co
   Lint sin errores, con tres advertencias existentes en el árbol fusionado.
   Validación estática de las 53 migraciones sin versiones duplicadas y
   `git diff --check` aprobados; no se conectó a PostgreSQL ni Redis.
+
+## Revisión local del 16 de diciembre de 2026
+
+Sobre `4bff87b` se revisaron las altas, la evidencia transaccional, la consulta en
+hora de Lima, la autorización, la lectura y el reingreso. Se mantuvieron las
+migraciones y el contenido del borrador. Los resultados corresponden a los
+archivos presentes en esta copia con Node 26.13.1 y npm 11.20.0.
+
+- C57-01/06. Las pruebas de contrato cubren ambos tipos de registro. Las de
+  React con happy-dom y respuesta simulada 409 comprueban el bloqueo con una
+  sola decisión, la conservación del perfil y el reinicio de las dos casillas
+  antes de enviar la nueva revisión. Se alineó el mensaje de tratamiento de
+  datos con la API. El primer ensayo del formulario requirió simular la edición
+  con el setter nativo del navegador para que React detectara los cambios.
+- C57-03/07. Se reprodujeron enlaces duplicados en ambos detalles de curso y
+  pérdida de revisión entre documentos. Las pruebas pasan con un enlace por
+  texto en cada detalle y el pie, navegación dentro del paquete y rechazo de
+  revisiones inválidas o repetidas. La validación de publicación rechazó los
+  marcadores en metadatos tras reproducir que admitía `PENDIENTE-CPPP`.
+- C57-04/05/08. Se reprodujeron la pérdida del formulario al revalidar y del
+  destino de perfil o QR al renovar. Las pruebas comprueban la conservación
+  del formulario autorizado y el bloqueo ante cambio de revisión o error.
+  Invertir temporalmente la condición de aceptación hizo fallar los dos casos
+  de ruta protegida. Se restauró la condición y ambos pasaron.
+
+| Comprobación desde la raíz | Resultado |
+| --- | --- |
+| `npm test` | 733 backend, 212 frontend y 8 servidor web aprobadas. Node advirtió sobre localStorage sin archivo en las pruebas de mocks. |
+| `npm run typecheck -w backend` | Fuentes y pruebas aprobadas. |
+| `node_modules/.bin/tsc -p <config> --noEmit` | Aprobados `frontend/tsconfig.app.json`, `frontend/tsconfig.node.json` y `e2e/tsconfig.json`. |
+| `npm run lint -w frontend` | Sin errores. Tres advertencias previas en AuthContext.tsx, CursosPagina.tsx y pdfTexto.ts. |
+| `git diff --check` | Sin errores. |
+
+Los controles A, B y C siguen pendientes de integración con PostgreSQL y Redis,
+E2E y comprobación visual manual. La hora de Lima se revisó en el SQL sin
+ejecutarlo. También quedan pendientes el build manual, la migración y la
+publicación con aprobación institucional del CPPP.

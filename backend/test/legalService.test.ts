@@ -3,10 +3,38 @@ import { test } from "node:test";
 import { crearLegalService } from "../src/services/legal/legalService.js";
 import { prepararPublicacionLegal } from "../src/services/legal/publicacionLegalService.js";
 import { esquemaConsentimiento } from "../src/dto/legal/legalDto.js";
+import { esquemaRegistro } from "../src/dto/auth/authDto.js";
+import { esquemaAltaGoogle } from "../src/dto/auth/authGoogleDto.js";
 
 const revision = "57c54000-0000-4000-8000-000000000001";
 const texto = { version: "1", titulo: "Texto sintético", contenido: "Contenido exclusivo de prueba." };
 const artefacto = { revision, estado: "APROBADO", referenciaAprobacion: "ACTA-PRUEBA", terminos: texto, privacidad: texto };
+
+test("B1: registro clásico y Google requieren las dos decisiones y la revisión mostrada", () => {
+  const perfil = { dni: "00005702", nombres: "Prueba", apellidos: "Local", celular: "987654321" };
+  const decisiones = { aceptaTerminos: true, aceptaPrivacidad: true, revisionLegal: revision };
+  for (const [esquema, acceso] of [
+    [esquemaRegistro, { email: "prueba@prueba.local", password: "abcdefgh" }],
+    [esquemaAltaGoogle, { intento: "a".repeat(43) }]
+  ] as const) {
+    const entrada = { ...perfil, ...acceso, ...decisiones };
+    assert.ok(esquema.safeParse(entrada).success);
+    for (const cambio of [{ aceptaTerminos: false }, { aceptaPrivacidad: false }, { aceptaTerminos: undefined },
+      { aceptaPrivacidad: undefined }, { revisionLegal: undefined }, { revisionLegal: "v1" }, { aceptadaEn: "2026-12-01" }]) {
+      assert.equal(esquema.safeParse({ ...entrada, ...cambio }).success, false);
+    }
+  }
+});
+
+test("B7: el paquete no puede conservar los marcadores de aprobación, versión o título del borrador", () => {
+  for (const cambio of [
+    { referenciaAprobacion: "PENDIENTE-CPPP" },
+    { terminos: { ...texto, version: "borrador-hu57-1" } },
+    { privacidad: { ...texto, titulo: "[CPPP: completar]" } }
+  ]) {
+    assert.throws(() => prepararPublicacionLegal({ ...artefacto, ...cambio }), { name: "ZodError" });
+  }
+});
 
 test("B1: no se puede aceptar sin ambas decisiones o aportar identidad/fecha", () => {
   const entrada = { revisionLegal: revision, aceptaPrivacidad: true, aceptaTerminos: true };

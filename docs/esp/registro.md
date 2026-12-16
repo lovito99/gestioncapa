@@ -4,10 +4,9 @@
 
 Desde el enlace «Crear cuenta» del login, un docente registra DNI de ocho
 dígitos, nombres, apellidos, correo, celular y contraseña de al menos ocho
-caracteres, y acepta el aviso de privacidad institucional. El servidor crea
-exclusivamente un agremiado (`PARTICIPANTE` en la API, `participante` en SQL)
-en la organización `cpppOrganizacionId`, por defecto `1`, y devuelve una sesión
-JWT vigente. El acceso posterior por correo se conserva.
+caracteres. Debe aceptar los términos y consentir el tratamiento de sus datos
+personales. El servidor crea una cuenta de agremiado (`AGREMIADO` en la sesión,
+`agremiado` en SQL) y devuelve una sesión JWT vigente.
 
 No exige símbolos ni comprueba habilitación en el padrón. HU-33 y el docente
 externo de HU-43 corresponden al Sprint 3, fuera de esta historia. La cuenta
@@ -19,8 +18,8 @@ local no constituye evidencia de habilitación profesional.
   para evitar el truncado silencioso de bcrypt.
 - El nombre completo conserva nombres y apellidos, incluyendo el espacio entre ambos.
 - Los errores se muestran en español junto a cada campo y conservan el formulario.
-- El aviso enlaza a `https://www.cpppregion-cusco.com/privacidad.html`, según la
-  indicación del usuario durante esta implementación.
+- Cada casilla tiene un enlace independiente al texto de la revisión mostrada.
+  La lectura se abre en otra pestaña y no marca ninguna casilla.
 - DNI o correo existentes, incluidos roles distintos o cuentas inactivas,
   responden con el mismo aviso de cuenta existente. No informa cuál coincidió.
 - «Recuperar mi contraseña» abre `/recuperar`, que ofrece ayuda por el canal
@@ -107,11 +106,15 @@ omitirlos no crea cuenta. La revisión se comprueba dentro de la transacción de
 cuenta, auditoría, aceptación y vínculo Google. Ante 409 `VERSION_LEGAL_CAMBIO`
 se conservan los datos escritos y se vuelve a solicitar aceptación del texto nuevo.
 
-Los textos propios están en `/terminos` y `/privacidad`, con versión identificable
-y lectura histórica publicada. Enlaces también en pie y ambos detalles de curso.
+El pie y los detalles público y privado del curso enlazan a los textos vigentes
+en `/terminos` y `/privacidad`. Al pasar de un texto a otro desde la lectura se
+conserva la revisión mostrada mediante `?revision=<UUID v4>`. Una revisión
+vacía, repetida o mal formada muestra un error sin sustituir el texto por el vigente.
 Una cuenta histórica sin aceptación nueva, o con revisión sustituida, pasa por
 `/aceptar-condiciones`. Leer o cerrar sesión no acepta ni elimina datos. El guard
-backend aplica a AGREMIADO e INSTRUCTOR incluso con sesiones abiertas; ADMIN queda fuera.
+backend aplica a AGREMIADO e INSTRUCTOR incluso con sesiones abiertas. ADMIN queda fuera.
+La renovación conserva el destino privado en el estado de navegación, incluidos
+perfil y marcación por QR. El token del QR no se añade a la URL de aceptación.
 
 La auditoría anterior conserva sus filas. Nuevas altas referencian el archivo legal
 por revisión, y `aceptacionesLegales` conserva la primera hora del servidor en Lima.

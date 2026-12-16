@@ -26,11 +26,14 @@ export function RutaProtegida({ rol }: { rol?: Rol }) {
   if (expirada) return null
 
   // Se guarda también la query para no perder, p. ej., el token del QR escaneado
-  if (!usuario) return <Navigate to={loginDelCursoActual(ubicacion.pathname)} replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
+  const desde = ubicacion.pathname + ubicacion.search + ubicacion.hash
+  if (!usuario) return <Navigate to={loginDelCursoActual(ubicacion.pathname)} replace state={{ desde }} />
   if (rol && usuario.rol !== rol) return <Navigate to={inicioPorRol(usuario)} replace />
-  if (verificandoSesion) return <Cargando texto="Verificando sesión…" />
-  if (['AGREMIADO', 'INSTRUCTOR'].includes(usuario.rol) && (errorSesion || !consentimiento || consentimiento.requiereAceptacion)) {
-    return <Navigate to="/aceptar-condiciones" replace state={{ desde: ubicacion.pathname + ubicacion.search }} />
+  // Revalidar al recuperar el foco no debe desmontar formularios ya autorizados.
+  const pendiente = errorSesion || !consentimiento || consentimiento.requiereAceptacion
+  if (verificandoSesion && pendiente) return <Cargando texto="Verificando sesión…" />
+  if (pendiente && ['AGREMIADO', 'INSTRUCTOR'].includes(usuario.rol)) {
+    return <Navigate to="/aceptar-condiciones" replace state={{ desde }} />
   }
   return <Outlet />
 }

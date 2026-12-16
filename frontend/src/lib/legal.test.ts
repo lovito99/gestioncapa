@@ -7,10 +7,13 @@ import { CasillasLegales } from '@/components/legal/CasillasLegales'
 
 describe('HU-57: decisiones y navegación', () => {
   it('rechaza retornos externos, auth, barras invertidas y rutas ajenas', () => {
-    for (const valor of ['//otro.invalid', '//[', 'https://otro.invalid', '/\\otro.invalid', '/login', '/aceptar-condiciones', '/desconocido', null]) {
+    for (const valor of ['//otro.invalid', '//[', 'https://otro.invalid', '/\\otro.invalid', '/login', '/aceptar-condiciones', '/desconocido', '/asistencia/otra', '/perfil/otro', '/\t/[', null]) {
       expect(destinoLegalSeguro(valor, '/catalogo')).toBe('/catalogo')
     }
     expect(destinoLegalSeguro('/participante/clases/3?token=prueba', '/catalogo')).toBe('/participante/clases/3?token=prueba')
+  })
+  it.each(['/asistencia/marcar?token=prueba', '/perfil#datos', '/inicio'])('regresa a %s tras renovar', destino => {
+    expect(destinoLegalSeguro(destino, '/catalogo')).toBe(destino)
   })
   it('no admite una sola aceptación ni una versión no identificada en el alta', () => {
     const datos = { dni: '00000071', nombres: 'Prueba', apellidos: 'Local', email: 'prueba@prueba.local', celular: '987654321',
