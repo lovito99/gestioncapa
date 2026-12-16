@@ -49,7 +49,7 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-18 | Implementado | HU-26: eventos `event_sync` de Prosody, porcentaje mínimo por sesión y registro `VIRTUAL` que cuenta para el 80 %; verificado en local, pendiente en producción | 7 |
 | RF-19 | Demo | Avance/estado mostrado no sustituye persistencia y finalización de contenidos | 4 |
 | RF-20 | Pendiente | Faltan evaluaciones, respuestas, intentos y cálculo de notas en servidor | 4 |
-| RF-21 | Pendiente | Falta autorización auditada de intento adicional | 4 |
+| RF-21 | Implementado | [HU-30](esp/sprints/aprendizaje/hu-30/SPEC.md) permite autorizar un intento por agotamiento y registra el responsable, la fecha y el motivo. | 4 |
 | RF-22 | Parcial | HU-53 implementa adaptadores Izipay/Culqi, confirmación verificada e idempotencia; faltan cuentas/producto, comisión y recorridos sandbox acreditados | 5 |
 | RF-23 | Pendiente | Falta carga privada de voucher BCP, revisión, motivo y auditoría | 5 |
 | RF-24 | Parcial | HU-53 implementa efectivo ADMIN con referencia única y auditoría persistente; recorrido real local probado, activación operativa pendiente | 5 |

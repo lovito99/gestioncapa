@@ -1,3 +1,4 @@
+import { apiReal } from '../../ayud/rutas'
 import { irPorMenu } from '../../ayud/menu'
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
@@ -98,4 +99,59 @@ test('HU19-01 a HU19-09: autoría, dos intentos y certificado grabado con QR', a
   } finally {
     await anonimo.close()
   }
+})
+
+test('HU-30: instructor y administrador autorizan intentos individuales después del agotamiento', async ({ page, request, context }) => {
+  test.setTimeout(90000)
+  const { stdout } = await promisify(execFile)('node', ['--import', 'tsx', 'src/scripts/evaluacionDemoE2e.ts'], {
+    cwd: 'backend', env: { ...process.env, ...entornoBackendReal },
+  })
+  const { cursoId } = JSON.parse(stdout) as { cursoId: string }
+  const ruta = `/cursos/${cursoId}/evaluaciones`
+  const login = await request.post(apiReal + '/auth/login', { data: cuentas.instr })
+  const headers = { Authorization: 'Bearer ' + (await login.json()).token }
+  const creada = await request.post(apiReal + ruta + '/gestion', { headers, data: {
+    titulo: 'Comprensión lectora', oficial: false, leccionesIds: [],
+    preguntas: [{ enunciado: '¿Qué identifica el tema?', opciones: ['La idea central', 'El color del papel'], correcta: 0 }],
+  } })
+  expect(creada.status()).toBe(201)
+  const detalle = ruta + '/' + (await creada.json()).id
+  expect((await request.post(apiReal + detalle + '/publicar', { headers })).status()).toBe(200)
+  await entrar(page, cuentas.part)
+  await page.goto(detalle)
+  async function responder(opcion: string) {
+    await page.getByRole('radio', { name: opcion }).check()
+    await page.getByRole('button', { name: 'Enviar respuestas' }).click()
+  }
+  await responder('El color del papel')
+  await page.getByRole('button', { name: 'Rendir de nuevo' }).click()
+  await responder('El color del papel')
+  await expect(page.getByText('Intentos agotados')).toBeVisible()
+
+  for (const [cuenta, destino] of [[cuentas.instr, '/instructor' + ruta], [cuentaReal, '/admin' + ruta + '/configuracion']] as const) {
+    const gestor = await context.newPage()
+    await gestor.setViewportSize({ width: 360, height: 800 })
+    await entrar(gestor, cuenta)
+    await gestor.goto(destino)
+    const panel = gestor.getByRole('region', { name: 'Intentos adicionales' })
+    await expect(panel).toContainText('María Quispe')
+    await expect(panel).toContainText('Comprensión lectora')
+    await panel.getByRole('button', { name: 'Autorizar intento' }).click()
+    const dialogo = gestor.getByRole('alertdialog')
+    const confirmar = dialogo.getByRole('button', { name: 'Confirmar' })
+    await dialogo.getByLabel('Motivo').fill('   ')
+    await expect(confirmar).toBeDisabled()
+    await dialogo.getByLabel('Motivo').fill('Falla de conectividad verificada')
+    await confirmar.click()
+    await expect(panel.getByRole('status')).toContainText('Intento adicional autorizado')
+    await expect(panel.getByRole('button', { name: 'Autorizar intento' })).toHaveCount(0)
+    expect(await gestor.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await gestor.close()
+    await page.reload()
+    await expect(page.getByText('Falla de conectividad verificada')).toHaveCount(0)
+    await responder(cuenta === cuentaReal ? 'La idea central' : 'El color del papel')
+    await expect(page.getByText('Intentos agotados')).toBeVisible()
+  }
+  await expect(page.getByText('Nota del intento: 20/20.')).toBeVisible()
+  await expect(page.getByText('4 de 4')).toBeVisible()
 })

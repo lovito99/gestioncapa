@@ -8,6 +8,7 @@ import { Campo } from '@/components/ui/Campo'
 import { Entrada } from '@/components/ui/Entrada'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
+import { IntentosAdicionales } from './IntentosAdicionales'
 import { mensajeDeError } from '@/lib/api'
 import { evaluaciones, type PoliticaEvaluacion } from '@/servicios/evaluaciones'
 
@@ -32,6 +33,7 @@ export function PoliticaEvaluacionPagina() {
     {consulta.isPending ? <Cargando texto="Cargando configuración…" /> : consulta.isError ? (
       <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar la configuración.')} onReintentar={consulta.refetch} />
     ) : <PoliticaEvaluacionFormulario key={id} politica={consulta.data} guardar={entrada => cambio.mutateAsync(entrada)} />}
+    {consulta.isSuccess && usuario && <IntentosAdicionales key={`${id}-${usuario.id}`} cursoId={id} actorId={usuario.id} />}
   </section>
 }
 

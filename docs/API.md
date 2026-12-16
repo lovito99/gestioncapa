@@ -811,6 +811,32 @@ campos de vigencia, sin publicar nota ni DNI.
 
 [Especificación de HU-19](esp/sprints/aprendizaje/hu-19/SPEC.md).
 
+## HU-30 · Autorizar un intento adicional
+
+El administrador y el instructor asignado pueden consultar el listado y
+autorizar un intento en un curso publicado. Las dos rutas requieren sesión
+y usan `Cache-Control: no-store`. Un agremiado o instructor ajeno recibe 403.
+
+| Método y ruta | Contrato |
+| --- | --- |
+| `GET /api/cursos/:id/evaluaciones/intentos-agotados` | Parámetro opcional `pagina` a partir de 1. Devuelve `{ items, hayMas }` con hasta 20 elementos. Cada uno contiene `usuarioId`, `nombre`, `evaluacionId`, `titulo` e `intentosUsados`. |
+| `POST /api/cursos/:id/evaluaciones/:evaluacionId/intentos-adicionales` | Recibe `{ usuarioId, intentosUsados, motivo }` con ID de texto y el contador entero del listado. El motivo exige de 1 a 500 caracteres tras recortar espacios. Devuelve 201 con `{ autorizadoEn }` en fecha ISO. |
+
+El servidor verifica la inscripción y el agotamiento bajo el mismo bloqueo
+que la rendición. El contador identifica la entrega previa. Una autorización
+duplicada, un contador desactualizado o un resultado definitivo producen 409.
+Tras una interrupción, actualizar el listado antes de tomar otra decisión.
+Un motivo o cuerpo inválido devuelve 422.
+
+La migración `0062-intentosAdicionales.sql` registra cada decisión con el
+titular, la evaluación, el número de la entrega previa, el autorizador, la fecha
+y el motivo. El aula, el detalle y la entrega de HU-19 mantienen el máximo
+publicado. El estado incluye `intentosAdicionales` cuando se otorgó al menos
+uno y suma las autorizaciones al calcular `intentosRestantes`. El colegiado
+no recibe los datos de auditoría.
+
+[Especificación de HU-30](esp/sprints/aprendizaje/hu-30/SPEC.md).
+
 ## HU-17 · Contenido y avance del curso
 
 Las rutas siguientes están bajo `/api/cursos/:id/avance`. Las respuestas usan

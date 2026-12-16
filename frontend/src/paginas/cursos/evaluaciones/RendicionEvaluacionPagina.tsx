@@ -17,7 +17,7 @@ export function RendicionEvaluacionPagina() {
   const cache = useQueryClient()
   const base = ['evaluaciones', id, usuario?.id]
   const clave = [...base, evaluacionId]
-  const consulta = useQuery({ queryKey: clave, queryFn: () => evaluaciones.obtener(id, evaluacionId), retry: false })
+  const consulta = useQuery({ queryKey: clave, queryFn: () => evaluaciones.obtener(id, evaluacionId), retry: false, refetchOnWindowFocus: true })
   const perdioAcceso = esApiError(consulta.error) && [401, 403, 404].includes(consulta.error.status)
   async function enviar(entrada: IntentoEvaluacionEntrada) {
     try {
@@ -69,6 +69,7 @@ export function FormularioRendicion({ evaluacion, enviar, volver }: {
   const salida = useRef<HTMLDivElement>(null)
   const estadoLocal = conflicto ?? resultado?.estado
   const estado = estadoLocal && !evaluacion.estado.finalizado && estadoLocal.intentosUsados >= evaluacion.estado.intentosUsados
+    && (estadoLocal.intentosAdicionales ?? 0) >= (evaluacion.estado.intentosAdicionales ?? 0)
     ? estadoLocal : evaluacion.estado
   const puedeRendir = !evaluacion.bloqueada && !estado.finalizado && estado.intentosRestantes > 0 && evaluacion.preguntas.length > 0
   const completo = evaluacion.preguntas.every(pregunta => Boolean(respuestas[pregunta.id]))
@@ -124,8 +125,8 @@ export function FormularioRendicion({ evaluacion, enviar, volver }: {
       <EstadoRendicion evaluacion={{ ...evaluacion, estado }} />
     </section>
     <div ref={salida} tabIndex={-1} className="space-y-3 rounded-lg">
-      {resultado && <Resultado resultado={resultado} notaMinima={evaluacion.notaMinima} volver={volver} />}
-      {error && <Aviso tipo="error" titulo="No se pudo confirmar el envío">{error}</Aviso>}
+      {resultado && <Resultado resultado={{ ...resultado, estado }} notaMinima={evaluacion.notaMinima} volver={volver} />}
+      {error && (!conflicto || estado === conflicto) && <Aviso tipo="error" titulo="No se pudo confirmar el envío">{error}</Aviso>}
       {evaluacion.bloqueada && <Aviso tipo="info" titulo="Evaluación bloqueada">
         Completa todas las lecciones obligatorias para rendir la evaluación.
       </Aviso>}

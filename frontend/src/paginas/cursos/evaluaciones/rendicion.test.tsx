@@ -105,3 +105,25 @@ it('HU19-03: al perder acceso oculta las preguntas y la nota que ya estaban en p
     vi.unstubAllGlobals()
   }
 })
+
+it('HU-30: la autorización recibida con el resultado abierto permite rendir de nuevo', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const contenedor = document.createElement('div')
+  const raiz = createRoot(contenedor)
+  const agotado = { ...estado, mejorNota: 0, intentosUsados: 2, intentosRestantes: 0 }
+  const enviar = async () => ({ nota: 0, aprobado: false, estado: agotado })
+  try {
+    await act(() => raiz.render(<FormularioRendicion evaluacion={evaluacion} enviar={enviar} />))
+    await act(() => contenedor.querySelector<HTMLInputElement>('input[type="radio"]')!.click())
+    await act(async () => { contenedor.querySelector('form')!.requestSubmit() })
+    expect(contenedor.textContent).toContain('Intentos agotados')
+    const actualizado = { ...agotado, intentosAdicionales: 1, intentosRestantes: 1 }
+    await act(() => raiz.render(<FormularioRendicion evaluacion={{ ...evaluacion, estado: actualizado }} enviar={enviar} />))
+    expect(contenedor.textContent).toContain('2 de 3')
+    expect(contenedor.textContent).toContain('Rendir de nuevo')
+    expect(contenedor.textContent).not.toContain('Resultado final')
+  } finally {
+    await act(() => raiz.unmount())
+    vi.unstubAllGlobals()
+  }
+})

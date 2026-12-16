@@ -65,6 +65,8 @@ export const permisos: Permiso[] = [
   { metodo: 'POST', ruta: '/api/cursos/:id/avance/materiales/:materialId/progreso', acceso: ['AGREMIADO'], critica: true },
   { metodo: 'GET', ruta: '/api/cursos/:id/politica-evaluacion', acceso: ['ADMIN'] },
   { metodo: 'PATCH', ruta: '/api/cursos/:id/politica-evaluacion', acceso: ['ADMIN'], critica: true },
+  { metodo: 'GET', ruta: '/api/cursos/:id/evaluaciones/intentos-agotados', acceso: ['ADMIN', 'INSTRUCTOR'] },
+  { metodo: 'POST', ruta: '/api/cursos/:id/evaluaciones/:evaluacionId/intentos-adicionales', acceso: ['ADMIN', 'INSTRUCTOR'], critica: true },
   { metodo: 'GET', ruta: '/api/cursos/:id/evaluaciones/gestion', acceso: ['INSTRUCTOR'] },
   { metodo: 'POST', ruta: '/api/cursos/:id/evaluaciones/gestion', acceso: ['INSTRUCTOR'], critica: true },
   { metodo: 'PUT', ruta: '/api/cursos/:id/evaluaciones/:evaluacionId', acceso: ['INSTRUCTOR'], critica: true },
