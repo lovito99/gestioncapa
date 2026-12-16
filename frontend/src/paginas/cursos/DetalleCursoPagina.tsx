@@ -101,7 +101,9 @@ export function DetalleCursoPagina() {
             </>}
           </FilaDato>
         </dl>
-        {!grabado && <SesionesDetalle sesiones={sesiones} gestion={(usuario?.rol === 'ADMIN' || puedeAgregar) && curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA'} />}
+        {!grabado && <SesionesDetalle sesiones={sesiones}
+          usuarioForo={!modoDemoActivo && curso.accesoContenido && curso.estado !== 'BORRADOR' ? usuario?.id : undefined}
+          gestion={(usuario?.rol === 'ADMIN' || puedeAgregar) && curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA'} />}
         {!modoDemoActivo && !suspendido && curso.requisitosConfigurados && (puedeAgregar || (agremiado && inscripcionVigente && curso.accesoContenido !== false)) &&
           <TrabajoFinal key={`trabajo-${id}-${usuario.id}`} cursoId={id} usuarioId={usuario.id} docente={puedeAgregar} cerrado={curso.estado === 'CERRADO'} />}
         {agremiado && curso.inscrito && !suspendido && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}

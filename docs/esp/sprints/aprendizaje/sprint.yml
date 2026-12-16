@@ -53,3 +53,10 @@ historias:
     especificacion: hu-45/SPEC.md
     plan: hu-45/plan.md
     seguimiento: hu-45/todo.md
+  - id: HU-25
+    jira: SCRUM-18
+    titulo: Foro de preguntas por sesión
+    estado: implementada-pendiente-build
+    especificacion: hu-25/SPEC.md
+    plan: hu-25/plan.md
+    seguimiento: hu-25/todo.md

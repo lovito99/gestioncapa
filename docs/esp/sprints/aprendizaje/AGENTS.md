@@ -76,3 +76,9 @@ por rol y los ciclos simultáneos.
 Consulta la [especificación](hu-45/SPEC.md), el [plan](hu-45/plan.md) y el
 [seguimiento](hu-45/todo.md). Verifica el plazo, la privacidad del PDF y de
 la calificación, y el efecto en los requisitos de HU-44 y la emisión de HU-20.
+
+## HU-25
+
+Consulta la [especificación](hu-25/SPEC.md), el [plan](hu-25/plan.md) y el
+[seguimiento](hu-25/todo.md). Verifica el acceso vigente al curso, el
+aislamiento por sesión y la desaparición del texto moderado en las citas.

@@ -1,3 +1,4 @@
+import { ForoSesion } from './sesiones/ForoSesion'
 import { AccionesSesion } from '@/paginas/cursos/sesiones/AccionesSesion'
 import { MapPin, Video } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -11,7 +12,7 @@ export type SesionPublica = Pick<SesionCurso, 'id' | 'nombre' | 'fecha' | 'horaI
 const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DIC']
 
 /** S3 4.1 · Sesiones con su fecha, horario, modalidad y lugar. */
-export function SesionesDetalle({ sesiones, gestion = false }: { sesiones: SesionPublica[]; gestion?: boolean }) {
+export function SesionesDetalle({ sesiones, gestion = false, usuarioForo }: { sesiones: SesionPublica[]; gestion?: boolean; usuarioForo?: string }) {
   const virtuales = sesiones.filter(s => s.modalidad === 'VIRTUAL').length
   const presenciales = sesiones.filter(s => s.modalidad === 'PRESENCIAL').length
   const ambas = sesiones.length - virtuales - presenciales
@@ -26,7 +27,7 @@ export function SesionesDetalle({ sesiones, gestion = false }: { sesiones: Sesio
         const [anio, mes, dia] = s.fecha.split('-').map(Number) as [number, number, number]
         const semana = fechaConAnio(s.fecha).split(' ')[0]
         const lugar = s.modalidad === 'VIRTUAL' ? 'Sala virtual del CPPP' : s.modalidad === 'AMBAS' ? `${s.lugar} y sala virtual` : s.lugar
-        return <li key={s.id} className="flex items-start gap-3 border-t border-line py-3">
+        return <li key={s.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line py-3">
           <time dateTime={s.fecha} className="flex w-14 shrink-0 flex-col items-center rounded-lg bg-brand-soft px-2 py-1.5 text-center text-brand">
             <span className="font-serif text-xl leading-7 font-bold">{dia}</span>
             <span className="text-xs leading-4 font-semibold">{MESES[mes - 1]}</span>
@@ -45,6 +46,7 @@ export function SesionesDetalle({ sesiones, gestion = false }: { sesiones: Sesio
             {gestion && <AccionesSesion sesion={s} />}
             {s.modalidad !== 'PRESENCIAL' && s.reunion?.estado === 'iniciada' && <Link to={`/reuniones/${s.reunion.identificador}`} className="mt-1 inline-flex h-10 items-center self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-ink">Entrar a la sala</Link>}
           </div>
+          {usuarioForo && <ForoSesion key={usuarioForo} sesionId={s.id} usuarioId={usuarioForo} nombre={s.nombre || `Sesión ${i + 1}`} />}
         </li>
       })}</ol>}
   </section>

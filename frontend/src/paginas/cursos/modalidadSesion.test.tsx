@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { CursoFormPagina } from './CursoFormPagina'
 import { ETIQUETA_MODALIDAD, ETIQUETA_MODALIDAD_SESION } from './formatoCurso'
 import { ListaSesiones } from './ListaSesiones'
+import { SesionesDetalle } from './SesionesDetalle'
 import { entradaSesion, modalidadDerivada } from '@/servicios/modalidadCurso'
 import type { SesionCurso } from '@/servicios/cursos'
 
@@ -71,4 +72,13 @@ describe('HU36-01/02 datos del formulario de sesión', () => {
     datos.set('modalidad', 'AMBAS')
     expect(entradaSesion(datos).lugar).toBe('Aula 2')
   })
+})
+
+it('HU-25: la ficha pública omite el foro y la privada lo carga solo al abrir', () => {
+  const detalle = (usuarioForo?: string) => renderToStaticMarkup(
+    <SesionesDetalle sesiones={[base]} usuarioForo={usuarioForo} />,
+  )
+  expect(detalle()).not.toContain('Foro de preguntas')
+  expect(detalle('7')).toContain('Foro de preguntas')
+  expect(detalle('7')).not.toContain('textarea')
 })

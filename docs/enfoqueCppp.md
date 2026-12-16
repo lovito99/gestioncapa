@@ -65,7 +65,7 @@ brecha, incluso cuando ya existe una parte de una etapa posterior.
 | RF-34 | Pendiente | PDF individual no sustituye reportes agregados de inscritos, asistencia, pagos y certificados en PDF/Excel | 8 |
 | RF-35 | Parcial | Existen paneles y listas por rol; faltan pendientes consolidados reales | 8 |
 | RF-36 | Parcial | HU-31 incorpora la campana personal. HU-29 procesa los correos con seguimiento administrativo. Falta activar y verificar el correo institucional. | 3/5/6 |
-| RF-37 | Pendiente | Falta foro por sesión con permisos, paginación y moderación | 4 |
+| RF-37 | Implementado | [HU-25](esp/sprints/aprendizaje/hu-25/SPEC.md) incorpora el foro por sesión con acceso por curso, paginación y moderación administrativa. | 4 |
 
 ## Requisitos no funcionales
 
