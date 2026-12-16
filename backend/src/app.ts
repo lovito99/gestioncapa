@@ -1,3 +1,4 @@
+import { registrarForo } from './routes/foro.routes.js';
 import { registrarTrabajos } from './routes/trabajos.routes.js';
 import { registrarUsuarios } from './routes/usuarios.routes.js';
 import { registrarInicio } from './routes/inicio.routes.js';
@@ -103,6 +104,7 @@ export async function buildApp(opciones: {
   await app.register(registrarAvance);
   await app.register(registrarRequisitosCurso);
   await app.register(registrarTrabajos);
+  await app.register(registrarForo);
   await app.register(registrarConvocatorias);
   await app.register(registrarLecciones(opciones.consultarYoutube));
   await app.register(asistenciaRoutes);

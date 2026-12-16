@@ -1140,3 +1140,30 @@ Para calcular el total se cuenta cada orden una sola vez.
 cursos), nulos cuando no corresponden. Solo una confirmación con todas las
 reservas vigentes habilita el acceso a todos los cursos y sus sesiones. Un
 abono tardío se registra para conciliación sin activar matrículas parciales.
+
+## HU-25 · Foro de preguntas por sesión
+
+La ficha privada del curso abre el hilo de cada sesión programada bajo demanda.
+Requiere la API real y la migración `0061-foroSesion.sql`. Las respuestas HTTP
+llevan `Cache-Control: private, no-store`.
+
+| Ruta | Permisos y resultado |
+| --- | --- |
+| `GET /api/sesiones/:id/foro` | Colegiado con acceso vigente al curso, instructor asignado o administrador. Devuelve `{ items, siguiente, puedePublicar, puedeEliminar }`. El parámetro `limite` admite de 1 a 50 mensajes y vale 15 por defecto. Para continuar, pasar `siguiente` como `antesDe` hasta recibir un cursor nulo. |
+| `POST /api/sesiones/:id/foro` | Colegiado con acceso vigente o instructor asignado. Recibe `{ texto }` para preguntar o `{ texto, preguntaId }` para responder. Devuelve 201 con `{ id }`. El servidor fija autor y fecha. Ante una interrupción, consultar el hilo antes de repetir la publicación para evitar duplicados. |
+| `DELETE /api/sesiones/:id/foro/:mensajeId` | Solo administrador. Devuelve 204 y retira el texto tanto del listado como de las citas. Conserva las respuestas independientes. |
+
+Cada elemento incluye `id`, `sesionId`, `autor` (nombre), `creadoEn` (fecha ISO),
+`texto`, `preguntaId` y `pregunta` (texto citado). Los identificadores son
+cadenas. El orden es por identificador descendente. En una pregunta los dos
+últimos campos son nulos. En una respuesta a una pregunta eliminada solo
+se anula la cita.
+
+Una solicitud sin autenticar recibe 401. La falta de acceso devuelve 403.
+Un mensaje inexistente, retirado o ajeno a la sesión devuelve 404, al igual
+que intentar responder a otra respuesta. Publicar fuera de una sesión
+programada de un curso publicado con convocatoria vigente devuelve 409.
+Los campos inválidos o adicionales devuelven 422. Se admiten de 1 a 2000
+caracteres de texto plano tras recortar espacios exteriores.
+
+[Especificación de HU-25](esp/sprints/aprendizaje/hu-25/SPEC.md)
