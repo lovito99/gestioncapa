@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   calificarRespuestas, estadoEvaluacion, resumenEvaluacion,
-  type BorradorEvaluacion, type CursoEvaluacion, type EntregaEvaluacion, type Evaluacion, type PoliticaEvaluacion
+  type AutorizacionIntento, type BorradorEvaluacion, type CursoEvaluacion, type EntregaEvaluacion, type Evaluacion, type PoliticaEvaluacion
 } from '../../entities/evaluaciones/evaluacion.js';
+import type { UsuarioAutenticado } from '../../plugins/autorizacion.js';
 import type * as Evaluaciones from '../../repositories/evaluaciones/evaluacionesRepository.js';
 import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
 
 const cursoNoExiste = () => new ErrorAplicacion(404, 'CURSO_NO_EXISTE', 'El curso no existe.');
 const evaluacionNoExiste = () => new ErrorAplicacion(404, 'EVALUACION_NO_EXISTE', 'No encontramos esa evaluación.');
+type Actor = Pick<UsuarioAutenticado, 'id' | 'role'>;
 type Cliente = Evaluaciones.ClienteEvaluaciones;
 
 function proyectarGestion(evaluacion: Evaluacion) {
@@ -50,6 +52,14 @@ export function crearEvaluacionesService(repositorio: typeof Evaluaciones) {
     if (escritura && curso.estado === 'CERRADO') {
       throw new ErrorAplicacion(409, 'CURSO_CERRADO', 'El curso ya está cerrado.');
     }
+    return curso;
+  }
+
+  async function cursoParaAutorizar(cliente: Cliente, cursoId: string, actor: Actor) {
+    if (actor.role === 'instructor') return cursoDelInstructor(cliente, cursoId, actor.id);
+    if (actor.role !== 'admin') throw new ErrorAplicacion(403, 'SIN_PERMISO', 'No puedes autorizar intentos.');
+    const curso = await repositorio.bloquearCurso(cliente, cursoId);
+    if (!curso) throw cursoNoExiste();
     return curso;
   }
 
@@ -111,6 +121,28 @@ export function crearEvaluacionesService(repositorio: typeof Evaluaciones) {
 
     async actualizarPolitica(cursoId: string, politica: PoliticaEvaluacion) {
       return politicaEncontrada(await repositorio.actualizarPolitica(cursoId, politica));
+    },
+
+    listarAgotados(cursoId: string, actor: Actor, pagina: number) {
+      return repositorio.transaccion(async cliente => {
+        const curso = await cursoParaAutorizar(cliente, cursoId, actor);
+        const limite = 20;
+        const filas = curso.estado === 'PUBLICADO' ? await repositorio.listarAgotados(cliente, cursoId, pagina, limite) : [];
+        return { items: filas.slice(0, limite), hayMas: filas.length > limite };
+      });
+    },
+
+    autorizarIntento(cursoId: string, evaluacionId: string, actor: Actor, datos: AutorizacionIntento) {
+      return repositorio.transaccion(async cliente => {
+        const curso = await cursoParaAutorizar(cliente, cursoId, actor);
+        if (curso.estado !== 'PUBLICADO') {
+          throw new ErrorAplicacion(409, 'CURSO_NO_DISPONIBLE', 'El curso no admite nuevos intentos.');
+        }
+        const alta = await repositorio.autorizarIntento(cliente, cursoId, evaluacionId, actor.id, datos);
+        if (!alta) throw new ErrorAplicacion(409, 'INTENTO_NO_DISPONIBLE',
+          'Ya no se puede conceder este intento. Actualiza la lista y revisa la inscripción.');
+        return alta;
+      });
     },
 
     listarGestion(cursoId: string, instructorId: number) {
@@ -230,7 +262,10 @@ export function crearEvaluacionesService(repositorio: typeof Evaluaciones) {
         await repositorio.guardarIntento(cliente, { cursoId, usuarioId, evaluacionId, operacionId, respuestasHash, numero, nota });
         return {
           nota, aprobado: nota >= evaluacion.notaMinima,
-          estado: estadoEvaluacion(evaluacion, false, { mejorNota: Math.max(estado.mejorNota ?? nota, nota), intentosUsados: numero })
+          estado: estadoEvaluacion(evaluacion, false, {
+            mejorNota: Math.max(estado.mejorNota ?? nota, nota), intentosUsados: numero,
+            intentosAdicionales: estado.intentosAdicionales ?? 0
+          })
         };
       });
     }

@@ -60,3 +60,10 @@ historias:
     especificacion: hu-25/SPEC.md
     plan: hu-25/plan.md
     seguimiento: hu-25/todo.md
+  - id: HU-30
+    jira: SCRUM-34
+    titulo: Autorizar un intento adicional de evaluación
+    estado: implementada-pendiente-build
+    especificacion: hu-30/SPEC.md
+    plan: hu-30/plan.md
+    seguimiento: hu-30/todo.md

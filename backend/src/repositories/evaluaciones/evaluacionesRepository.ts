@@ -1,4 +1,4 @@
-import type { BorradorEvaluacion, CursoEvaluacion, EncabezadoEvaluacion, Evaluacion, EvaluacionPublicada, LeccionEvaluacion, PoliticaEvaluacion, PreguntaEvaluacion, ResumenIntentos } from '../../entities/evaluaciones/evaluacion.js';
+import type { AutorizacionIntento, BorradorEvaluacion, CursoEvaluacion, EncabezadoEvaluacion, Evaluacion, EvaluacionPublicada, LeccionEvaluacion, PoliticaEvaluacion, PreguntaEvaluacion, ResumenIntentos } from '../../entities/evaluaciones/evaluacion.js';
 import type { PoolClient } from 'pg';
 import { pool, type Consultor } from '../../shared/database.js';
 import { conTransaccion } from '../../shared/transaccion.js';
@@ -129,14 +129,20 @@ export async function consultarResultadoOficial(cliente: Consultor, cursoId: str
   return (await consultarResultadosOficiales(cliente, cursoId, [usuarioId])).get(usuarioId) ?? null;
 }
 
-export async function inscripcionVigente(
-  cliente: Consultor, cursoId: string, usuarioId: number, escritura: boolean
+async function bloquearInscripcion(
+  cliente: Consultor, cursoId: string, usuarioId: number | string, escritura: boolean
 ) {
   const consulta = await cliente.query<{ estado: string }>(
     `select estado from inscripciones_curso where curso_id=$1 and usuario_id=$2
      ${escritura ? 'for update' : 'for share'}`, [cursoId, usuarioId]
   );
-  const inscripcion = consulta.rows[0];
+  return consulta.rows[0];
+}
+
+export async function inscripcionVigente(
+  cliente: Consultor, cursoId: string, usuarioId: number, escritura: boolean
+) {
+  const inscripcion = await bloquearInscripcion(cliente, cursoId, usuarioId, escritura);
   if (!inscripcion) return undefined;
 
   const acceso = await cliente.query<{ vigente: boolean; certificado: boolean }>(
@@ -182,13 +188,51 @@ export async function completarLeccion(
   );
 }
 
+const resumenIntentos = `
+  select i."cursoId", i."evaluacionId", i."usuarioId", max(i.nota) as "mejorNota",
+    count(*)::int as "intentosUsados", count(a."despuesDe")::int as "intentosAdicionales"
+  from "intentosEvaluacion" i
+  left join "intentosAdicionales" a on a."evaluacionId"=i."evaluacionId"
+    and a."usuarioId"=i."usuarioId" and a."despuesDe"=i.numero
+  group by i."cursoId", i."evaluacionId", i."usuarioId"`;
+
 export async function resumirIntentos(cliente: Consultor, cursoId: string, usuarioId: number) {
   const consulta = await cliente.query<ResumenIntentos & { evaluacionId: string }>(
-    `select "evaluacionId"::text as "evaluacionId",max(nota) as "mejorNota",count(*)::int as "intentosUsados"
-     from "intentosEvaluacion" where "cursoId"=$1 and "usuarioId"=$2 group by "evaluacionId"`,
-    [cursoId, usuarioId]
+    `select "evaluacionId"::text, "mejorNota", "intentosUsados", "intentosAdicionales"
+     from (${resumenIntentos}) r where "cursoId"=$1 and "usuarioId"=$2`, [cursoId, usuarioId]
   );
   return new Map(consulta.rows.map(({ evaluacionId, ...resumen }) => [evaluacionId, resumen]));
+}
+
+// La pantalla de gestión y el alta deben aplicar las mismas restricciones de cierre y acceso.
+const agotados = `
+  from (${resumenIntentos}) r
+  join evaluaciones e on e.id=r."evaluacionId" and e."cursoId"=r."cursoId"
+  join inscripciones_curso i on i.curso_id=r."cursoId" and i.usuario_id=r."usuarioId"
+  join users u on u.id=i.usuario_id
+  where r."cursoId"=$1 and e."publicadaEn" is not null and u.active and u.role='agremiado'
+    and i.estado='EN_CURSO' and "tieneAccesoCurso"(i.curso_id,i.usuario_id)
+    and r."intentosUsados"=e."intentosMaximos"+r."intentosAdicionales"
+    and not exists(select 1 from certificados_curso c where c.curso_id=i.curso_id and c.usuario_id=i.usuario_id)
+    and not exists(select 1 from "entregasConstancia" c where c."cursoId"=i.curso_id and c."usuarioId"=i.usuario_id)`;
+
+export async function listarAgotados(cliente: Consultor, cursoId: string, pagina: number, limite: number) {
+  return (await cliente.query<{
+    usuarioId: string; nombre: string; evaluacionId: string; titulo: string; intentosUsados: number;
+  }>(`select r."usuarioId"::text, u.name as nombre, r."evaluacionId"::text, e.titulo, r."intentosUsados"
+      ${agotados} order by u.name, u.id, e.id limit $2 offset $3`, [cursoId, limite + 1, (pagina - 1) * limite])).rows;
+}
+
+export async function autorizarIntento(cliente: Consultor, cursoId: string, evaluacionId: string, actorId: number,
+  datos: AutorizacionIntento) {
+  // Esperar a las entregas concurrentes antes de tomar la instantánea del saldo.
+  if (!await bloquearInscripcion(cliente, cursoId, datos.usuarioId, true)) return undefined;
+  return (await cliente.query<{ autorizadoEn: Date }>(`
+    insert into "intentosAdicionales" ("evaluacionId","usuarioId","despuesDe","autorizadoPor",motivo)
+    select e.id,u.id,r."intentosUsados",$5,$6 ${agotados}
+      and e.id=$2 and u.id=$3 and r."intentosUsados"=$4
+    on conflict do nothing returning "autorizadoEn"`,
+  [cursoId, evaluacionId, datos.usuarioId, datos.intentosUsados, actorId, datos.motivo])).rows[0];
 }
 
 export async function buscarOperacion(cliente: Consultor, evaluacionId: string, usuarioId: number, operacionId: string) {

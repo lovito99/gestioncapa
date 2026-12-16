@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { entradaBorrador, entradaIntento, entradaPolitica, idEvaluacion } from '../../dto/evaluaciones/evaluacionDto.js';
+import { consultaAgotados, entradaAutorizacion, entradaBorrador, entradaIntento, entradaPolitica, idEvaluacion } from '../../dto/evaluaciones/evaluacionDto.js';
 import type { EvaluacionesService } from '../../services/evaluaciones/evaluacionesService.js';
 
 type RutaCurso = { Params: { id: string } };
@@ -17,6 +17,16 @@ export function evaluacionesController(servicio: EvaluacionesService) {
     app.patch<RutaCurso>('/api/cursos/:id/politica-evaluacion', request =>
       servicio.actualizarPolitica(idEvaluacion.parse(request.params.id), entradaPolitica.parse(request.body))
     );
+
+    app.get<RutaCurso>('/api/cursos/:id/evaluaciones/intentos-agotados', request =>
+      servicio.listarAgotados(idEvaluacion.parse(request.params.id), request.usuario!, consultaAgotados.parse(request.query).pagina)
+    );
+
+    app.post<RutaEvaluacion>('/api/cursos/:id/evaluaciones/:evaluacionId/intentos-adicionales', async (request, reply) => {
+      const alta = await servicio.autorizarIntento(idEvaluacion.parse(request.params.id),
+        idEvaluacion.parse(request.params.evaluacionId), request.usuario!, entradaAutorizacion.parse(request.body));
+      return reply.code(201).send(alta);
+    });
 
     app.get<RutaCurso>('/api/cursos/:id/evaluaciones/gestion', request =>
       servicio.listarGestion(idEvaluacion.parse(request.params.id), request.usuario!.id)
