@@ -45,10 +45,10 @@ describe('Cursos de demostración', () => {
   })
 })
 
-it('HU-14: las categorías fijas permanecen disponibles incluso sin resultados', async () => {
+it('HU-14: las categorías iniciales y publicadas permanecen disponibles sin resultados', async () => {
   const pagina = await (await consultar('/catalogo/cursos/pagina?buscar=curso-inexistente-hu14')).json()
   expect(pagina.items).toEqual([])
-  expect(pagina.categorias).toEqual(['Educación', 'General', 'Seguridad y salud', 'Tecnología'])
+  expect(pagina.categorias).toEqual(['Educación', 'Evaluación', 'General', 'Seguridad y salud', 'Tecnología', 'Tecnología educativa'])
 })
 
 it('HU-14: el detalle demo tiene modalidad y sesiones con fecha, horario y lugar', async () => {
@@ -86,4 +86,24 @@ it('HU53: la demostración confirma la inscripción cuando solo se cobra la cons
   await fetch(`http://localhost/api/cursos/${curso.id}/publicar`,{method:'POST',headers:{Authorization:'Bearer demo-u-admin-1'}})
   const inscripcion=await fetch(`http://localhost/api/cursos/${curso.id}/inscribirme`,{method:'POST',headers:{Authorization:'Bearer demo-p-1'}})
   expect((await inscripcion.json()).estado).toBe('EN_CURSO')
+})
+
+it('HU-15: el catálogo demo filtra por clasificación y reserva Gratuito al costo cero', async () => {
+  const gestionar = (ruta: string, method: string, entrada?: object) => fetch('http://localhost/api/admin/' + ruta, {
+    method, headers: { Authorization: 'Bearer demo-u-admin-1', 'Content-Type': 'application/json' }, body: JSON.stringify(entrada),
+  })
+  expect((await gestionar('catalogo/categorias', 'POST', { nombre: 'Arte' })).status).toBe(201)
+  expect((await gestionar('catalogo/etiquetas', 'POST', { nombre: 'Mural' })).status).toBe(201)
+  expect((await gestionar('catalogo/etiquetas', 'POST', { nombre: 'Gratuito' })).status).toBe(422)
+  const gratis = await (await consultar('/catalogo/cursos/pagina?etiqueta=Gratuito')).json()
+  expect(gratis.items.length).toBeGreaterThan(0)
+  expect(gratis.items.every((curso: { costo: number }) => curso.costo === 0)).toBe(true)
+  const curso = gratis.items.find((item: { id: string }) => item.id !== idCursoAulaDemo)
+  const ruta = 'cursos/' + curso.id + '/clasificacion'
+  expect((await gestionar(ruta, 'PUT', { categoria: 'Arte', etiquetas: ['Mural'] })).status).toBe(200)
+  const pagina = await (await consultar('/publico/cursos?categoria=Arte&etiqueta=Mural')).json()
+  expect(pagina.items).toMatchObject([{ id: curso.id, etiquetas: ['Mural'] }])
+  expect((await gestionar('catalogo/categorias?nombre=Arte', 'DELETE')).status).toBe(409)
+  expect((await gestionar(ruta, 'PUT', { categoria: curso.categoria, etiquetas: [] })).status).toBe(200)
+  expect((await gestionar('catalogo/categorias?nombre=Arte', 'DELETE')).status).toBe(204)
 })

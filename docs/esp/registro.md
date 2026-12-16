@@ -4,10 +4,9 @@
 
 Desde el enlace «Crear cuenta» del login, un docente registra DNI de ocho
 dígitos, nombres, apellidos, correo, celular y contraseña de al menos ocho
-caracteres, y acepta el aviso de privacidad institucional. El servidor crea
-exclusivamente un agremiado (`PARTICIPANTE` en la API, `participante` en SQL)
-en la organización `cpppOrganizacionId`, por defecto `1`, y devuelve una sesión
-JWT vigente. El acceso posterior por correo se conserva.
+caracteres. Debe aceptar los términos y consentir el tratamiento de sus datos
+personales. El servidor crea una cuenta de agremiado (`AGREMIADO` en la sesión,
+`agremiado` en SQL) y devuelve una sesión JWT vigente.
 
 No exige símbolos ni comprueba habilitación en el padrón. HU-33 y el docente
 externo de HU-43 corresponden al Sprint 3, fuera de esta historia. La cuenta
@@ -19,8 +18,8 @@ local no constituye evidencia de habilitación profesional.
   para evitar el truncado silencioso de bcrypt.
 - El nombre completo conserva nombres y apellidos, incluyendo el espacio entre ambos.
 - Los errores se muestran en español junto a cada campo y conservan el formulario.
-- El aviso enlaza a `https://www.cpppregion-cusco.com/privacidad.html`, según la
-  indicación del usuario durante esta implementación.
+- Cada casilla tiene un enlace independiente al texto de la revisión mostrada.
+  La lectura se abre en otra pestaña y no marca ninguna casilla.
 - DNI o correo existentes, incluidos roles distintos o cuentas inactivas,
   responden con el mismo aviso de cuenta existente. No informa cuál coincidió.
 - «Recuperar mi contraseña» abre `/recuperar`, que ofrece ayuda por el canal
@@ -29,10 +28,7 @@ local no constituye evidencia de habilitación profesional.
 
 ## Contrato
 
-`POST /api/auth/registro` es público. Con una versión de HU-57 vigente, añade
-`versionTerminos` con el identificador exacto mostrado a la persona en el
-formulario. Consulta el [contrato de consentimiento](../API.md#hu-57--términos-y-consentimiento-versionado).
-Esta es la solicitud para el aviso institucional anterior:
+`POST /api/auth/registro` es público y acepta solo:
 
 ```json
 {
@@ -42,11 +38,13 @@ Esta es la solicitud para el aviso institucional anterior:
   "email": "docente@example.com",
   "celular": "987654321",
   "password": "abcdefgh",
-  "aceptaPrivacidad": true
+  "aceptaPrivacidad": true,
+  "aceptaTerminos": true,
+  "revisionLegal": "57c54000-0000-4000-8000-000000000001"
 }
 ```
 
-- `201`: `{ token, user, usuario }`, con `usuario.id` texto, `rol: PARTICIPANTE`
+- `201`: `{ token, user, usuario }`, con `usuario.id` texto, `rol: AGREMIADO`
   y `cargo: Agremiado`; mismo contrato de sesión que el login.
 - `409 CUENTA_YA_REGISTRADA`: sin token; permite acceder a recuperación asistida.
 - `422 VALIDACION`: mensajes por campo en `fields`, sin persistir la entrada.
@@ -68,9 +66,10 @@ La contraseña se guarda con bcrypt (costo 12). La creación de usuario y su fil
 `auditoriaRegistro` ocurren en la misma transacción: si falla la auditoría, no
 queda una cuenta creada. La auditoría registra usuario, acción, fecha del servidor,
 aceptación y referencia del aviso; no copia DNI, teléfono ni contraseña. La fecha
-se guarda como `timestamptz`. Las aceptaciones anteriores a HU-57 conservan la
-URL del aviso. Las nuevas aceptaciones enlazan al documento inmutable aprobado
-por el CPPP. Los datos demo siguen siendo simulaciones en memoria.
+se guarda como `timestamptz`. Las auditorías históricas conservan su referencia
+externa. Las altas nuevas enlazan `/api/legal/versiones/:revision` al paquete
+inmutable mostrado y registran su aceptación en la misma transacción. Los datos
+demo son simulaciones, sin validez institucional.
 
 Antes de desplegar, aplicar las migraciones con el flujo habitual. Si existen
 DNI repetidos o correos que coinciden al pasar a minúsculas, el índice detiene la
@@ -97,3 +96,32 @@ El lint no presenta errores y mantiene dos advertencias preexistentes ajenas a
 HU-50. Se comprobó además que exigir nueve caracteres en vez de ocho hace fallar
 la prueba válida; el código original se restauró. `git diff --check` sin errores.
 Build y migración del entorno de entrega pendientes de ejecución manual.
+
+## HU-57 · Ampliación del contrato legal
+
+Las cifras anteriores son históricas de HU-50. El formulario compartido clásico/Google
+ahora muestra dos decisiones desmarcadas y obtiene el paquete legal vigente.
+Debe enviar `aceptaTerminos:true`, `aceptaPrivacidad:true` y `revisionLegal` UUID v4;
+omitirlos no crea cuenta. La revisión se comprueba dentro de la transacción de
+cuenta, auditoría, aceptación y vínculo Google. Ante 409 `VERSION_LEGAL_CAMBIO`
+se conservan los datos escritos y se vuelve a solicitar aceptación del texto nuevo.
+
+El pie y los detalles público y privado del curso enlazan a los textos vigentes
+en `/terminos` y `/privacidad`. Al pasar de un texto a otro desde la lectura se
+conserva la revisión mostrada mediante `?revision=<UUID v4>`. Una revisión
+vacía, repetida o mal formada muestra un error sin sustituir el texto por el vigente.
+Una cuenta histórica sin aceptación nueva, o con revisión sustituida, pasa por
+`/aceptar-condiciones`. Leer o cerrar sesión no acepta ni elimina datos. El guard
+backend aplica a AGREMIADO e INSTRUCTOR incluso con sesiones abiertas. ADMIN queda fuera.
+La renovación conserva el destino privado en el estado de navegación, incluidos
+perfil y marcación por QR. El token del QR no se añade a la URL de aceptación.
+
+La auditoría anterior conserva sus filas. Nuevas altas referencian el archivo legal
+por revisión, y `aceptacionesLegales` conserva la primera hora del servidor en Lima.
+No se usa localStorage/JWT como fuente de verdad del backend. El modo demo almacena
+solo sus textos e identidades sintéticas para permitir lectura en otra pestaña;
+sus fixtures iniciales incluyen historial ficticio y jamás hacen backfill en la BD real.
+
+[Plan y estado de verificación HU-57](sprints/acceso/hu-57/todo.md). Integración,
+E2E, revisión visual, migración/publicación y build quedan para ejecución manual.
+El borrador solicitado sigue sin aprobación institucional y no se activa.

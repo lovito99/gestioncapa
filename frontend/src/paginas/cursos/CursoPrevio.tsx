@@ -1,34 +1,43 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Boton } from '@/components/ui/Boton'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Campo } from '@/components/ui/Campo'
 import { Selector } from '@/components/ui/Entrada'
+import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { mensajeDeError } from '@/lib/api'
-import { cursos, type DetalleCurso } from '@/servicios/cursos'
-import { cursoPrevio } from '@/servicios/cursoPrevio'
+import { requisitosCurso } from '@/servicios/requisitosCurso'
 
-/** HU-38 · Campo «Curso previo requerido» de un curso ya creado; se guarda al elegir. */
-export function CursoPrevio({ curso }: { curso: DetalleCurso }) {
+export function CursoPrevio({ cursoId }: { cursoId: string }) {
   const cache = useQueryClient()
-  const [elegido, elegir] = useState<string | null>(null)
-  const lista = useQuery({ queryKey: ['cursos', 'lista'], queryFn: () => cursos.listar() })
+  const clave = ['cursoPrevio', cursoId]
+  const consulta = useQuery({ queryKey: clave, queryFn: () => requisitosCurso.previo(cursoId) })
+  const [edicion, editar] = useState<string>()
   const guardar = useMutation({
-    mutationFn: (id: string) => cursoPrevio.definir(curso.id, id || null),
-    onSuccess: async () => { await cache.invalidateQueries({ queryKey: ['curso', curso.id] }); elegir(null) },
+    mutationFn: (previoId: string | null) => requisitosCurso.asignarPrevio(cursoId, previoId),
+    onSuccess: async () => {
+      await Promise.all([clave, ['configuracionRequisitos', cursoId], ['requisitosCurso']].map(queryKey =>
+        cache.invalidateQueries({ queryKey })))
+      editar(undefined)
+    },
   })
-  const actual = curso.cursoPrevio?.id ?? ''
-  return <section aria-labelledby="requisito-titulo" className="space-y-3 rounded-xl border border-line bg-white p-5">
-    <h2 id="requisito-titulo" className="font-serif text-xl font-bold text-ink">Requisito para inscribirse</h2>
-    <Campo etiqueta="Curso previo requerido (opcional)" ayuda="Solo podrán inscribirse quienes terminaron este curso.">
-      <Selector value={elegido ?? actual} disabled={guardar.isPending} onChange={e => { guardar.reset(); elegir(e.target.value) }}>
+
+  if (consulta.isPending) return <Cargando texto="Cargando cursos previos…" />
+  if (consulta.isError) return <ErrorCarga mensaje="No pudimos consultar el curso previo." onReintentar={consulta.refetch} />
+  const actual = consulta.data.previoId ?? ''
+  const seleccionado = edicion ?? actual
+  return <form className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-white p-5"
+    onSubmit={evento => { evento.preventDefault(); guardar.mutate(seleccionado || null) }}>
+    <Campo etiqueta="Curso previo requerido" ayuda="Solo se aplica a nuevas inscripciones. El colegiado debe haber terminado el curso elegido.">
+      <Selector value={seleccionado} disabled={guardar.isPending} onChange={evento => {
+        editar(evento.target.value)
+        guardar.reset()
+      }}>
         <option value="">Ninguno</option>
-        {lista.data?.filter(c => c.id !== curso.id).map(c => <option key={c.id} value={c.id}>{c.titulo}</option>)}
+        {consulta.data.disponibles.map(curso => <option key={curso.id} value={curso.id}>{curso.titulo} (#{curso.id})</option>)}
       </Selector>
     </Campo>
     {guardar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(guardar.error, 'No pudimos guardar el curso previo.')}</p>}
-    <div className="flex justify-end gap-3">
-      <Boton variante="secundario" disabled={elegido === null} onClick={() => { guardar.reset(); elegir(null) }}>Cancelar</Boton>
-      <Boton cargando={guardar.isPending} disabled={elegido === null || elegido === actual} onClick={() => guardar.mutate(elegido!)}>Guardar cambios</Boton>
-    </div>
-  </section>
+    {guardar.isSuccess && <p role="status" className="text-sm text-success">Curso previo actualizado.</p>}
+    <Boton type="submit" variante="secundario" disabled={seleccionado === actual} cargando={guardar.isPending}>Guardar curso previo</Boton>
+  </form>
 }

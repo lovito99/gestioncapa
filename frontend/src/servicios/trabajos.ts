@@ -1,31 +1,32 @@
 import { api } from '@/lib/api'
+import { guardarDescargaPdf, leerPdfBase64 } from './cursos'
+import type { PoliticaTrabajo } from './requisitosCurso'
 
-/** HU-45 · Trabajo final del curso: entrega del colegiado y calificación del instructor. */
 export type Entrega = {
-  id: string
-  agremiado: { id: string; nombre: string }
-  archivo: string
+  usuarioId: string
+  nombre: string
   entregadoEn: string
-  calificacion: { nota: number; comentario: string } | null
+  calificadoEn: string | null
+  estado: 'ENTREGADO' | 'CALIFICADO'
+  nota: number | null
+  comentario: string | null
 }
-export type Trabajo = {
-  consigna: { descripcion: string; obligatorio: boolean; limite: string } | null
-  /** Solo para el agremiado. */
-  miEntrega: Entrega | null
-  /** Solo para quien califica. */
-  entregas: Entrega[]
-  /** Inscritos que todavía no entregan; solo para quien califica. */
-  sinEntregar?: { id: string; nombre: string }[]
-}
-
-const ruta = (cursoId: string) => `/cursos/${encodeURIComponent(cursoId)}/trabajo`
+type Trabajos = { trabajo: (PoliticaTrabajo & { vencido: boolean }) | null; entregas: Entrega[] }
+const ruta = (id: string) => `/cursos/${id}/trabajos`
 
 export const trabajos = {
-  obtener: async (cursoId: string) => (await api.get<Trabajo>(ruta(cursoId))).data,
-  definir: async (cursoId: string, consigna: NonNullable<Trabajo['consigna']>) => (await api.put<Trabajo>(ruta(cursoId), consigna)).data,
-  entregar: async (cursoId: string, entrada: { archivo: string; contenidoBase64: string }) => (await api.post<Entrega>(`${ruta(cursoId)}/entregas`, entrada)).data,
-  archivo: async (cursoId: string, entregaId: string) =>
-    (await api.get<Blob>(`${ruta(cursoId)}/entregas/${encodeURIComponent(entregaId)}/archivo`, { responseType: 'blob' })).data,
-  calificar: async (cursoId: string, entregaId: string, entrada: { nota: number; comentario: string }) =>
-    (await api.put<Entrega>(`${ruta(cursoId)}/entregas/${encodeURIComponent(entregaId)}/calificacion`, entrada)).data,
+  consultar: async (id: string) => (await api.get<Trabajos>(ruta(id))).data,
+  async entregar(id: string, archivo: File) {
+    if (!archivo.size || !/\.pdf$/i.test(archivo.name) || (archivo.type && archivo.type !== 'application/pdf')) {
+      throw new Error('Selecciona un archivo PDF válido.')
+    }
+    const contenidoBase64 = await leerPdfBase64(archivo)
+    await api.post(ruta(id), { contenidoBase64 })
+  },
+  async descargar(id: string, usuarioId: string) {
+    const respuesta = await api.get<Blob>(`${ruta(id)}/${usuarioId}/pdf`, { responseType: 'blob' })
+    guardarDescargaPdf(respuesta.data, 'trabajo.pdf')
+  },
+  calificar: (id: string, usuarioId: string, nota: number, comentario: string) =>
+    api.put(`${ruta(id)}/${usuarioId}/calificacion`, { nota, comentario }),
 }

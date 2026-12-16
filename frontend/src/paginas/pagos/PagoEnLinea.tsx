@@ -1,14 +1,13 @@
 import { useId, useRef, useState } from 'react'
-import { CreditCard, Lock, Smartphone } from 'lucide-react'
-import { cn } from '@/lib/cn'
 import { useMutation } from '@tanstack/react-query'
 import { Boton } from '@/components/ui/Boton'
 import { mensajeDeError } from '@/lib/api'
 import { abrirCheckout } from '@/servicios/pagoCheckout'
 import { nombreInstrumento, pagos, type OpcionPagoEnLinea, type Pago } from '@/servicios/pagos'
 import { soles } from '../cursos/reglasCurso'
-import { opcionElegida, opcionId, operacionActiva, pagoEnVerificacion } from './opcionesEnLinea'
 
+const operacionActiva = (operacion: Pago['operaciones'][number]) =>
+  ['INICIADO', 'INCIERTO', 'DECLARADO'].includes(operacion.estado)
 const esEnLinea = (operacion: Pago['operaciones'][number]) =>
   operacion.medio !== 'TRANSFERENCIA' && operacion.medio !== 'EFECTIVO'
 
@@ -22,17 +21,16 @@ export function EstadoIntentoEnLinea({ pago }: { pago: Pago }) {
   return null
 }
 
-const DETALLE = { TARJETA: { icono: CreditCard, texto: 'Visa, Mastercard o American Express' }, YAPE: { icono: Smartphone, texto: 'Paga con el código de tu app' } } as const
+const opcionId = (opcion: OpcionPagoEnLinea) => `${opcion.medio}:${opcion.instrumento}`
 
-export function PagoEnLinea({ pago, alActualizar, seleccion, alElegir }: {
-  pago: Pago; alActualizar: () => Promise<unknown>; seleccion: string; alElegir: (seleccion: string) => void
-}) {
+export function PagoEnLinea({ pago, alActualizar }: { pago: Pago; alActualizar: () => Promise<unknown> }) {
   const grupo = useId()
+  const [seleccion, setSeleccion] = useState('')
   const [aviso, setAviso] = useState('')
   const enCurso = useRef(false)
   const opciones = pago.opcionesEnLinea ?? []
-  const opcion = opcionElegida(pago, seleccion)
-  const pendiente = pagoEnVerificacion(pago)
+  const opcion = opciones.find(item => opcionId(item) === seleccion) ?? opciones[0]
+  const pendiente = pago.operaciones.some(operacionActiva) || pago.incidencias.length > 0
   const recuperable = pago.incidencias.length === 0 && !pago.operaciones.some(op => !esEnLinea(op) && operacionActiva(op))
     ? pago.operaciones.find(op => esEnLinea(op) && op.estado === 'INICIADO' && op.sesionRecuperable)
     : undefined
@@ -70,28 +68,21 @@ export function PagoEnLinea({ pago, alActualizar, seleccion, alElegir }: {
   return <section className="flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-white p-4 sm:p-5" aria-label="Pago en línea">
     <EstadoIntentoEnLinea pago={pago} />
     {!pendiente && opcion && <>
-      <fieldset className="grid gap-2 sm:grid-cols-2">
+      <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 font-semibold">Elige cómo pagar</legend>
-        {opciones.map(item => {
-          const activa = opcionId(item) === opcionId(opcion), { icono: Icono, texto } = DETALLE[item.instrumento]
-          return <label key={opcionId(item)} className={cn('flex cursor-pointer items-start gap-3 rounded-lg p-3 has-focus-visible:outline-2 has-focus-visible:outline-brand',
-            activa ? 'border-2 border-brand bg-brand-soft' : 'border border-line bg-white hover:border-brand/40')}>
-            <input type="radio" name={grupo} checked={activa} onChange={() => alElegir(opcionId(item))} disabled={iniciar.isPending} className="sr-only" />
-            <Icono className={cn('mt-0.5 size-5 shrink-0', activa ? 'text-brand' : 'text-muted')} aria-hidden />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium text-ink">{nombreInstrumento[item.instrumento]}{variosProveedores && ` · ${item.nombre}`}</span>
-              <span className="text-xs text-muted">{texto}</span>
-            </span>
-            <span aria-hidden className={cn('mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 bg-white', activa ? 'border-brand' : 'border-muted')}>
-              {activa && <span className="size-2.5 rounded-full bg-brand" />}
-            </span>
-          </label>
-        })}
+        {opciones.map(item => <label key={opcionId(item)} className="flex cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-3 focus-within:outline-2 focus-within:outline-brand">
+          <input type="radio" name={grupo} checked={opcionId(item) === opcionId(opcion)}
+            onChange={() => setSeleccion(opcionId(item))} disabled={iniciar.isPending} />
+          {nombreInstrumento[item.instrumento]}{variosProveedores && ` · ${item.nombre}`}
+        </label>)}
       </fieldset>
-      <div className="flex items-start gap-2 rounded-lg border border-brand bg-brand-soft p-3 text-sm text-ink">
-        <Lock className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
-        <p><span className="font-semibold text-brand">Pago seguro en la pasarela</span><br />Te llevaremos a la página segura de la pasarela. El CPPP no guarda los datos de tu tarjeta.</p>
-      </div>
+      <section aria-label="Importes del pago en línea" className="rounded-lg bg-page p-3">
+        <dl className="space-y-2 text-sm">
+          <div className="flex justify-between gap-3"><dt>Importe base</dt><dd>{soles(opcion.baseCentimos / 100)}</dd></div>
+          <div className="flex justify-between gap-3"><dt>Comisión</dt><dd>{soles(opcion.comisionCentimos / 100)}</dd></div>
+          <div className="flex justify-between gap-3 font-semibold"><dt>Total a pagar</dt><dd>{soles(opcion.totalCentimos / 100)}</dd></div>
+        </dl>
+      </section>
       <p className="text-sm text-muted">Completarás el pago en el formulario de {opcion.nombre}.</p>
       <Boton onClick={() => void abrir({ opcion })} cargando={iniciar.isPending} className="h-12">
         Pagar {soles(opcion.totalCentimos / 100)}

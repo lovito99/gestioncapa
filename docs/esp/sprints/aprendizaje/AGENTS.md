@@ -64,3 +64,27 @@ sprint sin asignar hasta que el equipo lo confirme.
 - Registra rojo y verde por tarea y conserva las pruebas nuevas localmente.
   Aplica las listas de calidad y de seguridad del repositorio al revisar la
   entrega. El usuario ejecuta el build y las operaciones Git manualmente.
+
+## HU-38
+
+Consulta la [especificación](hu-38/SPEC.md), el [plan](hu-38/plan.md) y el
+[seguimiento](hu-38/todo.md). Comprueba las cadenas de HU-44, los permisos
+por rol y los ciclos simultáneos.
+
+## HU-45
+
+Consulta la [especificación](hu-45/SPEC.md), el [plan](hu-45/plan.md) y el
+[seguimiento](hu-45/todo.md). Verifica el plazo, la privacidad del PDF y de
+la calificación, y el efecto en los requisitos de HU-44 y la emisión de HU-20.
+
+## HU-25
+
+Consulta la [especificación](hu-25/SPEC.md), el [plan](hu-25/plan.md) y el
+[seguimiento](hu-25/todo.md). Verifica el acceso vigente al curso, el
+aislamiento por sesión y la desaparición del texto moderado en las citas.
+
+## HU-30
+
+Consulta la [especificación](hu-30/SPEC.md), el [plan](hu-30/plan.md) y el
+[seguimiento](hu-30/todo.md). Comprueba la auditoría por autorización,
+los permisos por curso y la concurrencia con la rendición de HU-19.

@@ -115,7 +115,6 @@ la temporal.
 
 | Pantalla | Falta en la API |
 | --- | --- |
-| Usuarios | `GET /usuarios?buscar=` también por DNI (hoy busca por nombre y correo) |
 | Reportes · Inscritos y Pagos | Estado «En revisión» y medio de pago por participante |
 | Reportes · Certificados | Código, fecha de emisión y estado «Anulado» por participante |
 | Material del curso | Tamaño del PDF |

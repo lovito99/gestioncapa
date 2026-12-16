@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import bcrypt from "bcryptjs";
@@ -23,7 +24,7 @@ async function crearUsuario(email: string, active: boolean) {
 }
 
 const login = (email: string) =>
-  app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: CLAVE } });
+  inyectarConLegal(app, { method: "POST", url: "/api/auth/login", payload: { email, password: CLAVE } });
 
 describe("Característica: Acceso únicamente a las opciones del rol", () => {
   before(async () => {
@@ -49,7 +50,7 @@ describe("Característica: Acceso únicamente a las opciones del rol", () => {
 
   test("VAL-06: un login incompleto o inválido devuelve errores en español sin emitir token", async () => {
     for (const payload of [{}, { email: "inválido", password: "" }, { email: 42, password: null }]) {
-      const respuesta = await app.inject({ method: "POST", url: "/api/auth/login", payload });
+      const respuesta = await inyectarConLegal(app, { method: "POST", url: "/api/auth/login", payload });
       assert.equal(respuesta.statusCode, 422, respuesta.body);
       assert.equal(respuesta.json().code, "VALIDACION");
       assert.ok(respuesta.json().fields.email);
@@ -60,7 +61,7 @@ describe("Característica: Acceso únicamente a las opciones del rol", () => {
 
   test("ROL-03: Dado un usuario inactivo, cuando la contraseña es incorrecta, entonces no revela que existe", async () => {
     await crearUsuario(inactivo, false);
-    const respuesta = await app.inject({
+    const respuesta = await inyectarConLegal(app, {
       method: "POST",
       url: "/api/auth/login",
       payload: { email: inactivo, password: "incorrecta" }
@@ -73,7 +74,7 @@ describe("Característica: Acceso únicamente a las opciones del rol", () => {
   test("ROL-04: Dado un token vigente, cuando el usuario es desactivado, entonces /me responde 401", async () => {
     await crearUsuario(desactivado, true);
     const { token } = (await login(desactivado)).json();
-    const me = () => app.inject({ method: "GET", url: "/api/auth/me", headers: { authorization: `Bearer ${token}` } });
+    const me = () => inyectarConLegal(app, { method: "GET", url: "/api/auth/me", headers: { authorization: `Bearer ${token}` } });
 
     assert.equal((await me()).statusCode, 200);
     await pool.query("update users set active = false where email = $1", [desactivado]);

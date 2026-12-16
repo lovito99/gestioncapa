@@ -51,6 +51,7 @@ export async function recorrerGestionAdmin(page: Page, datosPersistentes = false
   await page.getByRole('link', { name: 'Volver a clases' }).click()
   await expect(page).toHaveURL('/admin/clases')
   await fila.getByRole('button', { name: `Cancelar ${nombre}`, exact: true }).click()
+  await page.getByLabel('Motivo de cancelación').fill('Cambio de sede')
   await page.getByRole('alertdialog').getByRole('button', { name: 'Sí, cancelar clase' }).click()
   await expect(fila).toContainText('Cancelada')
   await fila.getByRole('link', { name: `Ver detalle de ${nombre}`, exact: true }).click()

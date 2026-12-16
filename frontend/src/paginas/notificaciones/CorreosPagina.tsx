@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Boton } from '@/components/ui/Boton'
-import { Accion, EncabezadoPagina, Tabla, type Columna } from '@/components/ui/Tabla'
+import { EncabezadoPagina, Tabla, type Columna } from '@/components/ui/Tabla'
 import { Aviso } from '@/components/ui/Aviso'
 import { Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
@@ -31,12 +31,30 @@ const hora = (fecha: string) => fechaLima.format(new Date(fecha))
 function Reintentar({ aviso }: { aviso: AvisoCorreo }) {
   const cache = useQueryClient()
   const reintentar = useMutation({ mutationFn: notificacionesCorreo.reintentar, onSuccess: () => cache.invalidateQueries({ queryKey: ['correos'] }) })
-  if (!capacidades.reintentoCorreo || aviso.estado !== 'FALLIDO') return <span className="text-muted">—</span>
-  return <>
-    <Accion deshabilitada={reintentar.isPending} onClick={() => reintentar.mutate(aviso.id)}
-      etiqueta={`Reintentar: ${etiquetasTipoCorreo[aviso.tipo]}${aviso.destinatario ? ` a ${aviso.destinatario}` : ''}`}>Reintentar</Accion>
-    {reintentar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(reintentar.error, 'No pudimos reintentar el envío.')}</p>}
-  </>
+  return (
+    <li className="space-y-2 rounded-xl border border-line bg-white p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold text-ink wrap-anywhere">{aviso.destinatario ?? etiquetasTipoCorreo[aviso.tipo]}</h2>
+        <span className="rounded bg-brand-soft px-2 py-1 text-sm font-medium text-ink">{etiquetasEstadoCorreo[aviso.estado]}</span>
+      </div>
+      {aviso.destinatario && <p className="text-sm text-muted">Evento: {etiquetasTipoCorreo[aviso.tipo]}</p>}
+      <div className="flex flex-wrap gap-4 text-sm">
+        {aviso.cursoId ? <Link className="text-brand underline" to={'/cursos/' + aviso.cursoId}>Curso #{aviso.cursoId}</Link> : 'Clase independiente'}
+        {aviso.pagoId && <Link className="text-brand underline" to={'/admin/pagos?pago=' + aviso.pagoId}>Pago #{aviso.pagoId}</Link>}
+      </div>
+      <p className="text-sm text-muted">{aviso.intentos} {aviso.intentos === 1 ? 'intento' : 'intentos'} · Registrado el {hora(aviso.creadoEn)}</p>
+      {aviso.enviadoEn && <p className="text-sm text-muted">Aceptación SMTP el {hora(aviso.enviadoEn)}</p>}
+      {aviso.proximoIntentoEn && <p className="text-sm text-muted">Próximo intento desde el {hora(aviso.proximoIntentoEn)}</p>}
+      {aviso.ultimoError && <p className="text-sm text-ink">Error: {motivos[aviso.ultimoError] ?? 'El resultado requiere revisión.'}</p>}
+      {aviso.estado === 'INCIERTO' && <p className="break-all text-xs text-muted">Identificador del aviso {aviso.id}</p>}
+      {capacidades.reintentoCorreo && aviso.estado === 'FALLIDO' && <div className="flex flex-wrap items-center gap-3">
+        <Boton variante="secundario" className="text-brand ring-brand" cargando={reintentar.isPending}
+          aria-label={`Reintentar: ${etiquetasTipoCorreo[aviso.tipo]}${aviso.destinatario ? ` a ${aviso.destinatario}` : ''}`}
+          onClick={() => reintentar.mutate(aviso.id)}>Reintentar</Boton>
+        {reintentar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(reintentar.error, 'No pudimos reintentar el envío.')}</p>}
+      </div>}
+    </li>
+  )
 }
 
 const columnas: Columna<AvisoCorreo>[] = [

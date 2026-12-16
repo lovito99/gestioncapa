@@ -1,15 +1,28 @@
 import { api } from '@/lib/api'
 
-/** HU-25 · Hilo de preguntas de una sesión. */
-export type Mensaje = { id: string; texto: string; autor: { id: string; nombre: string; rol: 'ADMIN' | 'INSTRUCTOR' | 'AGREMIADO' }; creadoEn: string }
-export type Pregunta = Mensaje & { respuestas: Mensaje[] }
+export type MensajeForo = {
+  id: string
+  sesionId: string
+  autor: string
+  creadoEn: string
+  texto: string
+  preguntaId: string | null
+  pregunta: string | null
+}
 
-const ruta = (cursoId: string, sesionId: string) => `/cursos/${encodeURIComponent(cursoId)}/sesiones/${encodeURIComponent(sesionId)}/preguntas`
+type PaginaForo = {
+  items: MensajeForo[]
+  siguiente: string | null
+  puedePublicar: boolean
+  puedeEliminar: boolean
+}
+
+const ruta = (id: string) => `/sesiones/${id}/foro`
 
 export const foro = {
-  listar: async (cursoId: string, sesionId: string) => (await api.get<Pregunta[]>(ruta(cursoId, sesionId))).data,
-  preguntar: async (cursoId: string, sesionId: string, texto: string) => (await api.post<Pregunta>(ruta(cursoId, sesionId), { texto })).data,
-  responder: async (cursoId: string, sesionId: string, preguntaId: string, texto: string) =>
-    (await api.post<Mensaje>(`${ruta(cursoId, sesionId)}/${encodeURIComponent(preguntaId)}/respuestas`, { texto })).data,
-  eliminar: async (cursoId: string, sesionId: string, mensajeId: string) => { await api.delete(`${ruta(cursoId, sesionId)}/${encodeURIComponent(mensajeId)}`) },
+  consultar: async (id: string, antesDe: string | null) =>
+    (await api.get<PaginaForo>(ruta(id), { params: { antesDe } })).data,
+  publicar: (id: string, texto: string, preguntaId?: string) =>
+    api.post<{ id: string }>(ruta(id), { texto, preguntaId }),
+  eliminar: (id: string, mensajeId: string) => api.delete(`${ruta(id)}/${mensajeId}`),
 }

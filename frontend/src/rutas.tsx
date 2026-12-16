@@ -48,12 +48,18 @@ import { AccesoGooglePagina } from '@/paginas/AccesoGooglePagina'
 import { SinPermisoPagina } from '@/paginas/SinPermisoPagina'
 import { ContrasenaTemporalPagina } from '@/paginas/ContrasenaTemporalPagina'
 import { ConsentimientoPagina, TerminosPagina } from '@/paginas/TerminosPagina'
+import { TextoLegalPagina } from '@/paginas/legal/TextoLegalPagina'
+import { AceptarCondicionesPagina } from '@/paginas/legal/AceptarCondicionesPagina'
 
 // Figma 14/12: la pantalla nueva reemplaza a la anterior cuando el backend la soporta
 const Asistencia = capacidades.asistenciaSesion ? AsistenciaSesionPagina : AsistenciaPagina
 
 export const router = createBrowserRouter([
-
+  { path: '/terminos/:version', element: <TerminosPagina /> },
+  { path: '/consentimiento', element: <ConsentimientoPagina /> },
+  { path: '/terminos', element: <TextoLegalPagina tipo="terminos" /> },
+  { path: '/privacidad', element: <TextoLegalPagina tipo="privacidad" /> },
+  { path: '/aceptar-condiciones', element: <AceptarCondicionesPagina /> },
   { path: '/', element: <PortadaPagina /> },
   { path: '/capacitaciones', element: <PaginaPublica><main><CatalogoPagina publico /></main></PaginaPublica> },
   { path: '/capacitaciones/:id', element: <PaginaPublica><PaginaPublicaCursoPagina /></PaginaPublica> },
@@ -64,8 +70,6 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPagina /> },
   { path: '/login/google', element: <AccesoGooglePagina /> },
   { path: '/registro', element: <RegistroPagina /> },
-  { path: '/terminos/:version?', element: <TerminosPagina /> },
-  { path: '/consentimiento', element: <ConsentimientoPagina /> },
   { path: '/recuperar', element: <RecuperarPagina /> },
   { path: '/contrasena-temporal', element: <ContrasenaTemporalPagina /> },
   { path: '/confirmar-correo', element: <ConfirmarCorreoPagina /> },
@@ -173,12 +177,6 @@ export const router = createBrowserRouter([
           { path: 'usuarios', element: <UsuariosPagina /> },
           ...(capacidades.sedes ? [{ path: 'sedes', hydrateFallbackElement: <Cargando />,
             lazy: async () => ({ Component: (await import('@/paginas/admin/SedesPagina')).SedesPagina }) }] : []),
-          ...(capacidades.categorias ? [{ path: 'categorias', hydrateFallbackElement: <Cargando />,
-            lazy: async () => ({ Component: (await import('@/paginas/admin/CategoriasPagina')).CategoriasPagina }) }] : []),
-          ...(capacidades.cupones ? [{ path: 'cupones', hydrateFallbackElement: <Cargando />,
-            lazy: async () => ({ Component: (await import('@/paginas/admin/CuponesPagina')).CuponesPagina }) }] : []),
-          ...(capacidades.verificacion ? [{ path: 'verificaciones', hydrateFallbackElement: <Cargando />,
-            lazy: async () => ({ Component: (await import('@/paginas/admin/VerificacionesPagina')).VerificacionesPagina }) }] : []),
           ...(capacidades.inscripcionTardia ? [{ path: 'cursos/:id/inscripcion-tardia', hydrateFallbackElement: <Cargando />,
         lazy: async () => ({ Component: (await import('@/paginas/inscripcionTardia/InscripcionTardiaPagina')).InscripcionTardiaPagina }) }] : []),
           { path: 'cursos/nuevo', element: <CursoFormPagina /> },
@@ -222,14 +220,8 @@ export const router = createBrowserRouter([
   { element: <RutaProtegida />, children: [
     { element: <PaginaConEncabezado />, children: [
       { path: '/inicio', element: <InicioPagina /> },
-      ...(capacidades.programas ? [{ path: '/programas', hydrateFallbackElement: <Cargando />,
-        lazy: async () => ({ Component: (await import('@/paginas/admin/ProgramasPagina')).ProgramasPagina }) }] : []),
-      ...(capacidades.avisos ? [{ path: '/avisos', hydrateFallbackElement: <Cargando />,
-        lazy: async () => ({ Component: (await import('@/paginas/AvisosPagina')).AvisosPagina }) }] : []),
       { path: '/reuniones', element: <ReunionesPagina /> },
       { path: '/catalogo', element: <CursosPagina catalogo /> },
-      ...(capacidades.cupones ? [{ path: '/paquetes/:id', hydrateFallbackElement: <Cargando />,
-        lazy: async () => ({ Component: (await import('@/paginas/cursos/PaquetePagina')).PaquetePagina }) }] : []),
       { path: '/historial', element: <HistorialPagina /> },
       ...(capacidades.asistenciaSesion ? [{ path: '/historial/asistencia/:id', hydrateFallbackElement: <Cargando />,
         lazy: async () => ({ Component: (await import('@/paginas/asistenciaSesion/AsistenciaCursoPagina')).AsistenciaCursoPagina }) }] : []),
@@ -243,12 +235,6 @@ export const router = createBrowserRouter([
         { path: '/cursos/:id/grabaciones/:sesionId', hydrateFallbackElement: <Cargando />,
           lazy: async () => ({ Component: (await import('@/paginas/grabaciones/ReproductorPagina')).ReproductorPagina }) },
       ] : []),
-      ...(capacidades.foro ? [{ path: '/cursos/:id/foro', hydrateFallbackElement: <Cargando />,
-        lazy: async () => ({ Component: (await import('@/paginas/cursos/herramientas/ForoPagina')).ForoPagina }) }] : []),
-      ...(capacidades.trabajos ? [{ path: '/cursos/:id/trabajo', hydrateFallbackElement: <Cargando />,
-        lazy: async () => ({ Component: (await import('@/paginas/cursos/herramientas/TrabajoPagina')).TrabajoPagina }) }] : []),
-      ...(capacidades.intentoAdicional ? [{ path: '/cursos/:id/intentos', hydrateFallbackElement: <Cargando />,
-        lazy: async () => ({ Component: (await import('@/paginas/cursos/herramientas/IntentosPagina')).IntentosPagina }) }] : []),
       ...(capacidades.datosAcademicos ? [{ path: '/cursos/:id/inscritos',
         hydrateFallbackElement: <Cargando texto="Cargando inscritos…" />,
         lazy: async () => ({ Component: (await import('@/paginas/cursos/InscritosCursoPagina')).InscritosCursoPagina }),

@@ -1,4 +1,4 @@
-import { Banknote, BookOpen, CircleCheck, CircleX, RefreshCw, Clock, Copy, CreditCard, Download, FileText, Landmark, Upload, X, type LucideIcon } from 'lucide-react'
+import { Banknote, BookOpen, CircleCheck, CircleX, Clock, Copy, CreditCard, Download, FileText, Landmark, RefreshCw, Upload, X, type LucideIcon } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -11,18 +11,15 @@ import { mensajeDeError, esApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { cursos, type DetalleCurso } from '@/servicios/cursos'
 import { guardarDescarga } from '@/servicios/historial'
-import { codigoOrdenDe, leerVoucher, nombreInstrumento, pagoNecesitaActualizacion, pagos, type OpcionPagoEnLinea, type Pago } from '@/servicios/pagos'
+import { codigoOrdenDe, leerVoucher, nombreInstrumento, pagoNecesitaActualizacion, pagos, type Pago } from '@/servicios/pagos'
 import { ETIQUETA_MODALIDAD, fechasCurso } from '@/paginas/cursos/formatoCurso'
 import { PortadaCurso } from '@/paginas/cursos/piezasCurso'
 import { PagoCerrado } from '@/paginas/cursos/PagoCerrado'
 import { perdioElCupo } from '@/lib/plazoPago'
 import { soles } from '@/paginas/cursos/reglasCurso'
 import { EstadoIntentoEnLinea, PagoEnLinea } from './PagoEnLinea'
-import { ImportesEnLinea } from './ImportesEnLinea'
-import { opcionElegida, pagoEnVerificacion } from './opcionesEnLinea'
 import { EstadoCorreosPago } from './ArchivoVoucher'
 import { CuponPago } from './CuponPago'
-import { capacidades } from '@/lib/capacidades'
 
 type Paso = 'elegir' | 'en-linea' | 'transferencia' | 'efectivo'
 const centimos = (c: number) => soles(c / 100)
@@ -50,12 +47,9 @@ export function PagarCursoPagina() {
   const [paso, setPaso] = useState<Paso>('elegir')
   // Id del rechazo que el colegiado decidió reintentar: solo un rechazo nuevo vuelve a mostrar la tarjeta
   const [rechazoIgnorado, setRechazoIgnorado] = useState('')
-  const [instrumentoElegido, elegirInstrumento] = useState('')
-  // Figma 14/12: con cupones, primero se revisa el resumen y después se elige cómo pagar
-  const [resumenVisto, verResumen] = useState(false)
   useEffect(() => {
     if (pago.data?.estado === 'PAGADO') {
-      void Promise.all(['curso', 'historial', 'participante'].map(clave => cache.invalidateQueries({ queryKey: [clave] })))
+      void Promise.all(['curso', 'historial', 'participante', 'avisos'].map(clave => cache.invalidateQueries({ queryKey: [clave] })))
     }
   }, [cache, pago.data?.estado])
 
@@ -80,6 +74,7 @@ export function PagarCursoPagina() {
   if (p.estado === 'PAGADO') return <Contenedor><PagoAprobado pago={p} cursoId={id} /></Contenedor>
   if (enRevision) return <Contenedor><PagoEnRevision pago={p} /></Contenedor>
 
+  if (p.paquete && !p.exigible) return <Contenedor><Aviso titulo="Paquete no disponible">Una de las reservas ya no está vigente. Consulta tus cursos antes de volver a pagar.</Aviso></Contenedor>
   const rechazada = p.transferencias.findLast((t) => t.estado === 'RECHAZADO')
   const encabezados: Record<Paso, { titulo: string; texto: string }> = {
     elegir: { titulo: '¿Cómo quieres pagar?', texto: 'Elige una opción. Tu cupo está reservado hasta la fecha límite.' },
@@ -89,21 +84,6 @@ export function PagarCursoPagina() {
   }
   const { titulo, texto } = encabezados[paso]
   const refrescar = () => pago.refetch({ throwOnError: true })
-  const opcion = paso === 'en-linea' && !rechazado && !pagoEnVerificacion(p) ? opcionElegida(p, instrumentoElegido) : undefined
-  const conResumen = capacidades.cupones && p.concepto !== 'CONSTANCIA' && !p.operaciones.length && !p.transferencias.length
-
-  if (conResumen && !resumenVisto) return (
-    <Contenedor>
-      <EnlaceVolver to="/participante/cursos">Volver a mis cursos</EnlaceVolver>
-      <header className="flex flex-col gap-1">
-        <h1 className="font-serif text-xl leading-7 font-bold text-ink sm:text-2xl sm:leading-8">Pagar curso</h1>
-        <p className="text-sm leading-5 text-muted">{c.titulo}</p>
-      </header>
-      <CuponPago pagoId={p.id} importeCentimos={p.importeCentimos} alAplicar={() => void refrescar()}>
-        <Boton className="self-end max-sm:self-stretch" onClick={() => verResumen(true)}>Continuar al pago</Boton>
-      </CuponPago>
-    </Contenedor>
-  )
 
   return (
     <Contenedor ancho>
@@ -124,12 +104,12 @@ export function PagarCursoPagina() {
           {paso === 'elegir' && <><EstadoIntentoEnLinea pago={p} /><ElegirMedio pago={p} alContinuar={siguiente => { if (ultimaEnLinea) setRechazoIgnorado(ultimaEnLinea.id); setPaso(siguiente) }} /></>}
           {paso === 'en-linea' && (rechazado
             ? <PagoRechazado pago={p} alReintentar={() => setRechazoIgnorado(ultimaEnLinea!.id)} alOtraForma={() => setPaso('elegir')} />
-            : <PagoEnLinea key={p.id} pago={p} alActualizar={refrescar} seleccion={instrumentoElegido} alElegir={elegirInstrumento} />)}
+            : <PagoEnLinea key={p.id} pago={p} alActualizar={refrescar} />)}
           {paso === 'transferencia' && <PagarTransferencia pago={p} />}
           {paso === 'efectivo' && <PagarEfectivo pago={p} />}
         </div>
         <div className="order-1 lg:order-2 lg:sticky lg:top-32">
-          <ResumenPago pago={p} curso={c} opcion={opcion} />
+          <ResumenPago pago={p} curso={c} elegir={paso === 'elegir'} />
         </div>
       </div>
     </Contenedor>
@@ -154,16 +134,16 @@ function Fila({ etiqueta, children, fuerte = false }: { etiqueta: string; childr
 }
 
 /** Tarjeta «Resumen del pago» común a todas las pantallas de pago. */
-function ResumenPago({ pago, curso, opcion }: { pago: Pago; curso: DetalleCurso; opcion?: OpcionPagoEnLinea }) {
+function ResumenPago({ pago, curso, elegir }: { pago: Pago; curso: DetalleCurso; elegir: boolean }) {
   const etiquetaPrecio = { GENERAL: 'Precio general', COLEGIADO: 'Precio de colegiado' }
-  const concepto = pago.concepto === 'CONSTANCIA' ? 'Constancia' : curso.miPrecio ? etiquetaPrecio[curso.miPrecio.tipo] : 'Precio del curso'
+  const concepto = pago.paquete ? 'Precio del paquete' : pago.concepto === 'CONSTANCIA' ? 'Constancia' : curso.miPrecio ? etiquetaPrecio[curso.miPrecio.tipo] : 'Precio del curso'
   return (
     <section aria-label="Resumen del pago" className={tarjeta}>
       <div className="flex items-center gap-3">
         <PortadaCurso curso={curso} className="w-22 shrink-0 rounded-md" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="text-sm leading-5 font-semibold wrap-anywhere text-ink">{curso.titulo}</p>
-          <p className="text-xs leading-4 text-muted">{ETIQUETA_MODALIDAD[curso.modalidad]} · {fechasCurso(curso)}</p>
+          <p className="text-sm leading-5 font-semibold wrap-anywhere text-ink">{pago.paquete ? pago.cursoTitulo : curso.titulo}</p>
+          <p className="text-xs leading-4 text-muted">{pago.paquete ? pago.paquete.cursos.join(' · ') : <>{ETIQUETA_MODALIDAD[curso.modalidad]} · {fechasCurso(curso)}</>}</p>
           <span className="inline-flex items-center gap-1 self-start rounded-md bg-warning-soft px-2 py-0.5 text-xs leading-4 font-medium text-warning">
             <Clock className="size-3" aria-hidden />
             Pendiente de pago
@@ -172,12 +152,14 @@ function ResumenPago({ pago, curso, opcion }: { pago: Pago; curso: DetalleCurso;
       </div>
       <hr className="border-line" />
       <dl className="flex flex-col gap-3">
-        <Fila etiqueta={concepto}>{centimos(pago.importeCentimos)}</Fila>
-      </dl>
-      {opcion && <ImportesEnLinea opcion={opcion} />}
-      <dl className="flex flex-col gap-3">
+        <Fila etiqueta={concepto}>{centimos(pago.importeCentimos + (pago.descuentoCentimos ?? 0))}</Fila>
+        {!!pago.descuentoCentimos && <>
+          <Fila etiqueta="Descuento">−{centimos(pago.descuentoCentimos)}</Fila>
+          <Fila etiqueta="Total sin comisión" fuerte>{centimos(pago.importeCentimos)}</Fila>
+        </>}
         <Fila etiqueta="Código de orden" fuerte>{codigoOrdenDe(pago)}</Fila>
       </dl>
+      {elegir && <CuponPago pago={pago} />}
       {pago.venceEn && (
         <p className="flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm leading-5 text-warning">
           <Clock className="size-4 shrink-0" aria-hidden />
@@ -440,7 +422,7 @@ function PagoAprobado({ pago, cursoId }: { pago: Pago; cursoId: string }) {
       </Datos>
       <EstadoCorreosPago notificaciones={pago.notificaciones?.filter(aviso => aviso.tipo === 'COMPROBANTE')} />
       <div className="flex w-full flex-col gap-3">
-        <Link to={`/cursos/${cursoId}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-base font-semibold text-white hover:bg-brand-ink"><BookOpen className="size-5" aria-hidden />Ir al curso</Link>
+        <Link to={pago.paquete ? '/participante/cursos' : `/cursos/${cursoId}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-base font-semibold text-white hover:bg-brand-ink"><BookOpen className="size-5" aria-hidden />{pago.paquete ? 'Ir a mis cursos' : 'Ir al curso'}</Link>
         <Boton variante="secundario" onClick={() => void descargar()} cargando={descargando} className="h-12 w-full text-base text-brand ring-brand"><Download className="size-5" aria-hidden />Descargar comprobante</Boton>
       </div>
     </Resultado>

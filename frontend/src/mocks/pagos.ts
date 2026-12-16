@@ -1,4 +1,6 @@
+import { avisar } from './avisos'
 import { delay, http, HttpResponse } from 'msw'
+import { rechazoLegalDemo } from './legal'
 import type { Bandeja, InstrumentoPago, ItemBandeja, Pago, PendientesPorDni, TransferenciaPago } from '@/servicios/pagos'
 import { dniPorUsuario, enmascararDni } from './asistenciaPuerta'
 import { participantes, usuarios } from './datos'
@@ -79,6 +81,8 @@ export function pagosPendientesDemo(usuarioId?: string) {
 }
 
 function confirmar(pago: PagoSimulado) {
+  avisar(pago.usuarioId, 'pago', pago.cursoTitulo, pago.cursoId)
+  if (pago.concepto === 'CURSO') avisar(pago.usuarioId, 'inscripcion', pago.cursoTitulo, pago.cursoId)
   pago.estado = 'PAGADO'
   pago.opcionesEnLinea = []
   pago.notificaciones = [...(pago.notificaciones ?? []), { id: `n-${pago.id}-${Date.now()}`, tipo: 'COMPROBANTE', estado: 'ENVIADO', intentos: 1, enviadoEn: ahora() }]
@@ -139,6 +143,8 @@ function accesoPago(request: Request, id: string, soloAdmin = false) {
   const pago = pagosSimulados.get(id)
   if (!pago) return { respuesta: error(404, 'PAGO_NO_EXISTE', 'El pago no existe.') }
   if (usuario.rol !== 'ADMIN' && (soloAdmin || pago.usuarioId !== usuario.id)) return { respuesta: error(403, 'SIN_PERMISO', 'No tienes permiso para ver este pago.') }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { respuesta: legal }
   return { pago, usuario }
 }
 
@@ -226,7 +232,7 @@ export const handlersPagos = [
       const { baseCentimos, comisionCentimos, totalCentimos, moneda } = opcion
       pago.comprobante = { operacionId, medio, instrumento, referencia, fecha, estadoCorreo: 'ENVIADO', baseCentimos, comisionCentimos, totalCentimos, moneda }
       confirmar(pago)
-    }
+    } else avisar(pago.usuarioId, 'rechazo', pago.cursoTitulo, pago.cursoId)
     return HttpResponse.json({ operacionId, estado: aprobado ? 'CONFIRMADO' : 'RECHAZADO' })
   }),
 
@@ -271,6 +277,7 @@ export const handlersPagos = [
       transferencia.estado = 'RECHAZADO'
       transferencia.motivoRechazo = entrada.motivo.trim()
       operacion.estado = 'RECHAZADO'
+      avisar(pago.usuarioId, 'rechazo', pago.cursoTitulo, pago.cursoId)
       return HttpResponse.json({ estado: 'RECHAZADO' })
     }
     transferencia.estado = 'CONFIRMADO'

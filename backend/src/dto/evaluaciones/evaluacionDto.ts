@@ -30,3 +30,14 @@ export const entradaIntento = z.object({
   operacionId: uuid,
   respuestas: z.array(z.object({ preguntaId: uuid, opcionId: uuid }).strict()).min(1).max(100)
 }).strict();
+
+export const consultaAgotados = z.object({
+  pagina: z.coerce.number().int().min(1).max(2147483647).default(1)
+}).strict();
+
+export const entradaAutorizacion = z.object({
+  usuarioId: idEvaluacion,
+  intentosUsados: z.int().min(1).max(2147483647),
+  motivo: z.string().trim().min(1, 'Indica el motivo.').max(500, 'Usa hasta 500 caracteres.')
+    .refine(texto => !texto.includes('\0'), 'Introduce un motivo válido.')
+}).strict();

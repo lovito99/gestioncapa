@@ -1,0 +1,15 @@
+{
+  "revision": "57c54000-0000-4000-8000-000000000057",
+  "estado": "BORRADOR",
+  "referenciaAprobacion": "PENDIENTE-CPPP",
+  "terminos": {
+    "version": "borrador-hu57-1",
+    "titulo": "Términos y condiciones de GestionCapa",
+    "contenido": "[CPPP: sustituir por el texto íntegro aprobado; ver borradorLegal.md]"
+  },
+  "privacidad": {
+    "version": "borrador-hu57-1",
+    "titulo": "Información y consentimiento de datos personales",
+    "contenido": "[CPPP: sustituir por el texto íntegro aprobado; ver borradorLegal.md]"
+  }
+}

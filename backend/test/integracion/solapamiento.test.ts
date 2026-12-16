@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
@@ -17,7 +18,7 @@ let carlos: string;
 let lucia: string;
 
 const enviar = (method: "POST" | "PUT", url: string, payload: object) =>
-  app.inject({ method, url, headers: { authorization: `Bearer ${token}` }, payload });
+  inyectarConLegal(app, { method, url, headers: { authorization: `Bearer ${token}` }, payload });
 
 const clase = (cambios: object = {}) => ({
   nombre: "SOL Clase nueva",
@@ -48,7 +49,7 @@ describe("Característica: Evitar solapamiento de instructor", () => {
     await sembrarUsuarios();
     app = await buildApp();
 
-    const login = await app.inject({
+    const login = await inyectarConLegal(app, {
       method: "POST",
       url: "/api/auth/login",
       payload: { email: "ana.torres@cpppregion-cusco.com", password: "demo123" }
@@ -56,7 +57,7 @@ describe("Característica: Evitar solapamiento de instructor", () => {
     token = login.json().token;
 
     const instructores: { id: string; nombre: string }[] = (
-      await app.inject({ method: "GET", url: "/api/instructores", headers: { authorization: `Bearer ${token}` } })
+      await inyectarConLegal(app, { method: "GET", url: "/api/instructores", headers: { authorization: `Bearer ${token}` } })
     ).json();
     carlos = instructores.find((i) => i.nombre === "Carlos Mendoza Ríos")!.id;
     lucia = instructores.find((i) => i.nombre === "Lucía Paredes Quispe")?.id ?? "";

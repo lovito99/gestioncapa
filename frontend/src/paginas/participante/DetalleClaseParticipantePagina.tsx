@@ -1,5 +1,3 @@
-import { Aviso } from '@/components/ui/Aviso'
-import { Etiqueta } from '@/components/ui/Etiqueta'
 import { Calendar, ChevronLeft, CircleCheck, Clock, MapPin, ScanQrCode, User } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -49,14 +47,10 @@ export function DetalleClaseParticipantePagina() {
               </ul>
 
               {clase.estado === 'CANCELADA' ? (
-                <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
-                  <h2 className="font-serif text-xl font-bold text-ink">Esta sesión fue cancelada</h2>
-                  <div><Etiqueta>Cancelada</Etiqueta></div>
-                  <Aviso tipo="advertencia" titulo="No se puede abrir la sala virtual ni el código QR">
-                    {clase.motivoCancelacion ? `Motivo: ${clase.motivoCancelacion}` : 'No es necesario registrar asistencia.'}
-                  </Aviso>
-                  <Link to="/participante/cursos" className="inline-flex h-10 items-center self-end rounded-lg bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-ink">Volver a mis cursos</Link>
-                </section>
+                <Alerta tipo="error">
+                  Esta clase fue cancelada. No es necesario registrar asistencia.
+                  {clase.motivoCancelacion && <p className="mt-1 wrap-anywhere">Motivo · {clase.motivoCancelacion}</p>}
+                </Alerta>
               ) : clase.miAsistencia ? (
                 <p className="flex items-center gap-2 rounded-lg bg-success-soft px-3 py-2.5 text-sm font-medium text-success">
                   <CircleCheck className="size-4 shrink-0" aria-hidden />

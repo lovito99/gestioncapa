@@ -72,6 +72,7 @@ describe('HU19-08 Mis certificados', () => {
   it('muestra el rechazo cuando el servidor deniega la descarga', async () => {
     const cache = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
     cache.setQueryData(['historial', '12', '12'], { cursos: [{ ...curso, certificados: [vigente] }] })
+    cache.setQueryData(['programasPropios', '12'], [])
     const denegacion = new ApiError(403, { code: 'SIN_PERMISO', message: 'No tienes permiso para descargar el certificado.' })
     const descargar = vi.spyOn(historiales, 'certificado').mockRejectedValue(denegacion)
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -107,4 +108,21 @@ describe('HU19-08 Mis certificados', () => {
     expect(html).not.toContain('Nota: 18/20')
     expect(html).not.toContain(datos.dniEnmascarado)
   })
+})
+
+it('HU-46 muestra los cursos, las horas y el promedio con el QR propio del programa', () => {
+  const cache = new QueryClient()
+  const codigo = 'CPPP-P-PRUEBA'
+  cache.setQueryData(['certificadoDocumento', '12', codigo], {
+    ...datos, tipo: 'PROGRAMA', codigo, curso: 'Docencia', horasLectivas: 32, nota: 17,
+    cursos: [{ titulo: 'Inclusión', horasLectivas: 12 }, { titulo: 'Orientación', horasLectivas: 20 }],
+  })
+  const html = renderToStaticMarkup(<QueryClientProvider client={cache}>
+    <MemoryRouter initialEntries={['/certificados/' + codigo]}>
+      <Routes><Route path="/certificados/:codigo" element={<CertificadoPagina />} /></Routes>
+    </MemoryRouter>
+  </QueryClientProvider>)
+  for (const texto of ['Programa de especialización', 'Inclusión', 'Orientación', '32 horas lectivas', 'Nota promedio: 17/20', '/verificar/' + codigo]) {
+    expect(html).toContain(texto)
+  }
 })

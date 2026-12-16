@@ -11,3 +11,9 @@ historias:
     especificacion: hu-42/SPEC.md
     plan: hu-42/plan.md
     seguimiento: hu-42/todo.md
+  - id: HU-24
+    titulo: Cancelar y reprogramar sesiones
+    estado: implementada-pendiente-build
+    especificacion: hu-24/SPEC.md
+    plan: hu-24/plan.md
+    seguimiento: hu-24/todo.md

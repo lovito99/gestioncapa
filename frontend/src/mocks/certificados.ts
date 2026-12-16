@@ -1,4 +1,6 @@
+import { avisar } from './avisos'
 import { pdfTextoDemo } from './pdfTexto'
+import { rechazoLegalDemo } from './legal'
 import { http, HttpResponse } from 'msw'
 import type { CertificadoDocumento } from '@/servicios/certificados'
 import { usuarios } from './datos'
@@ -67,9 +69,10 @@ function nuevoCodigo() {
 }
 
 /** Emite un certificado nuevo (lo usa el cierre del curso, 2.4) y devuelve su código. */
-export function emitirCertificado(datos: Omit<CertificadoGuardado, 'codigo' | 'estado' | 'reemplazadoPor' | 'emitidoEn'>) {
+export function emitirCertificado(datos: Omit<CertificadoGuardado, 'codigo' | 'estado' | 'reemplazadoPor' | 'emitidoEn'>, tipo: 'certificado' | 'correccion' = 'certificado') {
   const certificado: CertificadoGuardado = { ...datos, codigo: nuevoCodigo(), estado: 'VALIDO', reemplazadoPor: null, emitidoEn: new Date().toISOString() }
   certificados.push(certificado)
+  if (datos.agremiadoId) avisar(datos.agremiadoId, tipo, datos.curso, datos.cursoId ?? null)
   return certificado
 }
 
@@ -111,9 +114,12 @@ export const handlersCertificados = [
   ...['documento', 'archivo'].map(accion => http.get(`${API}/certificados/:codigo/${accion}`, ({ request, params }) => {
     const usuario = usuarios.find(u => u.activo !== false && request.headers.get('Authorization') === `Bearer demo-${u.id}`)
     if (!usuario) return error(401, 'NO_AUTENTICADO', 'Inicia sesión para descargar tu certificado.')
+    const rechazo = rechazoLegalDemo(usuario)
+    if (rechazo) return rechazo
     const certificado = certificados.find(c => c.codigo === String(params.codigo).toUpperCase())
     if (!certificado) return error(404, 'CERTIFICADO_NO_EXISTE', 'No encontramos ese certificado.')
-    if (usuario.rol !== 'ADMIN' && usuario.id !== certificado.agremiadoId) return error(403, 'SIN_PERMISO', 'No tienes permiso para descargar este certificado.')
+    const titular = certificado.agremiadoId ?? (certificado.codigo === 'DEMO-HU18-MARIA-SEGURIDAD' ? 'p-1' : null)
+    if (usuario.rol !== 'ADMIN' && usuario.id !== titular) return error(403, 'SIN_PERMISO', 'No tienes permiso para descargar este certificado.')
     if (certificado.estado !== 'VALIDO') return error(409, 'CERTIFICADO_NO_VIGENTE', 'El certificado fue anulado o reemplazado.')
     if (accion === 'documento') return HttpResponse.json({ ...certificado, demo: true })
     return new HttpResponse(pdfTextoDemo('Constancia de demostración', ['DEMO - SIN VALIDEZ OFICIAL', certificado.nombre, certificado.curso, certificado.codigo]) as Uint8Array<ArrayBuffer>, {
@@ -129,6 +135,7 @@ export const handlersCertificados = [
     if (!motivo.trim()) return error(422, 'VALIDACION', 'Ingresa el motivo de la anulación.', { motivo: 'Ingresa el motivo de la anulación.' })
     const { certificado, fallo: noVigente } = vigente(String(params.codigo))
     if (noVigente) return noVigente
+    if (certificado?.agremiadoId) avisar(certificado.agremiadoId, 'anulacion', certificado.curso, certificado.cursoId ?? null)
     Object.assign(certificado!, { estado: 'ANULADO', motivo: motivo.trim() })
     return new HttpResponse(null, { status: 204 })
   }),
@@ -145,7 +152,7 @@ export const handlersCertificados = [
     const { certificado, fallo: noVigente } = vigente(String(params.codigo))
     if (noVigente) return noVigente
     const { codigo: _codigo, estado: _estado, reemplazadoPor: _r, emitidoEn: _e, ...resto } = certificado!
-    const nuevo = emitirCertificado({ ...resto, nombre: nombre.trim(), motivo: motivo.trim() })
+    const nuevo = emitirCertificado({ ...resto, nombre: nombre.trim(), motivo: motivo.trim() }, 'correccion')
     Object.assign(certificado!, { estado: 'REEMPLAZADO', reemplazadoPor: nuevo.codigo })
     return HttpResponse.json({ codigo: nuevo.codigo }, { status: 201 })
   }),

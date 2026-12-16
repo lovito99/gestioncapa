@@ -139,6 +139,7 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
   const usarSala = () => { if (!sala.current) throw new Error('Espera a que la sala esté conectada.'); return sala.current }
 
   if (fin) return <PantallaFinSala motivo={fin} />
+  if (reunion.data?.estado === 'cancelada') return <PantallaFinSala motivo="cancelada" />
   if (reunion.isError) return <PantallaFinSala motivo="sinAcceso" />
 
   const enviarMensaje = (evento: FormEvent) => {

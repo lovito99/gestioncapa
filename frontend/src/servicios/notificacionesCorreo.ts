@@ -30,7 +30,7 @@ export type AvisoCorreo = {
   /** La API aún no lo entrega; ver docs/esp/contratoSprint5Frontend.md */
   destinatario?: string;
   estado: EstadoCorreo;
-  cursoId: string;
+  cursoId: string | null;
   pagoId: string | null;
   intentos: number;
   creadoEn: string;

@@ -1,7 +1,7 @@
-import { categoriasCatalogo } from '@/servicios/cursos'
+import { rechazoLegalDemo } from './legal'
+import { avisar } from './avisos'
+import { categoriasCatalogo, CATEGORIAS_CURSO } from '@/servicios/cursos'
 import { crearCursosDemo } from './cursosDemo'
-import { cursoPrevioDemo } from './cursoPrevio'
-import { padronDemo } from './padron'
 import { academicoPorUsuario } from './academico'
 import { http, HttpResponse } from 'msw'
 import { usuarios, clases, asistencias, participantes, inscripciones } from './datos'
@@ -47,9 +47,8 @@ function sesionesDe(cursoId: string): SesionCurso[] {
       // La demo no simula salas: las sesiones con sala aparecen como «se habilita al iniciar».
       const extra = c as Partial<Pick<SesionCurso, 'sede' | 'aula' | 'encargadoId' | 'qrRotatorio' | 'sala'>>
       return { id: c.id, nombre: c.nombre, fecha: c.fecha, horaInicio: c.horaInicio, horaFin: c.horaFin, lugar: c.lugar, estado: c.estado, modalidad,
-        motivoCancelacion: (c as { motivoCancelacion?: string | null }).motivoCancelacion,
         sede: extra.sede, aula: extra.aula, encargadoId: extra.encargadoId, qrRotatorio: extra.qrRotatorio, sala: extra.sala,
-        reunion: modalidad === 'PRESENCIAL' ? null : { identificador: `demo-${c.id}`, estado: 'programada' } }
+        reunion: modalidad === 'PRESENCIAL' || c.estado === 'CANCELADA' ? null : { identificador: `demo-${c.id}`, estado: 'programada' } }
     })
   return [...(sesionesDemo.get(cursoId) ?? []).map(s => s.sesion), ...vinculadas]
     .sort((a, b) => (a.fecha + a.horaInicio).localeCompare(b.fecha + b.horaInicio))
@@ -57,7 +56,7 @@ function sesionesDe(cursoId: string): SesionCurso[] {
 
 /** Asistencia de un agremiado sobre las sesiones no canceladas del curso. */
 function filaCierre(curso: DetalleCurso, agremiadoId: string): FilaCierre {
-  const demo = sesionesDemo.get(curso.id) ?? []
+  const demo = (sesionesDemo.get(curso.id) ?? []).filter(s => s.sesion.estado === 'PROGRAMADA')
   const vinculadas = clases.filter(c => (c.curso?.id ?? c.cursoId) === curso.id && c.estado === 'PROGRAMADA')
   const sesiones = demo.length + vinculadas.length
   const presentes = demo.filter(s => s.presentes.includes(agremiadoId)).length + vinculadas.filter(c => asistencias[c.id]?.[agremiadoId]).length
@@ -65,8 +64,6 @@ function filaCierre(curso: DetalleCurso, agremiadoId: string): FilaCierre {
   const nombre = participantes.find(p => p.id === agremiadoId)?.nombre ?? usuarios.find(u => u.id === agremiadoId)?.nombre ?? agremiadoId
   return { agremiado: { id: agremiadoId, nombre }, presentes, sesiones, porcentaje, cumple: sesiones > 0 && porcentaje >= curso.requisitoAsistencia }
 }
-
-const inscripcionesCerradas = (curso: DetalleCurso) => Boolean(curso.cierreInscripciones && new Date(curso.cierreInscripciones) < new Date())
 
 export function estadoInscripcionDemo(curso: DetalleCurso, usuarioId: string) {
   if (!inscripcionesCursosDemo.get(curso.id)?.has(usuarioId)) return null
@@ -98,6 +95,12 @@ function liberarVencidos(curso: DetalleCurso) {
 
 const fechaLimite = z.iso.datetime({ offset: true }).refine(v => Date.parse(v) > Date.now())
 
+const inscripcionesCerradas = (curso: DetalleCurso) => Boolean(curso.cierreInscripciones && new Date(curso.cierreInscripciones) < new Date())
+
+/** Si el agremiado figura presente en una sesión de ejemplo (no son clases). */
+export const presenteEnSesionDemo = (cursoId: string, sesionId: string, agremiadoId: string) =>
+  sesionesDemo.get(cursoId)?.some(s => s.sesion.id === sesionId && s.presentes.includes(agremiadoId)) ?? false
+
 function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
   liberarVencidos(curso)
   const inscritos = inscripcionesCursosDemo.get(curso.id) ?? new Set<string>()
@@ -108,7 +111,7 @@ function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
   // HU-36: `curso.modalidad` guarda la planificada; la respuesta la clasifica por sesiones.
   const modalidad = modalidadDerivada(sesiones.filter(s => s.estado === 'PROGRAMADA').map(s => s.modalidad), curso.modalidad)
   const instructor = inscripcionesCerradas(curso) ? usuarios.find(u => u.id === curso.instructorId) : null
-  return { ...curso, instructorContacto: instructor ? { correo: instructor.email, celular: instructor.celular ?? null } : null,cursoPrevio: cursoPrevioDemo(curso.id, usuarioId, cursosSimulados),plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
+  return { ...curso, instructorContacto: instructor ? { correo: instructor.email, celular: instructor.celular ?? null } : null,plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
     miInscripcion: pago ? { intentoId: pago.id, modalidadCobro: modalidadCobroDe(curso), importeCentimos: pago.importeCentimos, moneda: 'PEN', plazoPagoMinutos: curso.plazoPagoMinutos ?? null,
       inscritoEn: new Date().toISOString(), venceEn: pago.venceEn ?? null, pagoId: pago.id, estado: estadoInscripcion ?? 'EN_CURSO', estadoFinanciero: pago.estado === 'PAGADO' ? 'PAGADO' : 'PENDIENTE' } : null,
     accesoContenido: estadoInscripcion === 'PENDIENTE_PAGO' ? false : curso.accesoContenido }
@@ -154,6 +157,8 @@ function acceso(request: Request, roles?: string[]) {
   const usuario = usuarios.find(u => u.activo !== false && request.headers.get('Authorization') === `Bearer demo-${u.id}`)
   if (!usuario) return { fallo: error(401, 'Tu sesión expiró. Vuelve a iniciar sesión.') }
   if (roles && !roles.includes(usuario.rol)) return { fallo: error(403, 'No tienes permiso para realizar esta acción.') }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { fallo: legal }
   return { usuario }
 }
 type AccesoAula = { fallo: ReturnType<typeof error> } | { curso: DetalleCurso; usuarioId: string; avance: number }
@@ -180,15 +185,6 @@ function detalle(request: Request, id: string) {
   return { curso, usuario: auth.usuario! }
 }
 export const sesionesDeCurso = sesionesDe
-/** Cancela una sesión de ejemplo (no es una clase); devuelve `false` si no existe. */
-export function cancelarSesionDemo(sesionId: string, motivo: string) {
-  const demo = [...sesionesDemo.values()].flat().find(s => s.sesion.id === sesionId)
-  if (demo) Object.assign(demo.sesion, { estado: 'CANCELADA', motivoCancelacion: motivo || null })
-  return Boolean(demo)
-}
-/** Si el agremiado figura presente en una sesión de ejemplo (no son clases). */
-export const presenteEnSesionDemo = (cursoId: string, sesionId: string, agremiadoId: string) =>
-  sesionesDemo.get(cursoId)?.some(s => s.sesion.id === sesionId && s.presentes.includes(agremiadoId)) ?? false
 const titulo = z.string().trim().min(1).max(160)
 const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 /** S3 6.1: campos nuevos opcionales (sede, aula, encargado, QR rotatorio y reglas de la sala). */
@@ -201,12 +197,17 @@ const esquemaSesion = (fecha: z.ZodType<string>) => z.object({ nombre: titulo, f
   .transform(v => ({ ...v, lugar: v.lugar || 'Aula virtual', ...(v.modalidad === 'VIRTUAL' && { sede: undefined, aula: undefined, encargadoId: undefined, qrRotatorio: undefined }),
     ...(v.modalidad === 'PRESENCIAL' && { sala: undefined }) }))
 const fechaOpcional = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => { const d = new Date(`${v}T00:00:00Z`); return v.slice(0,4) !== '0000' && Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === v }).nullable().default(null)
+const categorias = new Set<string>([...categoriasCatalogo, ...CATEGORIAS_CURSO, ...cursosSimulados.map(c => c.categoria)])
+const etiquetas = new Set<string>()
+const nombreOpcion = z.string().trim().min(1).max(80)
+const asignadas = z.array(nombreOpcion.refine(valor => etiquetas.has(valor))).refine(lista => new Set(lista).size === lista.length)
+const clasificacion = z.object({ categoria: nombreOpcion.refine(valor => categorias.has(valor)), etiquetas: asignadas }).strict()
 const esquema = z.object({
+  cierreInscripciones: z.iso.datetime({ offset: true }).nullable().optional(),
   modalidadCobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(),
   plazoPagoMinutos: z.number().int().min(1).max(525600).nullable().optional(),
-  categoria: z.string().trim().min(1).max(80).default('General'),
+  categoria: nombreOpcion.default('General'), etiquetas: asignadas.optional(),
   fechaInicio: fechaOpcional, fechaFin: fechaOpcional,
-  cierreInscripciones: z.iso.datetime({ offset: true }).nullable().optional(),
   titulo, descripcion: z.string().trim().max(5000).default(''), instructorId: z.string(),
   horasLectivas: z.number().positive().max(10000), modalidad: z.enum(modalidadesCurso),
   costo: z.number().min(0).max(9999999999.99).multipleOf(0.01), precioGeneral: z.number().min(0).max(9999999999.99).multipleOf(0.01).optional(),
@@ -244,22 +245,23 @@ function resumenPublico(curso: DetalleCurso) {
   const { id, titulo, descripcion, instructorNombre, horasLectivas, modalidad, costo, cupos,
     cuposDisponibles, categoria, fechaInicio, fechaFin } = curso
   return { id, titulo, descripcion, instructorNombre, horasLectivas, modalidad, costo, cupos,
-    cuposDisponibles, categoria, fechaInicio, fechaFin, modalidadCobro: curso.modalidadCobro ?? (costo === 0 ? 'GRATUITO' : null),
+    cuposDisponibles, categoria, ...(curso.etiquetas?.length && { etiquetas: curso.etiquetas }), fechaInicio, fechaFin, modalidadCobro: curso.modalidadCobro ?? (costo === 0 ? 'GRATUITO' : null),
     precioGeneral: curso.precioGeneral ?? costo, portadaUrl: curso.portadaUrl ?? null, admiteExternos: true,
     plazoPagoMinutos: curso.plazoPagoMinutos ?? null, versionCobro: curso.versionCobro ?? 1 }
 }
-/** HU-15 · Etiquetas marcadas en cada curso. */
-export const etiquetasPorCursoDemo = new Map<string, string[]>()
-
 function catalogoPaginado(request: Request, publico = false, usuarioId = '') {
-  const consulta = z.object({ buscar: z.string().trim().max(160).default(''), categoria: z.string().min(1).max(80).optional(), modalidad: z.enum(modalidadesCurso).optional(), cobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(), etiqueta: z.string().min(1).max(80).optional(), pagina: z.coerce.number().int().min(1).max(100000).default(1), tamanoPagina: z.coerce.number().int().min(1).max(50).default(6) }).strict().safeParse(Object.fromEntries(new URL(request.url).searchParams))
+  const consulta = z.object({ buscar: z.string().trim().max(160).default(''), categoria: nombreOpcion.optional(), etiqueta: nombreOpcion.optional(), modalidad: z.enum(modalidadesCurso).optional(), cobro: z.enum(['PREVIO', 'CERTIFICADO', 'GRATUITO']).optional(), pagina: z.coerce.number().int().min(1).max(100000).default(1), tamanoPagina: z.coerce.number().int().min(1).max(50).default(6) }).strict().safeParse(Object.fromEntries(new URL(request.url).searchParams))
   if (!consulta.success) return error(422, 'Revisa los filtros y la página solicitada.')
-  const { buscar, categoria, modalidad, cobro, etiqueta, pagina, tamanoPagina } = consulta.data
+  const { buscar, categoria, etiqueta, modalidad, cobro, pagina, tamanoPagina } = consulta.data
   const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })
   const publicados = cursosSimulados.filter(c => c.estado === 'PUBLICADO' && (!publico || !c.fechaFin || c.fechaFin >= hoy))
-  const filtrados = publicados.filter(c => normalizar(c.titulo).includes(normalizar(buscar)) && (!categoria || c.categoria === categoria) && (!etiqueta || etiquetasPorCursoDemo.get(c.id)?.includes(etiqueta)) && (!modalidad || disponibilidad(c).modalidad === modalidad) && (!cobro || modalidadCobroDe(c) === cobro)).sort((a,b) => Number(b.id)-Number(a.id))
-  return HttpResponse.json({ items: filtrados.slice((pagina-1)*tamanoPagina,pagina*tamanoPagina).map(c => publico ? resumenPublico(disponibilidad(c, '')) : disponibilidad(c, usuarioId)), total: filtrados.length, pagina, tamanoPagina, totalPaginas: Math.ceil(filtrados.length/tamanoPagina), categorias: [...categoriasCatalogo] })
+  const filtrados = publicados.filter(c => normalizar(c.titulo).includes(normalizar(buscar)) && (!categoria || c.categoria === categoria)
+    && (!etiqueta || (etiqueta === 'Gratuito' ? c.costo === 0 : c.etiquetas?.includes(etiqueta)))
+    && (!modalidad || disponibilidad(c).modalidad === modalidad) && (!cobro || modalidadCobroDe(c) === cobro)).sort((a,b) => Number(b.id)-Number(a.id))
+  return HttpResponse.json({ items: filtrados.slice((pagina-1)*tamanoPagina,pagina*tamanoPagina).map(c => publico ? resumenPublico(disponibilidad(c, '')) : disponibilidad(c, usuarioId)), total: filtrados.length, pagina, tamanoPagina, totalPaginas: Math.ceil(filtrados.length/tamanoPagina),
+    categorias: [...new Set([...categoriasCatalogo.filter(c => categorias.has(c)), ...publicados.map(c => c.categoria)])].sort(),
+    etiquetas: [...new Set(['Gratuito', ...publicados.flatMap(c => c.etiquetas ?? [])])].sort() })
 }
 
 function alcanceCertificacion(curso: DetalleCurso) {
@@ -268,7 +270,7 @@ function alcanceCertificacion(curso: DetalleCurso) {
     ? error(409, 'Esta entrega emite constancias gratuitas sin examen.', 'CERTIFICACION_FUERA_ALCANCE') : null
 }
 
-export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION'>()
+export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PAGO'>()
 {
   // Pagos de ejemplo para la bandeja del administrador (Figma S3 8.1)
   const porTitulo = (texto: string) => cursosSimulados.find(c => c.titulo.includes(texto))!
@@ -281,7 +283,107 @@ export const estadosInscripcionDemo = new Map<string, 'EN_CURSO' | 'PENDIENTE_PA
   }
 }
 
+export function avisarCambioSesion(sesion: Pick<SesionCurso, 'id' | 'nombre' | 'estado'>, cursoId?: string) {
+  const directos = inscripciones[sesion.id] ?? []
+  const curso = cursosSimulados.find(c => c.id === cursoId)
+  const destinatarios = new Set(directos)
+  if (curso) {
+    for (const id of inscripcionesCursosDemo.get(curso.id) ?? []) {
+      if (estadoInscripcionDemo(curso, id) !== 'PENDIENTE_PAGO') destinatarios.add(id)
+    }
+  }
+  for (const usuario of destinatarios) {
+    const claseId = directos.includes(usuario) ? sesion.id : null
+    avisar(usuario, sesion.estado === 'CANCELADA' ? 'sesionCancelada' : 'sesionModificada', sesion.nombre, cursoId ?? null, claseId)
+  }
+}
+
+const previos = new Map<string, string>()
+
+function previoDelCurso(id: string, usuario: string) {
+  const previoId = previos.get(id)
+  if (!previoId) return null
+  const curso = cursosSimulados.find(item => item.id === previoId)!
+  const completado = estadoInscripcionDemo(curso, usuario) === 'TERMINADO'
+    || certificadoDe(previoId, usuario)?.estado === 'VALIDO'
+    || (previoId === idCursoAulaDemo && avanceAulaDemo(usuario) === actividadesAulaDemo.length)
+  return { id: previoId, titulo: curso.titulo, completado }
+}
+
+const opcionPrevia = ({ id, titulo }: DetalleCurso) => ({ id, titulo })
+
 export const handlersCursos = [
+  http.get(`${API}/admin/cursos/:id/previo`, ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const id = String(params.id)
+    if (!cursosSimulados.some(c => c.id === id)) return error(404, 'El curso no existe.')
+    const disponibles = cursosSimulados.filter(c => c.id !== id && c.estado !== 'BORRADOR').map(opcionPrevia)
+      .sort((a, b) => a.titulo.localeCompare(b.titulo))
+    return HttpResponse.json({ previoId: previos.get(id) ?? null, disponibles })
+  }),
+  http.put(`${API}/admin/cursos/:id/previo`, async ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const curso = cursosSimulados.find(c => c.id === params.id)
+    if (!curso) return error(404, 'El curso no existe.')
+    if (curso.estado === 'CERRADO') return error(409, 'El curso está cerrado y conserva su curso previo.', 'CURSO_CERRADO')
+    const entrada = z.strictObject({ previoId: z.string().min(1).nullable() }).safeParse(await request.json())
+    if (!entrada.success) return error(422, 'Revisa el curso previo.')
+    const { previoId } = entrada.data
+    if (previoId) {
+      const invalido = () => error(422, 'Selecciona un curso previo disponible que no forme un ciclo.', 'CURSO_PREVIO_INVALIDO')
+      if (!cursosSimulados.some(c => c.id === previoId && c.estado !== 'BORRADOR')) return invalido()
+      for (let actual: string | undefined = previoId; actual; actual = previos.get(actual)) {
+        if (actual === curso.id) return invalido()
+      }
+      previos.set(curso.id, previoId)
+    } else previos.delete(curso.id)
+    return HttpResponse.json({ previoId })
+  }),
+  http.get(`${API}/cursos/:id/requisitos`, ({ request, params }) => {
+    const auth = acceso(request, ['AGREMIADO']); if (auth.fallo) return auth.fallo
+    const id = String(params.id)
+    if (!cursosSimulados.some(c => c.id === id && c.estado !== 'BORRADOR')) return error(404, 'El curso no está disponible.')
+    const usuario = auth.usuario.id
+    const siguientes = cursosSimulados.filter(c => c.estado === 'PUBLICADO' && previos.get(c.id) === id
+      && previoDelCurso(c.id, usuario)?.completado).map(opcionPrevia)
+    return HttpResponse.json({ previo: previoDelCurso(id, usuario), avance: null, siguientes })
+  }),
+  http.get(`${API}/admin/catalogo`, ({ request }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    return HttpResponse.json({ categorias: [...categorias].sort(), etiquetas: [...etiquetas].sort() })
+  }),
+  ...(['categorias', 'etiquetas'] as const).map(tipo => http.post(`${API}/admin/catalogo/${tipo}`, async ({ request }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const datos = z.object({ nombre: nombreOpcion }).strict().safeParse(await request.json())
+    if (!datos.success) return error(422, 'Indica un nombre válido.')
+    const { nombre } = datos.data
+    const opciones = tipo === 'categorias' ? categorias : etiquetas
+    if (tipo === 'etiquetas' && nombre.toLowerCase() === 'gratuito') return error(422, 'Gratuito se aplica según el costo.')
+    if ([...opciones].some(opcion => opcion.toLowerCase() === nombre.toLowerCase())) return error(409, 'Ya existe ese nombre.')
+    opciones.add(nombre)
+    return HttpResponse.json({ nombre }, { status: 201 })
+  })),
+  http.delete(`${API}/admin/catalogo/categorias`, ({ request }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const nombre = new URL(request.url).searchParams.get('nombre')?.trim()
+    if (!nombre || !categorias.has(nombre)) return error(404, 'La categoría ya no existe.')
+    if (cursosSimulados.some(c => c.estado !== 'CERRADO' && c.categoria === nombre)) {
+      return error(409, 'Reasigna los cursos en borrador o publicados antes de eliminar la categoría.')
+    }
+    categorias.delete(nombre)
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.put(`${API}/admin/cursos/:id/clasificacion`, async ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
+    const curso = cursosSimulados.find(c => c.id === params.id)
+    if (!curso) return error(404, 'El curso no existe.')
+    if (curso.id === idCursoAulaDemo) return errorCursoAulaFijo()
+    if (curso.estado === 'CERRADO') return error(409, 'El curso está cerrado.')
+    const datos = clasificacion.safeParse(await request.json())
+    if (!datos.success) return error(422, 'Revisa la categoría y las etiquetas.')
+    Object.assign(curso, datos.data)
+    return HttpResponse.json(disponibilidad(curso, auth.usuario!.id))
+  }),
   http.get(`${API}/cursos/:id/aula`, ({ request, params }) => {
     const acceso = accesoAula(request, params.id)
     if ('fallo' in acceso) return acceso.fallo
@@ -426,6 +528,9 @@ export const handlersCursos = [
     liberarVencidos(curso)
     const inscritos = inscripcionesCursosDemo.get(curso.id) ?? new Set<string>()
     const yaInscrito = inscritos.has(auth.usuario!.id)
+    const previo = previoDelCurso(curso.id, auth.usuario.id)
+    if (!yaInscrito && inscripcionesCerradas(curso)) return error(409, 'Las inscripciones cerraron. Comunícate con el instructor.', 'INSCRIPCIONES_CERRADAS')
+    if (!yaInscrito && previo && !previo.completado) return error(409, `Completa «${previo.titulo}» antes de inscribirte.`, 'CURSO_PREVIO_PENDIENTE')
     const cuerpo = await request.text()
     let confirmacion: unknown = {}
     if (cuerpo) {
@@ -441,19 +546,14 @@ export const handlersCursos = [
       return error(409, 'Las condiciones cambiaron. Recarga el curso y confírmalas antes de inscribirte.', 'COBRO_MODIFICADO')
     }
     if (!yaInscrito && modalidadCobroDe(curso) === 'PREVIO' && pagoCerrado(curso.id)) return error(409, 'El plazo para pagar este curso ya terminó.', 'PAGO_CERRADO')
-    if (!yaInscrito && inscripcionesCerradas(curso)) return error(409, 'Las inscripciones cerraron. Comunícate con el instructor.', 'INSCRIPCIONES_CERRADAS')
-    const previo = cursoPrevioDemo(curso.id, auth.usuario!.id, cursosSimulados)
-    if (!yaInscrito && previo && !previo.cumplido) return error(409, `Primero debes terminar el curso «${previo.titulo}».`, 'CURSO_PREVIO_PENDIENTE')
     if (!yaInscrito && inscritos.size >= curso.cupos) return error(409, 'El curso está sin cupos. Elige otra capacitación.', 'SIN_CUPOS')
-    // HU-33: sin respuesta del padrón queda pendiente; no habilitado o no encontrado se rechaza sin decir el motivo
-    const padron = padronDemo.get(auth.usuario!.id)
-    if (!yaInscrito && padron === 'NO_HABILITADO') return error(403, 'No podemos completar tu inscripción. Acércate al CPPP para revisar tu situación.', 'NO_HABILITADO')
     inscritos.add(auth.usuario!.id); inscripcionesCursosDemo.set(curso.id, inscritos)
     if (curso.id === idCursoAulaDemo && avanceAulaDemo(auth.usuario!.id) === undefined) guardarAvanceAulaDemo(auth.usuario!.id, 0)
     if (!yaInscrito) {
       registrarFechaInscripcion(curso.id, auth.usuario!.id)
       const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
-      estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, padron === 'SIN_RESPUESTA' ? 'PENDIENTE_VERIFICACION' : pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
+      avisar(auth.usuario.id, pagoPrevio ? 'reserva' : 'inscripcion', curso.titulo, curso.id)
+      estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
       cuposLiberados.delete(`${curso.id}:${auth.usuario!.id}`)
       if (pagoPrevio) {
         const pago = crearPago({ cursoId: curso.id, cursoTitulo: curso.titulo, usuarioId: auth.usuario!.id, importeCentimos: Math.round((precio?.importe ?? curso.costo) * 100), plazoMinutos: curso.plazoPagoMinutos ?? 4320 })
@@ -474,6 +574,8 @@ export const handlersCursos = [
     if (!instructor) return error(422, 'Selecciona un instructor válido.')
     const curso: DetalleCurso = { ...datos.data, cuposDisponibles: datos.data.cupos, id: nuevoId(), instructorNombre: instructor.nombre, estado: 'BORRADOR', requisitoAsistencia: 80, sesiones: [],
       portadaUrl: portada.url, modulos: datos.data.modulos.map((m, i) => ({ ...m, id: nuevoId(), orden: i + 1, materiales: [] })) }
+    if (curso.etiquetas && !categorias.has(curso.categoria)) return error(422, 'Selecciona una categoría disponible.')
+    categorias.add(curso.categoria)
     cursosSimulados.push(curso)
     return HttpResponse.json(curso, { status: 201 })
   }),
@@ -642,6 +744,39 @@ export const handlersCursos = [
   http.get(`${API}/cursos/:id`, ({ request, params }) => {
     const auth = detalle(request, String(params.id)); return auth.fallo ?? HttpResponse.json(disponibilidad(auth.curso!, auth.usuario!.id))
   }),
+  ...['cancelar', 'reprogramar'].map(accion => http.post(`${API}/clases/:id/${accion}`, async ({ request, params }) => {
+    const auth = acceso(request, ['ADMIN', 'INSTRUCTOR'])
+    if (auth.fallo) return auth.fallo
+    const clase = clases.find(c => c.id === params.id)
+    const demo = sesionesDemo.get(didactica.id)?.find(s => s.sesion.id === params.id)?.sesion
+    const sesion = clase ?? demo
+    if (!sesion) return error(404, 'La clase no existe.', 'CLASE_NO_EXISTE')
+    const curso = demo ? didactica : cursosSimulados.find(c => c.id === (clase?.curso?.id ?? clase?.cursoId))
+    const instructor = clase?.instructor.id ?? curso?.instructorId
+    if (auth.usuario.rol === 'INSTRUCTOR' && auth.usuario.id !== instructor) return error(403, 'Esta clase no está asignada a ti.')
+    if (sesion.estado === 'CANCELADA') return error(409, 'La clase está cancelada.', 'CLASE_CANCELADA')
+    if (curso?.estado === 'CERRADO' || curso?.estadoConvocatoria === 'CANCELADA') return error(409, 'El curso ya está cerrado.', 'CURSO_CERRADO')
+    const cuerpo = request.body ? await request.json() : undefined
+    if (accion === 'cancelar') {
+      const datos = z.strictObject({ motivo: z.string().trim().min(1).max(500) }).safeParse(cuerpo)
+      if (!datos.success && (curso || cuerpo !== undefined || auth.usuario.rol !== 'ADMIN')) return error(422, 'Indica el motivo de la cancelación.')
+      Object.assign(sesion, { estado: 'CANCELADA', motivoCancelacion: datos.data?.motivo })
+    } else {
+      const datos = z.strictObject({ fecha: z.iso.date(), horaInicio: hora, horaFin: hora }).safeParse(cuerpo)
+      if (!datos.success || datos.data.horaInicio >= datos.data.horaFin) return error(422, 'Revisa la fecha y las horas.')
+      const { fecha, horaInicio, horaFin } = datos.data
+      if (curso?.fechaCorte && fecha <= curso.fechaCorte) return error(422, 'La sesión debe ser posterior a la fecha de corte.')
+      const agenda = clases.filter(c => c.instructor.id === instructor)
+      const extras = didactica.instructorId === instructor ? sesionesDemo.get(didactica.id)?.map(s => s.sesion) : []
+      if ([...agenda, ...extras ?? []].some(c => c.id !== sesion.id && c.estado === 'PROGRAMADA' && c.fecha === fecha && c.horaInicio < horaFin && horaInicio < c.horaFin)) {
+        return error(409, 'El instructor ya tiene una clase en ese horario.', 'CONFLICTO_HORARIO')
+      }
+      if (sesion.fecha === fecha && sesion.horaInicio === horaInicio && sesion.horaFin === horaFin) return HttpResponse.json(sesion)
+      Object.assign(sesion, datos.data)
+    }
+    avisarCambioSesion(sesion, curso?.id)
+    return HttpResponse.json(sesion)
+  })),
   // Editar una sesión del curso (S3 6.1): las clases sueltas siguen en handlers.ts (este devuelve undefined y pasa).
   http.put(`${API}/clases/:id`, async ({ request, params }) => {
     const cuerpo = await request.clone().json() as { cursoId?: string }
@@ -652,11 +787,16 @@ export const handlersCursos = [
     const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
     const datos = esquemaSesion(fecha).safeParse(cuerpo)
     if (!datos.success) return error(422, 'Completa los datos de la sesión con una fecha y un horario válidos.')
-    if (demo) { Object.assign(demo.sesion, datos.data); return HttpResponse.json(demo.sesion) }
+    if (demo) {
+      Object.assign(demo.sesion, datos.data)
+      avisarCambioSesion(demo.sesion, didactica.id)
+      return HttpResponse.json(demo.sesion)
+    }
     if (clases.some(c => c.id !== clase!.id && c.estado === 'PROGRAMADA' && c.instructor.id === clase!.instructor.id && c.fecha === datos.data.fecha && c.horaInicio < datos.data.horaFin && datos.data.horaInicio < c.horaFin)) {
       return error(409, 'El instructor ya tiene una clase en ese horario. Elige otro horario.', 'CONFLICTO_HORARIO')
     }
     Object.assign(clase!, datos.data)
+    avisarCambioSesion(clase!, cuerpo.cursoId)
     return HttpResponse.json(clase)
   }),
   http.post(`${API}/cursos/:id/sesiones`, async ({ request, params }) => {

@@ -16,7 +16,7 @@ function clase(id: string, cambios: Partial<Clase> = {}): Clase {
 /** Clases en memoria; registra avisos, salas sincronizadas e inscripciones. */
 function repositorioFalso() {
   const clases = new Map<string, Clase>([["1", clase("1")], ["2", clase("2", { estado: "CANCELADA" })], ["3", clase("3", { modalidad: "VIRTUAL", lugar: "Aula virtual", horaInicio: "14:00", horaFin: "15:00" })]]);
-  const cursoDe = new Map([["1", "50"]]);
+  const cursoDe = new Map([["1", { id: "50", cerrado: false, fechaCorte: null }]]);
   const avisos: { detalles: string[] }[] = [];
   const salas: number[] = [];
   const inscripciones = new Set(["1:30"]);
@@ -45,10 +45,10 @@ function repositorioFalso() {
       return true;
     },
     bloquearCursoDeClase: async (id) => cursoDe.get(String(id)),
-    cancelarClase: async (id) => {
+    cancelarClase: async (id, motivo) => {
       const actual = clases.get(String(id));
       if (actual?.estado !== "PROGRAMADA") return false;
-      clases.set(String(id), { ...actual, estado: "CANCELADA" });
+      clases.set(String(id), { ...actual, estado: "CANCELADA", ...(motivo ? { motivoCancelacion: motivo } : {}) });
       return true;
     },
     listarInscritos: async () => [],
@@ -60,7 +60,7 @@ function repositorioFalso() {
     },
     buscarInscripcion: async (claseId, participanteId) => (inscripciones.has(`${claseId}:${participanteId}`) ? "2026-10-12T09:30:00-05:00" : null),
     recalcularModalidadCurso: async () => {},
-    encolarAvisoCurso: async (consultor, evento) => { avisos.push({ detalles: evento.detalles }); },
+    encolarAvisoSesion: async (consultor, evento) => { avisos.push({ detalles: evento.detalles }); },
     sincronizarSalaSesion: async (consultor, claseId) => { salas.push(Number(claseId)); }
   };
   return { repositorio, clases, avisos, salas };
@@ -118,12 +118,26 @@ describe("T-26 clases: editar y cancelar", () => {
     assert.equal(sinCambio.avisos.length, 0);
   });
 
+  test("HU-24: se comprueba el instructor de una clase independiente y el corte del curso", async () => {
+    const { clasesService, repositorio, avisos } = servicio();
+    const horario = { fecha: "2030-10-15", horaInicio: "09:00", horaFin: "10:00" };
+    const ajeno = { id: 8, role: "instructor" };
+    await rechazo(clasesService.reprogramar(3, horario, ajeno), 403, "SIN_PERMISO");
+    await rechazo(clasesService.cancelar(3, { motivo: "Cambio" }, ajeno), 403, "SIN_PERMISO");
+    const titular = { id: 7, role: "instructor" };
+    repositorio.bloquearCursoDeClase = async () => ({ id: "50", cerrado: false, fechaCorte: horario.fecha });
+    await rechazo(clasesService.reprogramar(1, horario, titular), 422, "VALIDACION");
+    repositorio.bloquearCursoDeClase = async () => ({ id: "50", cerrado: true, fechaCorte: null });
+    await rechazo(clasesService.cancelar(1, { motivo: "Cambio" }, titular), 409, "CURSO_CERRADO");
+    assert.equal(avisos.length, 0);
+  });
+
   test("cancelar avisa la cancelación; repetirla es 409 y una inexistente 404", async () => {
     const { clasesService, avisos } = servicio();
-    assert.equal((await clasesService.cancelar(1, 1))!.estado, "CANCELADA");
+    assert.equal((await clasesService.cancelar(1, { motivo: "Cierre" }, { id: 1, role: "admin" }))!.estado, "CANCELADA");
     assert.match(avisos[0]!.detalles[0]!, /^Se canceló la sesión: Clase 1/);
-    await rechazo(clasesService.cancelar(1, 1), 409, "CLASE_CANCELADA");
-    await rechazo(clasesService.cancelar(99, 1), 404, "CLASE_NO_EXISTE");
+    await rechazo(clasesService.cancelar(1, { motivo: "Cierre" }, { id: 1, role: "admin" }), 409, "CLASE_CANCELADA");
+    await rechazo(clasesService.cancelar(99, { motivo: "Cierre" }, { id: 1, role: "admin" }), 404, "CLASE_NO_EXISTE");
   });
 });
 

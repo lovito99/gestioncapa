@@ -1,4 +1,6 @@
+import { avisar, handlersAvisos } from './avisos'
 import { handlersUsuarios } from './usuarios'
+import { estadoLegalDemo, handlersLegales, registrarAceptacionDemo, rechazoLegalDemo, revisionLegalDemo } from './legal'
 import { handlersCuenta } from './cuenta'
 import { panelInicioDemo } from './inicio'
 import { esquemaRegistroSimulado } from '@/lib/registro'
@@ -9,22 +11,13 @@ import { handlersCertificados } from './certificados'
 import { handlersConstancias } from './constancias'
 import { dniPorUsuario, handlersAsistenciaPuerta, metodoDeMarca } from './asistenciaPuerta'
 import { handlersPagos } from './pagos'
-import { cancelarSesionDemo, cursosSimulados, handlersCursos } from './cursos'
-import { handlersForo } from './foro'
-import { handlersIntentos } from './intentos'
-import { handlersTrabajos } from './trabajos'
-import { handlersAvisos } from './avisos'
-import { handlersCategorias } from './categorias'
-import { handlersCupones } from './cupones'
-import { handlersCursoPrevio } from './cursoPrevio'
-import { handlersProgramas } from './programas'
 import { handlersSedes } from './sedes'
 import { handlersAsistenciaSesion } from './asistenciaSesion'
 import { handlersInvitados } from './invitados'
 import { handlersInscripcionTardia } from './inscripcionTardia'
 import { handlersGrabaciones } from './grabaciones'
-import { handlersVerificaciones } from './verificaciones'
 import { leccionesHandlers } from './lecciones'
+import { avisarCambioSesion, cursosSimulados, handlersCursos } from './cursos'
 import { delay, http, HttpResponse } from 'msw'
 import { fechaLarga, horaRegistro } from '@/lib/formato'
 import type {
@@ -82,6 +75,8 @@ function exigirRol(request: Request, ...roles: Rol[]) {
   const usuario = usuarioDe(request)
   if (!usuario) return { respuesta: noAutenticado() }
   if (!roles.includes(usuario.rol)) return { respuesta: sinPermiso() }
+  const legal = rechazoLegalDemo(usuario)
+  if (legal) return { respuesta: legal }
   return { usuario }
 }
 
@@ -175,6 +170,7 @@ function guardar(entrada: ClaseEntrada, id?: string) {
     const clase = clases.find((c) => c.id === id)
     if (!clase) return claseNoExiste()
     Object.assign(clase, datos)
+    avisarCambioSesion(clase, curso.id)
     return HttpResponse.json(conInscritos(clase))
   }
   const nueva = { id: `c-${Date.now()}`, estado: 'PROGRAMADA' as const, ...datos }
@@ -184,30 +180,23 @@ function guardar(entrada: ClaseEntrada, id?: string) {
 }
 
 export const handlers = [
+  ...handlersLegales,
   ...handlersCuenta,
   ...handlersUsuarios,
   ...handlersCursos,
   // Subtareas del Sprint 5
-  ...handlersForo,
-  ...handlersIntentos,
-  ...handlersTrabajos,
-  ...handlersAvisos,
-  ...handlersCategorias,
-  ...handlersCupones,
-  ...handlersCursoPrevio,
-  ...handlersProgramas,
   ...handlersSedes,
   ...handlersAsistenciaSesion,
   ...handlersInvitados,
   ...handlersInscripcionTardia,
   ...handlersGrabaciones,
-  ...handlersVerificaciones,
   ...leccionesHandlers,
   ...handlersHistorial,
   ...handlersConstancias,
   ...handlersCertificados,
   ...handlersAsistenciaPuerta,
   ...handlersPagos,
+  ...handlersAvisos(usuarioDe),
   ...handlersCorreos(peticion => exigirRol(peticion, 'ADMIN').respuesta),
   // ---------- Salud ----------
   http.get(`${API}/health`, () =>
@@ -215,13 +204,7 @@ export const handlers = [
   ),
 
   // ---------- Autenticación ----------
-  http.get(`${API}/auth/google/estado`, () => HttpResponse.json({ habilitado: true })),
-  // La demo no sale a Google
-  http.post(`${API}/auth/google/iniciar`, () => HttpResponse.json({ code: 'NO_DISPONIBLE_EN_DEMO', message: 'El acceso con Google está disponible al usar el servidor real.' }, { status: 503 })),
-  // Texto de ejemplo del Figma: el CPPP entregará la redacción definitiva
-  http.get(`${API}/publico/terminos`, () => HttpResponse.json({ documento: { version: '1.0',
-    terminos: '1. Uso de la plataforma\n\nTexto de ejemplo. El CPPP entregará la redacción definitiva sobre inscripción, pagos, devoluciones y certificados.',
-    privacidad: '2. Datos personales (Ley N.° 29733)\n\nTexto de ejemplo. Qué datos se recogen, para qué se usan, cuánto tiempo se guardan y cómo ejercer tus derechos.' } })),
+  http.get(`${API}/auth/google/estado`, () => HttpResponse.json({ habilitado: false })),
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(400)
     const { email, password } = (await request.json()) as { email: string; password: string }
@@ -249,6 +232,7 @@ export const handlers = [
       return error(422, { code: 'VALIDACION', message: 'Revisa los campos indicados e intenta de nuevo.', fields })
     }
     const entrada = validacion.data
+    if (entrada.revisionLegal !== revisionLegalDemo()) return error(409, { code: 'VERSION_LEGAL_CAMBIO', message: 'Los textos cambiaron. Revisa la nueva versión.' })
     const email = entrada.email.trim().toLowerCase()
     if (dnisRegistrados.has(entrada.dni) || usuarios.some((u) => u.email === email)) {
       return error(409, {
@@ -265,6 +249,7 @@ export const handlers = [
       password: entrada.password,
     }
     usuarios.push(nuevo)
+    registrarAceptacionDemo(nuevo.id, entrada.revisionLegal)
     if (entrada.gradoAcademico && entrada.especialidad) {
       const { gradoAcademico, especialidad, tieneTitulo = false, numeroTitulo } = entrada
       academicoPorUsuario.set(nuevo.id, { gradoAcademico, especialidad, tieneTitulo, ...(tieneTitulo && { numeroTitulo }) })
@@ -281,12 +266,14 @@ export const handlers = [
     const usuario = usuarioDe(request)
     if (!usuario) return noAutenticado()
     const { password: _omitida, ...publico } = usuario
-    return HttpResponse.json({ usuario: publico })
+    return HttpResponse.json({ usuario: publico, consentimiento: estadoLegalDemo(usuario.id, usuario.rol) }, { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 
   http.get(`${API}/inicio`, ({ request }) => {
     const usuario = usuarioDe(request)
     if (!usuario) return noAutenticado()
+    const legal = rechazoLegalDemo(usuario)
+    if (legal) return legal
     return HttpResponse.json(panelInicioDemo(usuario), { headers: { 'Cache-Control': 'private, no-store' } })
   }),
 
@@ -340,19 +327,6 @@ export const handlers = [
     return guardar((await request.json()) as ClaseEntrada, params.id as string)
   }),
 
-  http.post(`${API}/clases/:id/cancelar`, async ({ request, params }) => {
-    const { respuesta } = exigirRol(request, 'ADMIN')
-    if (respuesta) return respuesta
-    await delay(300)
-    const cuerpo = await request.text()
-    const motivo = cuerpo ? String((JSON.parse(cuerpo) as { motivo?: string }).motivo ?? '').trim() : ''
-    const clase = clases.find((c) => c.id === params.id)
-    if (!clase) return cancelarSesionDemo(String(params.id), motivo) ? new HttpResponse(null, { status: 204 }) : claseNoExiste()
-    clase.estado = 'CANCELADA'
-    Object.assign(clase, { motivoCancelacion: motivo || null })
-    return HttpResponse.json(conInscritos(clase))
-  }),
-
   // ---------- Inscripciones ----------
   http.get(`${API}/clases/:id/inscritos`, ({ request, params }) => {
     const { respuesta } = exigirRol(request, 'ADMIN')
@@ -388,6 +362,7 @@ export const handlers = [
       })
     }
     ids.push(participante.id)
+    avisar(participante.id, 'inscripcionClase', clase.nombre, null, clase.id)
     return HttpResponse.json(participante, { status: 201 })
   }),
 
@@ -448,7 +423,7 @@ export const handlers = [
     await delay(300)
     const mias: ClaseParticipante[] = clases
       .filter((c) => inscripciones[c.id]?.includes(usuario.id))
-      .map(({ id, nombre, instructor, fecha, horaInicio, horaFin, lugar, estado, modalidad, qrRotatorio }) => ({
+      .map(({ id, nombre, instructor, fecha, horaInicio, horaFin, lugar, estado, motivoCancelacion, modalidad, qrRotatorio }) => ({
         id,
         nombre,
         instructor,
@@ -457,10 +432,10 @@ export const handlers = [
         horaFin,
         lugar,
         estado,
+        motivoCancelacion,
         modalidad,
         qrRotatorio,
         miAsistencia: asistencias[id]?.[usuario.id] ?? null,
-        motivoCancelacion: (clases.find(c => c.id === id) as { motivoCancelacion?: string | null } | undefined)?.motivoCancelacion,
       }))
     return HttpResponse.json(mias)
   }),

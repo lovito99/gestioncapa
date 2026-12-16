@@ -1,3 +1,4 @@
+import { inyectarConLegal } from "../legalFixtures.js";
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -75,7 +76,7 @@ after(async () => {
 });
 
 function pedir(persona: Persona | null, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: object) {
-  return app.inject({
+  return inyectarConLegal(app, {
     method, url,
     ...(persona && { headers: { authorization: `Bearer ${persona.token}` } }),
     ...(payload && { payload })
@@ -267,4 +268,94 @@ test('HU19-06: la nota en el mínimo aprueba y se conserva aunque el siguiente i
   assert.equal(segunda.json().aprobado, false);
   assert.equal(segunda.json().estado.mejorNota, 13.33);
   assert.equal(segunda.json().estado.aprobado, true);
+});
+
+async function agotarIntentos() {
+  const { cursoId, videoId, evaluacionId } = await prepararSalida();
+  await completar(cursoId, videoId);
+  const ruta = base(cursoId);
+  const detalle = ruta + '/' + evaluacionId;
+  const opciones = await opcionesDe(cursoId, evaluacionId);
+  const enviar = (correctas: number, operacionId = randomUUID()) => pedir(colegiado, 'POST', detalle + '/intentos',
+    { operacionId, respuestas: responder(opciones, correctas) });
+  assert.equal((await enviar(1)).statusCode, 200);
+  assert.equal((await enviar(2)).json().estado.intentosRestantes, 0);
+  return { cursoId, evaluacionId, ruta, detalle, enviar };
+}
+
+test('HU-30: autorización individual auditada, sin alterar las reglas publicadas ni la mejor nota', async () => {
+  const { cursoId, evaluacionId, ruta, detalle, enviar } = await agotarIntentos();
+  const lista = ruta + '/intentos-agotados';
+  const alta = detalle + '/intentos-adicionales';
+  const datos = { usuarioId: colegiado.id, intentosUsados: 2, motivo: '  Interrupción de conexión  ' };
+  for (const [persona, status] of [[null, 401], [colegiado, 403], [ajeno, 403]] as const) {
+    assert.equal((await pedir(persona, 'GET', lista)).statusCode, status);
+    assert.equal((await pedir(persona, 'POST', alta, datos)).statusCode, status);
+  }
+  for (const invalida of [{ motivo: ' ' }, { motivo: 'x'.repeat(501) }, { motivo: 'a\0b' }, { actorId: admin.id }]) {
+    assert.equal((await pedir(instructor, 'POST', alta, { ...datos, ...invalida })).statusCode, 422);
+  }
+  const candidato = { usuarioId: colegiado.id, nombre: 'agremiado', evaluacionId, titulo: borrador().titulo, intentosUsados: 2 };
+  assert.deepEqual((await pedir(admin, 'GET', lista)).json(), { items: [candidato], hayMas: false });
+  assert.equal((await enviar(3)).statusCode, 409);
+  const resultado = await pedir(instructor, 'POST', alta, datos);
+  assert.equal(resultado.statusCode, 201, resultado.body);
+  const registros = await pool.query('select * from "intentosAdicionales" where "evaluacionId"=$1', [evaluacionId]);
+  assert.equal(registros.rowCount, 1);
+  const registro = registros.rows[0];
+  assert.equal(registro.usuarioId, colegiado.id);
+  assert.equal(registro.autorizadoPor, instructor.id);
+  assert.equal(registro.motivo, datos.motivo.trim());
+  assert.ok(registro.autorizadoEn instanceof Date);
+  assert.deepEqual((await pedir(instructor, 'GET', lista)).json().items, []);
+  const aula = (await pedir(colegiado, 'GET', ruta)).json().evaluaciones[0];
+  assert.equal(aula.intentosMaximos, 2);
+  assert.equal(aula.estado.intentosRestantes, 1);
+  const consulta = await pedir(colegiado, 'GET', detalle);
+  assert.deepEqual(consulta.json().estado, aula.estado);
+  assert.doesNotMatch(consulta.body, /Interrupción|motivo|autorizadoPor/);
+  const otro = await crearPersona('agremiado');
+  await pool.query('insert into inscripciones_curso(curso_id,usuario_id) values($1,$2)', [cursoId, otro.id]);
+  assert.equal((await pedir(otro, 'GET', ruta)).json().evaluaciones[0].estado.intentosRestantes, 2);
+  assert.equal((await pedir(admin, 'POST', alta, { ...datos, usuarioId: otro.id })).statusCode, 409);
+  const operacion = randomUUID();
+  const usado = await enviar(0, operacion);
+  assert.equal(usado.statusCode, 200);
+  assert.equal(usado.json().estado.mejorNota, 13.33);
+  assert.equal(usado.json().estado.intentosUsados, 3);
+  assert.equal(usado.json().estado.intentosRestantes, 0);
+  assert.deepEqual((await enviar(0, operacion)).json(), usado.json());
+  assert.equal((await pedir(admin, 'POST', alta, datos)).statusCode, 409);
+  assert.equal((await enviar(3)).statusCode, 409);
+  assert.equal((await pedir(admin, 'POST', alta, { ...datos, intentosUsados: 3 })).statusCode, 201);
+  assert.equal((await enviar(3)).json().estado.mejorNota, 20);
+  assert.deepEqual((await pedir(admin, 'GET', politica(cursoId))).json(), { notaMinima: 14, intentosMaximos: 2 });
+});
+
+test('HU-30: dos autorizaciones y dos rendiciones simultáneas solo conceden y consumen un intento', async () => {
+  const { cursoId, ruta, detalle, enviar } = await agotarIntentos();
+  const autorizar = (persona: Persona, intentosUsados: number) => pedir(persona, 'POST', detalle + '/intentos-adicionales',
+    { usuarioId: colegiado.id, motivo: 'Incidencia confirmada', intentosUsados });
+  const altas = await Promise.all([autorizar(admin, 2), autorizar(instructor, 2)]);
+  assert.deepEqual(altas.map(respuesta => respuesta.statusCode).sort(), [201, 409]);
+  const envios = await Promise.all([enviar(1), enviar(2)]);
+  assert.deepEqual(envios.map(respuesta => respuesta.statusCode).sort(), [200, 409]);
+  await pool.query("update inscripciones_curso set estado='TERMINADO',terminado_en=now() where curso_id=$1", [cursoId]);
+  assert.equal((await autorizar(admin, 3)).statusCode, 409);
+  assert.deepEqual((await pedir(admin, 'GET', ruta + '/intentos-agotados')).json().items, []);
+});
+
+test('HU-30: no se puede trasladar un permiso entre evaluaciones o cursos ni reabrir un curso', async () => {
+  const { cursoId, evaluacionId, ruta, detalle } = await agotarIntentos();
+  const otra = await crearBorrador({ ...borrador(), oficial: false, leccionesIds: [] }, cursoId);
+  const datos = { usuarioId: colegiado.id, motivo: 'Problema técnico', intentosUsados: 2 };
+  const autorizar = (destino: string) => pedir(admin, 'POST', destino + '/intentos-adicionales', datos);
+  assert.equal((await autorizar(base() + '/' + evaluacionId)).statusCode, 409);
+  assert.equal((await autorizar(ruta + '/' + otra)).statusCode, 409);
+  await publicar(otra, cursoId);
+  assert.equal((await autorizar(ruta + '/' + otra)).statusCode, 409);
+  await pool.query("update cursos set estado='CERRADO' where id=$1", [cursoId]);
+  assert.equal((await autorizar(detalle)).statusCode, 409);
+  assert.deepEqual((await pedir(admin, 'GET', ruta + '/intentos-agotados')).json().items, []);
+  assert.equal((await pool.query('select 1 from "intentosAdicionales" where "evaluacionId"=$1', [evaluacionId])).rowCount, 0);
 });

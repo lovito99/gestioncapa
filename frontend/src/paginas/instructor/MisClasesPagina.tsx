@@ -1,3 +1,4 @@
+import { AccionesSesion } from '@/paginas/cursos/sesiones/AccionesSesion'
 import { DoorOpen, QrCode } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
@@ -6,7 +7,6 @@ import { fechaCorta, rangoHorario } from '@/lib/formato'
 import { useMisClases } from '@/servicios/clases'
 import { useSesionesDelegadas } from '@/servicios/asistenciaPuerta'
 import { useAuth } from '@/auth/useAuth'
-import { capacidades } from '@/lib/capacidades'
 
 const th = 'px-6 py-4 text-left text-xs leading-4 font-medium tracking-[0.6px] text-muted uppercase'
 const td = 'px-6 py-6.5 text-sm leading-5 text-muted sm:whitespace-nowrap max-sm:p-0'
@@ -21,7 +21,7 @@ export function MisClasesPagina() {
       <div className="mx-auto flex max-w-300 flex-col gap-6 py-8 sm:px-6">
         <header>
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.36px] text-ink">Mis clases</h1>
-          <p className="mt-1 text-sm leading-5 text-muted">Clases presenciales asignadas a ti</p>
+          <p className="mt-1 text-sm leading-5 text-muted">Sesiones programadas a tu cargo</p>
         </header>
 
         <section className="overflow-hidden rounded-xl border border-line bg-white shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
@@ -61,8 +61,7 @@ export function MisClasesPagina() {
                         {clase.modalidad !== 'VIRTUAL' && (!clase.encargadoId || clase.encargadoId === usuario?.id) &&
                           <Link to={`/instructor/clases/${clase.id}/puerta`} className="ml-3 font-semibold text-brand underline">Asistencia en puerta</Link>}
                         <Link to={`/instructor/clases/${clase.id}/asistencia`} className="ml-3 font-semibold text-brand underline">Ver asistencia</Link>
-                        {capacidades.inscripcionTardia && (clase.curso?.id ?? clase.cursoId) &&
-                          <Link to={`/instructor/cursos/${clase.curso?.id ?? clase.cursoId}/inscripcion-tardia`} className="ml-3 font-semibold text-brand underline">Inscripción tardía</Link>}
+                        <AccionesSesion sesion={clase} />
                       </td>
                     </tr>
                   ))}

@@ -5,9 +5,9 @@ estado: verificacion-local
 instrucciones: AGENTS.md
 historias:
   - id: HU-57
-    jira: SCRUM-236
+    jira: null
     titulo: Términos y condiciones y consentimiento de datos personales
-    estado: implementada-pendiente-aprobacion-cppp
+    estado: implementada-pendiente-verificacion-manual
     especificacion: hu-57/SPEC.md
     plan: hu-57/plan.md
     seguimiento: hu-57/todo.md
@@ -30,3 +30,9 @@ historias:
     especificacion: hu-12/SPEC.md
     plan: hu-12/plan.md
     seguimiento: hu-12/todo.md
+  - id: HU-27
+    titulo: Buscar colegiados por nombre, DNI o correo
+    estado: implementada-pendiente-build
+    especificacion: hu-27/SPEC.md
+    plan: hu-27/plan.md
+    seguimiento: hu-27/todo.md

@@ -9,8 +9,9 @@ export const esquemaRegistro = z.object({
   email: texto('Ingresa tu correo electrónico.').pipe(z.email('Ingresa un correo válido.').max(180, 'El correo debe tener como máximo 180 caracteres.')),
   celular: texto('Ingresa tu celular.').regex(/^9\d{8}$/, 'El celular debe tener 9 dígitos y empezar con 9.'),
   password: z.string({ error: 'Ingresa tu contraseña.' }).min(8, 'La contraseña debe tener al menos 8 caracteres.').refine(valor => new TextEncoder().encode(valor).length <= 72, 'La contraseña debe ocupar como máximo 72 bytes.'),
-  aceptaPrivacidad: z.literal(true, 'Debes aceptar para crear tu cuenta.'),
-  versionTerminos: z.string().optional(),
+  aceptaPrivacidad: z.literal(true, 'Debes aceptar el tratamiento de datos personales.'),
+  aceptaTerminos: z.literal(true, 'Debes aceptar los términos y condiciones.'),
+  revisionLegal: z.uuidv4('Lee la versión vigente antes de aceptar.'),
 }).strict()
 export type FormularioRegistro = z.infer<typeof esquemaRegistro> & Partial<DatosAcademicos>
 

@@ -1,10 +1,10 @@
 import { Award, Calendar, Clock, UserRound, Users } from 'lucide-react'
 import { useState } from 'react'
+import { EnlacesLegales } from '@/components/legal/EnlacesLegales'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth/useAuth'
-import { EnlaceTerminos } from '@/components/layout/EnlaceTerminos'
 import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
@@ -15,6 +15,7 @@ import { esApiError, mensajeDeError } from '@/lib/api'
 import { cursoTieneAulaDemo, modoDemoActivo } from '@/lib/aulaGrabadaDemo'
 import { cursos, type DetalleCurso } from '@/servicios/cursos'
 import { BotonCompartir } from './CompartirCurso'
+import { VerificacionesCurso } from './VerificacionesCurso'
 import { ConfirmarInscripcion } from './ConfirmarInscripcion'
 import { cuposCurso, fechasCurso } from './formatoCurso'
 import { PagoCurso } from './PagoCurso'
@@ -23,9 +24,10 @@ import { perdioElCupo, textoLimite } from '@/lib/plazoPago'
 import { EtiquetaCategoria, EtiquetaCobro, EtiquetaModalidad, FilaDato, PortadaCurso, PreciosCurso } from './piezasCurso'
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
-import { EstadoInscripcion } from './EstadoInscripcion'
-import { HerramientasCurso } from './herramientas/HerramientasCurso'
 import { SesionesDetalle } from './SesionesDetalle'
+import { TrabajoFinal } from './TrabajoFinal'
+import { CursoPrevio } from './CursoPrevio'
+import { useAvanceRequisitos } from '@/servicios/requisitosCurso'
 import { AvanceRequisitos } from './AvanceRequisitos'
 import { MiConvocatoria } from './MiConvocatoria'
 
@@ -40,24 +42,19 @@ export function DetalleCursoPagina() {
   const consulta = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id),
     refetchInterval:query=>query.state.data?.miInscripcion?.estadoEntrega==='RETENIDA' && query.state.data.miInscripcion.estadoFinanciero==='PAGADO'?3000:false })
   const inscripcion = useMutation({ mutationFn: () => cursos.inscribirme(id, consulta.data?.versionCobro, consulta.data?.miPrecio?.tipo), onSuccess: async (resultado) => {
+    void cache.invalidateQueries({ queryKey: ['avisos'] })
     await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] }), cache.invalidateQueries({ queryKey: ['historial'] }), cache.invalidateQueries({ queryKey: ['participante', 'clases'] })])
     cambiarConfirmando(false)
-    if (resultado.estado === 'PENDIENTE_PAGO') navegar(`/cursos/${id}/pagar`)
-    else if (resultado.estado === 'PENDIENTE_VERIFICACION') toast.info('Tu inscripción quedó pendiente de verificación.')
+    if (resultado.estado === 'PENDIENTE_VERIFICACION') toast.info('Inscripción pendiente de verificación.')
+    else if (resultado.estado === 'PENDIENTE_PAGO') navegar(`/cursos/${id}/pagar`)
     else toast.success('Inscripción confirmada. Ya puedes ver el curso.')
-  }, onError: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
+  }, onError: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['requisitosCurso', id] }), cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
   const publicar = useMutation({ mutationFn: () => cursos.publicar(id), onSuccess: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
   if (consulta.isPending) return <Cargando texto="Cargando curso…" />
   // Curso ajeno (instructor no asignado, borrador): la ficha pública sí está disponible.
   if (esApiError(consulta.error, 'SIN_PERMISO')) return <Navigate to={`/capacitaciones/${id}`} replace />
   if (consulta.isError) return <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar el curso.')} onReintentar={consulta.refetch} />
   const curso = consulta.data
-  // Figma 14/12: lo que impide inscribirse se explica en su propia pantalla
-  if (usuario?.rol === 'AGREMIADO' && curso.estado === 'PUBLICADO') {
-    if (curso.estadoInscripcion === 'PENDIENTE_VERIFICACION') return <EstadoInscripcion curso={curso} motivo="verificacion" />
-    if (!curso.inscrito && esApiError(inscripcion.error, 'NO_HABILITADO')) return <EstadoInscripcion curso={curso} motivo="noHabilitado" />
-    if (capacidades.cursoPrevio && !curso.inscrito && curso.cursoPrevio && !curso.cursoPrevio.cumplido) return <EstadoInscripcion curso={curso} motivo="previo" />
-  }
   if (usuario?.rol === 'AGREMIADO' && perdioElCupo(curso)) return <PagoCerrado curso={curso} />
   const gestion = usuario?.rol === 'ADMIN' || usuario?.rol === 'INSTRUCTOR'
   const agremiado = usuario?.rol === 'AGREMIADO'
@@ -99,15 +96,21 @@ export function DetalleCursoPagina() {
             </>}
           </FilaDato>
         </dl>
-        {!grabado && <SesionesDetalle sesiones={sesiones} />}
-        {!modoDemoActivo && agremiado && !suspendido && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
+        {!grabado && <SesionesDetalle sesiones={sesiones}
+          usuarioForo={!modoDemoActivo && curso.accesoContenido && curso.estado !== 'BORRADOR' ? usuario?.id : undefined}
+          gestion={(usuario?.rol === 'ADMIN' || puedeAgregar) && curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA'} />}
+        {!modoDemoActivo && !suspendido && curso.requisitosConfigurados && (puedeAgregar || (agremiado && inscripcionVigente && curso.accesoContenido !== false)) &&
+          <TrabajoFinal key={`trabajo-${id}-${usuario.id}`} cursoId={id} usuarioId={usuario.id} docente={puedeAgregar} cerrado={curso.estado === 'CERRADO'} />}
+        {agremiado && curso.inscrito && !suspendido && <AvanceRequisitos cursoId={id} usuarioId={usuario.id} mostrarError={curso.requisitosConfigurados ?? false} />}
         {agremiado && suspendido && (curso.tuvoInscripcion ? <MiConvocatoria cursoId={id} usuarioId={usuario.id} /> :
           <Aviso tipo="advertencia" titulo={curso.estadoConvocatoria === 'CANCELADA' ? 'Curso cancelado' : 'Curso postergado'} />)}
       </div>
 
       <aside className="flex flex-col gap-4 lg:sticky lg:top-32">
-        <HerramientasCurso curso={curso} />
-        {agremiado && curso.estado === 'PUBLICADO' && !suspendido && <TarjetaInscripcion curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
+        {usuario?.rol === 'ADMIN' && !modoDemoActivo && <VerificacionesCurso key={id} cursoId={id} />}
+        {agremiado && curso.estadoRevision === 'RECHAZADA' && !curso.impedimentoInscripcion && <Aviso tipo="advertencia" titulo="No pudimos completar tu inscripción">Acude al CPPP.</Aviso>}
+        {agremiado && curso.estadoRevision === 'RECONFIRMAR' && <Aviso titulo="Inscripción sin completar">Revisa las condiciones y la disponibilidad antes de volver a inscribirte.</Aviso>}
+        {agremiado && curso.estado === 'PUBLICADO' && !suspendido && <TarjetaInscripcion usuarioId={usuario.id} curso={curso} aulaDemo={aulaDemo} alInscribirme={() => { inscripcion.reset(); cambiarConfirmando(true) }} />}
         {agremiado && curso.estado === 'CERRADO' && inscripcionVigente && curso.accesoContenido !== false && !modoDemoActivo &&
           <EnlaceEvaluaciones curso={curso} />}
         {puedeAgregar && curso.estado !== 'CERRADO' && !modoDemoActivo && <Link to={`/instructor/cursos/${id}/contenido`}
@@ -131,11 +134,12 @@ export function DetalleCursoPagina() {
             <Link to={`/admin/cursos/${curso.id}/certificados`} className="inline-flex h-12 items-center justify-center rounded-lg border border-brand bg-white px-5 text-base font-semibold text-brand hover:bg-brand-soft">Evaluar inscritos</Link>}
           {publicar.isError && <p role="alert" className="text-sm text-danger">{mensajeDeError(publicar.error, 'No pudimos publicar el curso.')}</p>}
         </div>}
-        <EnlaceTerminos className="text-sm font-semibold text-brand underline" />
+        {usuario?.rol === 'ADMIN' && curso.estado !== 'CERRADO' && <CursoPrevio key={`previo-${id}`} cursoId={id} />}
+        <EnlacesLegales />
       </aside>
     </div>
 
-    <ConfirmarInscripcion key={`${curso.versionCobro}:${curso.miPrecio?.tipo}:${curso.miPrecio?.importe}`}
+    <ConfirmarInscripcion key={`${curso.id}:${curso.impedimentoInscripcion?.codigo}:${curso.versionCobro}:${curso.miPrecio?.tipo}:${curso.miPrecio?.importe}`}
       curso={curso} abierto={confirmando} onCerrar={() => cambiarConfirmando(false)} onConfirmar={() => inscripcion.mutate()}
       confirmando={inscripcion.isPending} error={inscripcion.isError ? mensajeDeError(inscripcion.error, 'No pudimos registrar tu inscripción.') : undefined} />
 
@@ -167,8 +171,24 @@ function EnlaceEvaluaciones({ curso }: { curso: DetalleCurso }) {
 }
 
 /** S3 4.1 · Tarjeta «Tu precio» con el aviso del cobro y el botón «Inscribirme». */
-function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: DetalleCurso; aulaDemo: boolean; alInscribirme: () => void }) {
+function TarjetaInscripcion({ curso, usuarioId, aulaDemo, alInscribirme }: { curso: DetalleCurso; usuarioId: string; aulaDemo: boolean; alInscribirme: () => void }) {
   const [ahora] = useState(() => Date.now())
+  const requisitos = useAvanceRequisitos(curso.id, curso.inscrito ? '' : usuarioId)
+  if (!curso.inscrito) {
+    if (requisitos.isPending) return <Cargando texto="Consultando requisitos…" />
+    if (requisitos.isError) return <ErrorCarga mensaje="No pudimos consultar los requisitos." onReintentar={requisitos.refetch} />
+    const { previo } = requisitos.data
+    if (previo && !previo.completado) return <Aviso tipo="advertencia" titulo="Curso previo pendiente">
+      Completa <Link className="font-semibold underline" to={`/cursos/${previo.id}`}>{previo.titulo}</Link> para inscribirte.
+    </Aviso>
+  }
+  if (curso.estadoRevision === 'PENDIENTE') return <Aviso tipo="advertencia" titulo="Inscripción pendiente de verificación">
+    El administrador revisará tu solicitud con el CPPP. Aún no tienes un cupo reservado ni pagos por realizar. Vuelve a esta página para ver el resultado.
+  </Aviso>
+  if (curso.impedimentoInscripcion?.codigo === 'PADRON_NO_DISPONIBLE' && !curso.inscrito) return <section aria-label="Inscripción" className="flex flex-col gap-3">
+    <Aviso tipo="advertencia" titulo="No pudimos consultar el padrón">{curso.impedimentoInscripcion.mensaje}</Aviso>
+    <Boton onClick={alInscribirme} disabled={curso.cuposDisponibles === 0}>{curso.cuposDisponibles === 0 ? 'Sin cupos' : 'Solicitar verificación'}</Boton>
+  </section>
   if (curso.impedimentoInscripcion && !curso.inscrito) return <section aria-label="Inscripción">
     <Aviso tipo="advertencia" titulo="Inscripción no disponible">{curso.impedimentoInscripcion.mensaje}</Aviso>
   </section>
@@ -179,7 +199,6 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
   const plazo = curso.plazoPagoMinutos ? textoPlazo(curso.plazoPagoMinutos) : 'unos días'
   const limite = cobro === 'PREVIO' && curso.modalidad !== 'GRABADO' ? curso.plazoPago : null
   const cerrado = !!limite?.cerrado && !curso.inscrito
-  const previoPendiente = curso.cursoPrevio && !curso.cursoPrevio.cumplido ? curso.cursoPrevio : null
   const vencidas = capacidades.cierreInscripciones && !!curso.cierreInscripciones && Date.parse(curso.cierreInscripciones) < ahora
   const contacto = curso.instructorContacto
   return <section aria-label="Inscripción" className="flex flex-col gap-3.5 rounded-xl border border-line bg-white p-6">
@@ -221,8 +240,7 @@ function TarjetaInscripcion({ curso, aulaDemo, alInscribirme }: { curso: Detalle
         <p className="font-semibold">Este curso no tiene cupos disponibles</p>
         <p>No puedes inscribirte.</p>
       </div>}
-      {previoPendiente && <Aviso tipo="advertencia" titulo="Tienes un curso previo pendiente">Para inscribirte primero termina <Link className="font-semibold underline" to={`/cursos/${previoPendiente.id}`}>{previoPendiente.titulo}</Link>.</Aviso>}
-      <Boton onClick={alInscribirme} disabled={sinCupos || !!previoPendiente} className="h-12 w-full text-base">{sinCupos ? 'Sin cupos' : 'Inscribirme'}</Boton>
+      <Boton onClick={alInscribirme} disabled={sinCupos} className="h-12 w-full text-base">{sinCupos ? 'Sin cupos' : 'Inscribirme'}</Boton>
       {cobro !== 'GRATUITO' && <p className="text-xs leading-4 text-muted">Formas de pago: tarjeta o Yape (en línea), transferencia BCP o efectivo en la sede.</p>}
     </>}
   </section>

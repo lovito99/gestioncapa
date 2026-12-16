@@ -32,10 +32,6 @@ const OPCIONES: Record<Rol, Opcion[]> = {
     { to: '/admin/notificaciones/correo', texto: 'Correos' },
     { to: '/admin/historial', texto: 'Historiales', end: true },
     ...(capacidades.sedes ? [{ to: '/admin/sedes', texto: 'Sedes' }] : []),
-    ...(capacidades.categorias ? [{ to: '/admin/categorias', texto: 'Categorías' }] : []),
-    ...(capacidades.cupones ? [{ to: '/admin/cupones', texto: 'Cupones y paquetes' }] : []),
-    ...(capacidades.programas ? [{ to: '/programas', texto: 'Programas' }] : []),
-    ...(capacidades.verificacion ? [{ to: '/admin/verificaciones', texto: 'Verificaciones' }] : []),
     ...(!modoDemoActivo ? [{ to: '/admin/convocatorias', texto: 'Convocatorias' }] : []),
     REUNIONES,
     { to: '/admin', texto: 'Estado del sistema', end: true },
@@ -48,7 +44,6 @@ const OPCIONES: Record<Rol, Opcion[]> = {
     { to: '/participante/mi-qr', texto: 'Mi QR' },
     { to: '/participante/certificados', texto: 'Mis certificados' },
     { to: '/participante/escanear', texto: 'Registrar asistencia' },
-    ...(capacidades.programas ? [{ to: '/programas', texto: 'Programas' }] : []),
   ],
 }
 

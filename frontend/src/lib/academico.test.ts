@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { esquemaAcademico, sinNumeroSobrante, textoGrado } from './academico'
 import { esquemaFormularioRegistro, esquemaRegistroSimulado } from './registro'
 
-const base = { dni: '45871234', nombres: 'Rosa', apellidos: 'Ccahuana', email: 'rosa@correo.com', celular: '984123456', password: 'abcdefgh', aceptaPrivacidad: true as const }
+const base = {
+  dni: '45871234', nombres: 'Rosa', apellidos: 'Ccahuana', email: 'rosa@correo.com', celular: '984123456', password: 'abcdefgh',
+  aceptaPrivacidad: true, aceptaTerminos: true, revisionLegal: '57c54000-0000-4000-8000-000000000001',
+} as const
 const academico = { gradoAcademico: 'BACHILLER', especialidad: 'Comunicación', tieneTitulo: false }
 
 describe('HU-59: datos académicos', () => {

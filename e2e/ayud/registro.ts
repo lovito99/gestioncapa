@@ -35,7 +35,8 @@ export async function flujoRegistro(page: Page,curso?:{id:string;titulo:string})
       await grado.selectOption('BACHILLER')
       await page.getByLabel('Especialidad').fill('Educación primaria')
     }
-    await page.getByRole('checkbox', { name: /He leído y acepto/ }).check()
+    await page.getByRole('checkbox', { name: /He leído y acepto los términos/ }).check()
+    await page.getByRole('checkbox', { name: /He leído y consiento el tratamiento/ }).check()
   }
   await llenar('invalido')
   await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click()

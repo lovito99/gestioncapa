@@ -1,3 +1,5 @@
+import type { Afiliacion } from "../../entities/cursos/curso.js";
+import { padronVigente } from "../cursos/padron.js";
 import type { Pool } from "pg";
 import { esViolacionUnica, type Consultor } from "../../shared/database.js";
 import { conTransaccion } from "../../shared/transaccion.js";
@@ -21,8 +23,10 @@ export type UsuariosTransaccion = {
   auditar(registro: Auditoria): Promise<void>;
 };
 
+type Coincidencia = Omit<Usuario, "dni"> & { dniParcial: string | null; afiliacion: Afiliacion | null };
+
 export type UsuariosRepository = {
-  buscar(filtro: { buscar: string; limite: number; desplazamiento: number }): Promise<{ items: Usuario[]; total: number }>;
+  buscar(filtro: { buscar: string; rol?: Rol | undefined; limite: number; desplazamiento: number }): Promise<{ items: Coincidencia[]; total: number }>;
   enTransaccion<T>(trabajo: (tx: UsuariosTransaccion) => Promise<T>): Promise<T>;
 };
 
@@ -71,10 +75,21 @@ function transaccion(cliente: Consultor): UsuariosTransaccion {
 
 export function crearUsuariosRepository(pool: Pick<Pool, "query" | "connect">): UsuariosRepository {
   return {
-    async buscar({ buscar, limite, desplazamiento }) {
-      const filtro = "strpos(lower(name||' '||email),lower($1))>0";
-      const items = (await pool.query<Usuario>(`select ${columnas} from users where ${filtro} order by name,id limit $2 offset $3`, [buscar, limite, desplazamiento])).rows;
-      const total = (await pool.query<{ total: number }>(`select count(*)::int as total from users where ${filtro}`, [buscar])).rows[0]!.total;
+    async buscar({ buscar, rol, limite, desplazamiento }) {
+      const filtro = `($2::text is null or role=$2) and (dni=$1 or strpos(lower(name||' '||email),lower($1))>0)`;
+      const parametros = [buscar, rol ?? null];
+      // Solo se cruza con el padrón la página solicitada. El DNI íntegro no sale de la consulta.
+      const items = (await pool.query<Coincidencia>(`
+        select u.id::text, u.name as nombre, u.email, u.role as rol, u.active as activo,
+          '•••• ' || right(u.dni,4) as "dniParcial",
+          case when r.id is not null then json_build_object(
+            'habilitado', p.habilitado, 'vinculado', p."usuarioIdVerificado"=u.id) end as afiliacion
+        from (select id,name,email,role,active,dni from users where ${filtro}
+          order by name,id limit $3 offset $4) u
+        left join "controlPadronCppp" r on ${padronVigente}
+        left join "padronCppp" p on r.id is not null and p.dni=u.dni
+        order by u.name,u.id`, [...parametros, limite, desplazamiento])).rows;
+      const total = (await pool.query<{ total: number }>(`select count(*)::int as total from users where ${filtro}`, parametros)).rows[0]!.total;
       return { items, total };
     },
     enTransaccion(trabajo) {

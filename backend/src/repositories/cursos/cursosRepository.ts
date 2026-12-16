@@ -2,7 +2,8 @@ import type { PoolClient } from 'pg';
 import { pool } from '../../shared/database.js';
 import { conTransaccion } from '../../shared/transaccion.js';
 import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
-import { categoriasCatalogo, type CambioCobro, type Curso, type FiltroCatalogo, type NuevoCurso, type NuevoMaterial } from '../../entities/cursos/curso.js';
+import { asignarEtiquetas, reservarCategoria } from './clasificacionRepository.js';
+import type { CambioCobro, Curso, FiltroCatalogo, NuevoCurso, NuevoMaterial } from '../../entities/cursos/curso.js';
 import { conPortada, type DatosPortada, type PortadaProcesada } from '../../entities/cursos/portada.js';
 import { listarSesiones } from './sesionesCursoRepository.js';
 import { columnaPortada, guardarPortada } from './portadasRepository.js';
@@ -31,6 +32,7 @@ const columnas = `c.id::text, c.instructor_id::text as "instructorId",
   c."estadoConvocatoria",c."cupoMinimo",to_char(c."fechaCorte",'YYYY-MM-DD') as "fechaCorte",
   exists(select 1 from "requisitosCurso" r where r."cursoId"=c.id) as "requisitosConfigurados",
   coalesce((select r.porcentaje from "requisitosCurso" r where r."cursoId"=c.id),80) as "requisitoAsistencia",
+  array(select etiqueta from "etiquetasCurso" where "cursoId"=c.id order by etiqueta) as etiquetas,
   c.categoria,to_char(c.fecha_inicio,'YYYY-MM-DD') as "fechaInicio",to_char(c.fecha_fin,'YYYY-MM-DD') as "fechaFin",
   greatest(c.cupos-(select count(*) from inscripciones_curso ins left join "intentosInscripcion" t on t.id=ins."intentoId"
     where ins.curso_id=c.id and ins.estado<>'CANCELADA' and (ins.estado<>'PENDIENTE_PAGO' or ins."intentoId" is null or t."venceEn">clock_timestamp())),0)::int as "cuposDisponibles",
@@ -65,7 +67,7 @@ export async function obtenerCurso(id: string, usuarioId?: number, ocultarFuente
     sesiones: await listarSesiones(id, usuarioId), modulos: modulos.map(modulo => ({ ...modulo, materiales: materiales.filter(a => a.moduloId === modulo.id) })) };
 }
 export async function obtenerMiInscripcion(cursoId:string,usuarioId:number) {
-  return (await pool.query(`select t.id as "intentoId",t."modalidadCobro",t."importeCentimos"::float8,t.moneda,t."versionCobro",t."plazoPagoMinutos",t."tipoPrecio",
+  return (await pool.query(`select t.id as "intentoId",t."modalidadCobro",coalesce(p."importeCentimos",t."importeCentimos")::float8 as "importeCentimos",t.moneda,t."versionCobro",t."plazoPagoMinutos",t."tipoPrecio",
     t."inscritoEn",t."venceEn",t."pagoId"::text,e.estado as "estadoEntrega",
     case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() then 'CANCELADA' else i.estado end as estado,
     case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp()) then 'VENCIDO' when t."modalidadCobro"='GRATUITO' then 'EXENTO'
@@ -81,13 +83,15 @@ export async function crearCurso(datos: NuevoCurso, usuarioId: number, portada?:
     // Mantiene al instructor activo mientras se crea el curso.
     const instructor = await cliente.query(`select id from users where id=$1 and role='instructor' and active for share`, [datos.instructorId]);
     if (!instructor.rowCount) return null;
+    const categoria = await reservarCategoria(cliente, datos.categoria, datos.etiquetas === undefined);
     const id = (await cliente.query<{ id: string }>(`insert into cursos
       (creador_id,instructor_id,titulo,descripcion,horas_lectivas,modalidad,costo,cupos,tipo_certificado,nota_minima,categoria,fecha_inicio,fecha_fin,"modalidadCobro","plazoPagoMinutos","precioGeneral","cupoMinimo","fechaCorte")
       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id::text`,
-    [usuarioId, datos.instructorId, datos.titulo, datos.descripcion, datos.horasLectivas, datos.modalidad, datos.costo, datos.cupos, datos.tipoCertificado, datos.notaMinima, datos.categoria, datos.fechaInicio, datos.fechaFin,
+    [usuarioId, datos.instructorId, datos.titulo, datos.descripcion, datos.horasLectivas, datos.modalidad, datos.costo, datos.cupos, datos.tipoCertificado, datos.notaMinima, categoria, datos.fechaInicio, datos.fechaFin,
       datos.modalidadCobro ?? (datos.costo === 0 ? 'GRATUITO' : null), datos.plazoPagoMinutos, datos.precioGeneral ?? (datos.costo === 0 ? 0 : null),
       datos.cupoMinimo ?? null, datos.fechaCorte ?? null])).rows[0]!.id;
     for (const [indice, modulo] of datos.modulos.entries()) await cliente.query('insert into modulos_curso(curso_id,titulo,orden) values($1,$2,$3)', [id, modulo.titulo, indice + 1]);
+    await asignarEtiquetas(cliente, id, datos.etiquetas ?? []);
     if (portada) await guardarPortada(id, portada, cliente);
     return id;
   });
@@ -113,24 +117,30 @@ export async function obtenerArchivo(cursoId: string, moduloId: string, material
 }
 
 export async function paginaCatalogo(usuarioId: number, consulta: FiltroCatalogo, soloVigentes = false) {
-  // Un solo snapshot para resultados y total; categorías fijas del Sprint 2.
-  const datos = (await pool.query<{ items: FilaCurso[]; total: number }>(`with publicados as (
+  // Las opciones respetan la visibilidad del catálogo y no dependen de la página ni de los filtros.
+  const datos = (await pool.query<{ items: FilaCurso[]; total: number; categorias: string[]; etiquetas: string[] }>(`with visibles as (
+      select c.id,c.categoria from cursos c where ${cursoPublicado} and (not $7::boolean or ${fechaVigente})
+    ), publicados as (
       select ${columnas},exists(select 1 from inscripciones_curso ins
         left join "intentosInscripcion" intento on intento.id=ins."intentoId"
         where ins.curso_id=c.id and ins.usuario_id=$6 and ins.estado<>'CANCELADA'
         and (ins.estado<>'PENDIENTE_PAGO' or intento."venceEn" is null or intento."venceEn">clock_timestamp())) as inscrito
-      from cursos c join users u on u.id=c.instructor_id where ${cursoPublicado}
-      and (not $7::boolean or ${fechaVigente})
+      from visibles v join cursos c on c.id=v.id join users u on u.id=c.instructor_id
+      where ($8::text is null or case when $8='Gratuito' then c.costo=0
+        else exists(select 1 from "etiquetasCurso" e where e."cursoId"=c.id and e.etiqueta=$8) end)
+      and ($9::text is null or coalesce(c."modalidadCobro",case when c.costo=0 then 'GRATUITO' else 'PREVIO' end)=$9)
     ), filtrados as (
       select * from publicados where
       strpos(translate(lower(titulo),'áéíóúüñ','aeiouun'),translate(lower($1),'áéíóúüñ','aeiouun')) > 0
       and ($2::text is null or modalidad=$2) and ($3::text is null or categoria=$3)
     ), pagina as (select * from filtrados order by id::bigint desc limit $4 offset $5)
     select coalesce((select jsonb_agg(to_jsonb(p) order by p.id::bigint desc) from pagina p),'[]'::jsonb) as items,
+      array(select nombre from "categoriasCurso" where inicial union select categoria from visibles order by 1) as categorias,
+      array(select 'Gratuito' union select e.etiqueta from "etiquetasCurso" e join visibles v on v.id=e."cursoId" order by 1) as etiquetas,
       (select count(*)::int from filtrados) as total`,
     [consulta.buscar, consulta.modalidad ?? null, consulta.categoria ?? null, consulta.tamanoPagina,
-      (consulta.pagina - 1) * consulta.tamanoPagina, usuarioId, soloVigentes])).rows[0]!;
-  return { ...datos, items: datos.items.map(conPortada), categorias: [...categoriasCatalogo], pagina: consulta.pagina, tamanoPagina: consulta.tamanoPagina, totalPaginas: Math.ceil(datos.total / consulta.tamanoPagina) };
+      (consulta.pagina - 1) * consulta.tamanoPagina, usuarioId, soloVigentes, consulta.etiqueta ?? null, consulta.cobro ?? null])).rows[0]!;
+  return { ...datos, items: datos.items.map(conPortada), pagina: consulta.pagina, tamanoPagina: consulta.tamanoPagina, totalPaginas: Math.ceil(datos.total / consulta.tamanoPagina) };
 }
 
 type TarjetaCursoVigente = Pick<Curso, 'id' | 'titulo' | 'fechaInicio' | 'fechaFin' | 'modalidad' | 'costo' | 'modalidadCobro'>

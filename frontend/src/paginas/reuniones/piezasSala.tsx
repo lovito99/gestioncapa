@@ -101,11 +101,11 @@ export function DialogoGrabacion({ abierto, alNoEntrar, alEntrar }: { abierto: b
 }
 
 /** S3 9.1 · Pantallas finales: retirado por el instructor, no admitido o sin acceso a la sala. */
-export function PantallaFinSala({ motivo }: { motivo: 'retirado' | 'rechazado' | 'sinAcceso' }) {
+export function PantallaFinSala({ motivo }: { motivo: 'retirado' | 'rechazado' | 'sinAcceso' | 'cancelada' }) {
   const volver = useVolver()
   const navegar = useNavigate()
   const sinAcceso = motivo === 'sinAcceso'
-  const titulo = { retirado: 'El instructor te retiró de esta sesión', rechazado: 'El instructor no te admitió en esta sesión', sinAcceso: 'No puedes entrar a esta sala' }[motivo]
+  const titulo = { cancelada: 'La sala virtual está cancelada', retirado: 'El instructor te retiró de esta sesión', rechazado: 'El instructor no te admitió en esta sesión', sinAcceso: 'No puedes entrar a esta sala' }[motivo]
   return <div className="fixed inset-0 z-50 overflow-auto">
     <PaginaPublica>
       <main className="mx-auto flex w-full max-w-150 flex-col gap-6 px-4 pt-6 pb-16 sm:pt-10">
@@ -113,7 +113,9 @@ export function PantallaFinSala({ motivo }: { motivo: 'retirado' | 'rechazado' |
         <section className="flex flex-col items-center gap-4 rounded-xl border border-line bg-white px-6 py-8 text-center sm:px-12">
           <span aria-hidden className="flex size-12 items-center justify-center rounded-full bg-danger-soft text-danger">{sinAcceso ? <Lock className="size-6" /> : <UserX className="size-6" />}</span>
           <h1 className="font-serif text-2xl leading-8 font-bold text-ink sm:text-[28px] sm:leading-9">{titulo}</h1>
-          <p className="text-sm leading-5 text-muted">{sinAcceso
+          <p className="text-sm leading-5 text-muted">{motivo === 'cancelada'
+            ? 'Ya no se puede entrar. Consulta el horario actualizado en el curso.'
+            : sinAcceso
             ? 'Solo los inscritos en el curso pueden entrar, y únicamente desde la plataforma con su sesión iniciada. El enlace copiado no funciona fuera de ella.'
             : 'No podrás volver a entrar a la sesión de hoy. Si crees que fue un error, comunícate con coordinación del CPPP.'}</p>
           <div className="flex w-full flex-col gap-3">

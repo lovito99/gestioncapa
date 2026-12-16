@@ -1,13 +1,13 @@
 import bcrypt from "bcryptjs";
 import { env } from "../config/env.js";
 import { authController } from "../controllers/auth/authController.js";
-import * as consentimiento from "../repositories/auth/consentimientoRepository.js";
 import { cuentaController } from "../controllers/auth/cuentaController.js";
 import { cuentaRepository } from "../repositories/auth/cuentaRepository.js";
 import { crearCuentaService, type EnviarCorreoCuenta } from "../services/auth/cuentaService.js";
 import { crearSeguridadAccesoRepository } from "../repositories/auth/seguridadAccesoRepository.js";
 import { usuariosAuthRepository } from "../repositories/auth/usuariosAuthRepository.js";
 import { crearAuthService } from "../services/auth/authService.js";
+import { legalService } from "./legal.routes.js";
 
 import { authGoogleController } from "../controllers/auth/authGoogleController.js";
 import { rutaCallbackGoogle } from "../dto/auth/authGoogleDto.js";
@@ -23,12 +23,11 @@ const claves = { cifrar: (clave: string) => bcrypt.hash(clave, 12), comparar: (c
 const servicio = crearAuthService({
   usuarios: usuariosAuthRepository,
   acceso,
-  consentimiento,
   claves,
   configuracion: env
 });
 
-export const authRoutes = authController(servicio, env);
+export const authRoutes = authController(servicio, env, legalService.estado);
 
 /** Piezas que usa el arranque: el guard de autorización y la cuenta de administrador. */
 export const findUserById = servicio.buscarUsuarioActivo;

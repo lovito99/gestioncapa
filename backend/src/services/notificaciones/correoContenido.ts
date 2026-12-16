@@ -14,15 +14,16 @@ function escapar(texto: string) {
 }
 
 export function contenidoCorreo(tipo: TipoCorreo, origen: string, datos: DatosCorreo, permitirLoopback = false) {
-  if (!origenCorreoValido(origen, permitirLoopback) || !/^[1-9]\d{0,18}$/.test(datos.cursoId)) {
+  const independiente = tipo === 'CAMBIO_SESION' && datos.cursoId === null;
+  if (!origenCorreoValido(origen, permitirLoopback) || (!independiente && !/^[1-9]\d{0,18}$/.test(datos.cursoId ?? ''))) {
     throw new Error('Destino de correo inválido');
   }
   const [titulo, accion] = plantillasCorreo[tipo];
-  const ruta = tipo === 'CONSTANCIA_EMITIDA' ? '/historial' : tipo === 'CUPO_MINIMO'
+  const ruta = independiente ? '/participante/clases' : tipo === 'CONSTANCIA_EMITIDA' ? '/historial' : tipo === 'CUPO_MINIMO'
     ? `/admin/cursos/${datos.cursoId}/convocatoria` : `/cursos/${datos.cursoId}`;
   const enlace = new URL(ruta, origen).href;
   const saludo = 'Hola, ' + datos.nombre + '.';
-  const lineas = [saludo, 'Curso: ' + datos.curso, ...datos.detalles];
+  const lineas = [saludo, (independiente ? 'Clase: ' : 'Curso: ') + datos.curso, ...datos.detalles];
   const texto = [...lineas, accion + ': ' + enlace, 'CPPP Región Cusco'].join('\n');
   const html = '<!doctype html><html lang="es"><meta charset="utf-8"><body style="background:#f5f4f0;margin:0;color:#24251e;font-family:Arial,sans-serif">'
     + '<table role="presentation" width="100%"><tr><td align="center">'

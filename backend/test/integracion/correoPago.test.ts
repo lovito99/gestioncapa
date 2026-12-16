@@ -1,3 +1,5 @@
+import { inyectarConLegal } from "../legalFixtures.js";
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { before,after,test } from 'node:test';
 import { createServer,type Socket } from 'node:net';
@@ -54,6 +56,7 @@ test('HU29: una respuesta final perdida deja la entrega incierta y evita el reen
     assert.equal((await obtenerPago(pago.id))?.estado,'PAGADO');
   } finally {bloquearEntrega=false;Object.assign(env,{correoPlazoEnvioMs:60000});}
 });
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async()=>{
   await migrar(pool);
   const personas=(await pool.query(`insert into users(name,email,password_hash,role) values('Admin',$1,'sin-acceso','admin'),('Alumno',$2,'sin-acceso','agremiado') returning id`,
@@ -65,8 +68,10 @@ before(async()=>{
   const direccion=servidor.address();assert.ok(direccion&&typeof direccion==='object');
   Object.assign(env,{correoServidor:'127.0.0.1',correoPuerto:direccion.port,correoRemitente:'pagos@prueba.local',correoSinTlsParaPruebas:true});
   env.correoOrigenPublico='https://aula.prueba.local';
+  retirarPadron = await prepararPadron([alumno]);
 });
 after(async()=>{
+  await retirarPadron?.();
   Object.assign(env,anterior);for(const conexion of conexiones) conexion.destroy();
   await new Promise<void>(resolver=>servidor.close(()=>resolver()));
   if(cursoId) {
@@ -135,8 +140,8 @@ test('HU29: solo el administrador consulta resultados paginados sin datos de ent
   const app=await buildApp();
   try {
     const ruta='/api/admin/notificaciones/correo';
-    const pedir=(usuario: number, url: string) => app.inject({method:'GET',url,headers:{authorization:`Bearer ${app.jwt.sign({sub:String(usuario)})}`}});
-    assert.equal((await app.inject({method:'GET',url:ruta})).statusCode,401);
+    const pedir=(usuario: number, url: string) => inyectarConLegal(app, {method:'GET',url,headers:{authorization:`Bearer ${app.jwt.sign({sub:String(usuario)})}`}});
+    assert.equal((await inyectarConLegal(app, {method:'GET',url:ruta})).statusCode,401);
     assert.equal((await pedir(alumno,ruta)).statusCode,403);
     const respuesta=await pedir(admin,`${ruta}?tipo=COMPROBANTE&estado=INCIERTO&limite=1`);
     assert.equal(respuesta.statusCode,200,respuesta.body);

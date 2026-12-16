@@ -99,7 +99,7 @@ export function authGoogleController(servicio: AuthGoogleService | null, auth: A
     });
 
     app.post(`${rutaGoogle}/registrar`, { bodyLimit: 4096 }, async request => {
-      const { intento, aceptaPrivacidad, ...datos } = validarEntrada(esquemaAltaGoogle, request.body);
+      const { intento, ...datos } = validarEntrada(esquemaAltaGoogle, request.body);
       return cuerpo(await disponible().registrar(referencia(request, intento), datos, ipDe(request)));
     });
 

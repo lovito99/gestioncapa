@@ -1,5 +1,5 @@
-import { cn } from '@/lib/cn'
-import { Pestanas } from '@/components/ui/Pestanas'
+import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { PaquetesCatalogo } from './PaquetesCatalogo'
 import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react'
 import { Award, BookOpen, Calendar, ChevronRight, Clock, Filter, Search, Users } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -11,11 +11,8 @@ import { Entrada, Selector } from '@/components/ui/Entrada'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { mensajeDeError } from '@/lib/api'
 import { cursos, type CursoPublico } from '@/servicios/cursos'
-import { categorias } from '@/servicios/categorias'
 import { cuposCurso, ETIQUETA_MODALIDAD, fechasCurso } from './formatoCurso'
 import { BotonCompartir } from './CompartirCurso'
-import { PaquetesCatalogo } from './PaquetesCatalogo'
-import { capacidades } from '@/lib/capacidades'
 import { ListaCursos } from './ListaCursos'
 import { EtiquetaCobro, EtiquetaModalidad, EtiquetaSinCupos, FilaDato, PortadaCurso, PreciosCurso, tamanosTarjeta } from './piezasCurso'
 import { TEXTO_COBRO } from './reglasCurso'
@@ -32,20 +29,16 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
   const buscar = parametros.get('buscar') ?? ''
   const modalidad = parametros.get('modalidad') ?? ''
   const categoria = parametros.get('categoria') ?? ''
+  const etiqueta = parametros.get('etiqueta') ?? ''
   const cobro = parametros.get('cobro') ?? ''
-  // HU-15: las categorías y etiquetas del CPPP requieren sesión
-  const conClasificacion = !publico && capacidades.categorias
-  const etiqueta = conClasificacion ? parametros.get('etiqueta') ?? '' : ''
-  const clasificacion = useQuery({ queryKey: ['categorias'], queryFn: categorias.listar, enabled: conClasificacion })
-  const etiquetas = clasificacion.data?.filter(c => c.tipo === 'ETIQUETA') ?? []
   const numero = Number(parametros.get('pagina') ?? 1)
   const pagina = Number.isInteger(numero) && numero > 0 && numero <= 100000 ? numero : 1
   const tamanoPagina = 6
   const [texto, cambiarTexto] = useState(buscar)
-  const [masFiltros, cambiarMasFiltros] = useState(!!categoria)
+  const [masFiltros, cambiarMasFiltros] = useState(!!categoria || !!etiqueta)
   useEffect(() => cambiarTexto(buscar), [buscar])
-  const consulta = useQuery({ queryKey: ['cursos', publico ? 'publico' : 'catalogo', usuario?.id, buscar, modalidad, categoria, cobro, etiqueta, pagina],
-    queryFn: () => (publico ? cursos.publico : cursos.catalogo)({ buscar, ...(modalidad ? { modalidad } : {}), ...(categoria ? { categoria } : {}), ...(cobro ? { cobro } : {}), ...(etiqueta ? { etiqueta } : {}), pagina, tamanoPagina }) })
+  const consulta = useQuery({ queryKey: ['cursos', publico ? 'publico' : 'catalogo', usuario?.id, buscar, modalidad, categoria, etiqueta, cobro, pagina],
+    queryFn: () => (publico ? cursos.publico : cursos.catalogo)({ buscar, ...(modalidad ? { modalidad } : {}), ...(categoria ? { categoria } : {}), ...(etiqueta ? { etiqueta } : {}), ...(cobro ? { cobro } : {}), pagina, tamanoPagina }) })
   const actualizar = (campo: string, valor: string) => {
     const siguientes = new URLSearchParams(parametros)
     if (valor) siguientes.set(campo, valor); else siguientes.delete(campo)
@@ -53,20 +46,22 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
   }
   const buscarCurso = (evento: FormEvent) => { evento.preventDefault(); actualizar('buscar', texto.trim()) }
   const irPagina = (valor: number) => { const siguientes = new URLSearchParams(parametros); siguientes.set('pagina', String(valor)); cambiarParametros(siguientes) }
-  const hayFiltros = !!(buscar || modalidad || categoria || cobro || etiqueta)
+  const hayFiltros = !!(buscar || modalidad || categoria || etiqueta || cobro)
   const selector = 'sm:h-12 sm:text-base'
-  const nombresCategoria = [...new Set([...(consulta.data?.categorias ?? []), ...(clasificacion.data?.filter(c => c.tipo === 'CATEGORIA').map(c => c.nombre) ?? []), ...(categoria ? [categoria] : [])])]
-  // Figma 14/12: «Todos», «Gratuito» y las categorías como botones
-  const chip = categoria ? `categoria:${categoria}` : cobro === 'GRATUITO' ? 'gratuito' : 'todos'
-  const elegirChip = (valor: string) => {
-    const siguientes = new URLSearchParams(parametros)
-    for (const campo of ['categoria', 'cobro', 'pagina']) siguientes.delete(campo)
-    if (valor === 'gratuito') siguientes.set('cobro', 'GRATUITO')
-    else if (valor.startsWith('categoria:')) siguientes.set('categoria', valor.slice('categoria:'.length))
-    cambiarParametros(siguientes)
-  }
-  const campoEtiqueta = etiquetas.length > 0 && <Campo etiqueta="Etiqueta"><Selector className={selector} value={etiqueta} onChange={e => actualizar('etiqueta', e.target.value)}><option value="">Todas</option>{etiquetas.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}</Selector></Campo>
-  const campoCategoria = <Campo etiqueta="Categoría"><Selector className={selector} value={categoria} onChange={e => actualizar('categoria', e.target.value)}><option value="">Todas</option>{[...new Set([...(consulta.data?.categorias ?? []), ...(clasificacion.data?.filter(c => c.tipo === 'CATEGORIA').map(c => c.nombre) ?? []), ...(categoria ? [categoria] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</Selector></Campo>
+  const clasificacion = <>
+    <Campo etiqueta="Categoría" className="min-w-0">
+      <Selector className={selector} value={categoria} onChange={e => actualizar('categoria', e.target.value)}>
+        <option value="">Todas</option>
+        {[...new Set([...(consulta.data?.categorias ?? []), categoria])].filter(Boolean).map(c => <option key={c} value={c}>{c}</option>)}
+      </Selector>
+    </Campo>
+    <Campo etiqueta="Etiqueta" className="min-w-0">
+      <Selector className={selector} value={etiqueta} onChange={e => actualizar('etiqueta', e.target.value)}>
+        <option value="">Todas</option>
+        {[...new Set([...(consulta.data?.etiquetas ?? []), etiqueta])].filter(Boolean).map(e => <option key={e} value={e}>{e}</option>)}
+      </Selector>
+    </Campo>
+  </>
   return <div className="mx-auto flex max-w-300 flex-col gap-4 px-4 pt-4 pb-8 wrap-anywhere sm:px-10 sm:pt-10">
     {publico ? <>
       <BienvenidaPublica />
@@ -76,29 +71,23 @@ export function CatalogoPagina({ publico = false }: { publico?: boolean }) {
       </div>
     </> : <div className="flex flex-col gap-1">
       <h1 className="font-serif text-xl leading-7 font-bold text-ink sm:text-2xl sm:leading-8">Catálogo de cursos</h1>
-      <p className="text-sm leading-5 text-muted">{conClasificacion ? 'Filtra por categoría, etiqueta o costo.' : 'Cursos publicados del CPPP Región Cusco. Toca una tarjeta para ver el detalle.'}</p>
+      <p className="text-sm leading-5 text-muted">Cursos publicados del CPPP Región Cusco. Toca una tarjeta para ver el detalle.</p>
     </div>}
-    {conClasificacion && <Pestanas enUnaFila etiqueta="Categoría o costo" valor={chip} onCambiar={elegirChip} opciones={[
-      { valor: 'todos', texto: 'Todos' }, { valor: 'gratuito', texto: 'Gratuito' },
-      ...nombresCategoria.map(nombre => ({ valor: `categoria:${nombre}`, texto: nombre })),
-    ]} />}
-    <form onSubmit={buscarCurso} role="search" className={cn('flex flex-col gap-3 lg:grid lg:items-end', conClasificacion ? 'lg:grid-cols-[minmax(0,1fr)_12rem_12rem]' : 'lg:grid-cols-[minmax(0,1fr)_10rem_10rem_10rem]')}>
+    {!publico && !modoDemoActivo && usuario?.rol === 'AGREMIADO' && <PaquetesCatalogo />}
+    <form onSubmit={buscarCurso} role="search" className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_repeat(4,10rem)] lg:items-end">
       <Campo etiqueta="Buscar curso">
         <EntradaBusqueda value={texto} onChange={e => cambiarTexto(e.target.value)} />
       </Campo>
       <div className="flex items-end gap-3 lg:contents">
         <Campo etiqueta="Modalidad" className="min-w-0 flex-1"><Selector className={selector} value={modalidad} onChange={e => actualizar('modalidad', e.target.value)}><option value="">Todas</option>{Object.entries(ETIQUETA_MODALIDAD).map(([valor, nombre]) => <option value={valor} key={valor}>{nombre}</option>)}</Selector></Campo>
-        {!conClasificacion && <><Campo etiqueta="Cobro" className="min-w-0 flex-1"><Selector className={selector} value={cobro} onChange={e => actualizar('cobro', e.target.value)}><option value="">Todos</option>{Object.entries(TEXTO_COBRO).map(([valor, nombre]) => <option value={valor} key={valor}>{nombre}</option>)}</Selector></Campo>
+        <Campo etiqueta="Cobro" className="min-w-0 flex-1"><Selector className={selector} value={cobro} onChange={e => actualizar('cobro', e.target.value)}><option value="">Todos</option>{Object.entries(TEXTO_COBRO).map(([valor, nombre]) => <option value={valor} key={valor}>{nombre}</option>)}</Selector></Campo>
         <button type="button" aria-expanded={masFiltros} aria-controls="mas-filtros" aria-label={masFiltros ? 'Ocultar más filtros' : 'Más filtros'} onClick={() => cambiarMasFiltros(v => !v)}
           className={`flex size-12 shrink-0 items-center justify-center rounded-lg ring-1 ring-muted-3 ring-inset hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand lg:hidden ${masFiltros ? 'bg-brand-soft text-brand' : 'bg-white text-ink'}`}>
           <Filter className="size-5" aria-hidden />
         </button>
-        <div className="hidden lg:block">{campoCategoria}</div></>}
       </div>
-      {campoEtiqueta}
-      {!conClasificacion && masFiltros && <div id="mas-filtros" className="lg:hidden">{campoCategoria}</div>}
+      <div id="mas-filtros" className={masFiltros ? 'grid grid-cols-2 gap-3 lg:contents' : 'hidden lg:contents'}>{clasificacion}</div>
     </form>
-    {!publico && capacidades.cupones && <PaquetesCatalogo />}
     {consulta.isPending ? <Cargando texto="Buscando cursos…" /> : consulta.isError ? <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar el catálogo.')} onReintentar={consulta.refetch} /> : <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="status" className="text-sm leading-5 text-muted">{consulta.data.items.length
@@ -155,6 +144,7 @@ function TarjetaCatalogo({ curso, publico }: { curso: CursoPublico & { inscrito?
       <div className="flex flex-wrap gap-1.5">
         <EtiquetaModalidad modalidad={curso.modalidad} />
         <EtiquetaCobro curso={curso} />
+        {curso.etiquetas?.map(nombre => <span key={nombre} className="max-w-full rounded-md bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">{nombre}</span>)}
         {curso.inscrito && <span className="inline-flex items-center rounded-md bg-success-soft px-2 py-0.5 text-xs leading-4 font-medium text-success">Inscrito(a)</span>}
       </div>
       <dl className="flex flex-col gap-1.5">

@@ -31,6 +31,7 @@ test('CLA-02: crea, edita y cancela una clase con confirmación', async ({ page 
   await fila.getByRole('button', { name: `Cancelar ${claseNueva.nombre}`, exact: true }).click()
   const dialogo = page.getByRole('alertdialog')
   await expect(dialogo).toContainText(claseNueva.nombre)
+  await page.getByLabel('Motivo de cancelación').fill('Cambio de sede')
   await dialogo.getByRole('button', { name: 'Sí, cancelar clase' }).click()
   await expect(dialogo).toHaveCount(0)
   await expect(fila).toContainText('Cancelada')

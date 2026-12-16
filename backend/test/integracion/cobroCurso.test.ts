@@ -1,3 +1,5 @@
+import { inyectarConLegal } from "../legalFixtures.js";
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { before, after, test, mock } from 'node:test';
 import { buildApp } from '../../src/app.js';
@@ -8,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { crearObligacion, obtenerPago } from '../../src/repositories/pagos/pagosRepository.js';
 import { randomUUID, createHmac } from 'node:crypto';
 import { env } from '../../src/config/env.js';
-import { iniciarOperacion } from '../../src/repositories/pagos/pagosRepository.js';
+import { confirmarOperacion, iniciarOperacion } from '../../src/repositories/pagos/pagosRepository.js';
 import { crearAsistenciaRepository } from '../../src/repositories/asistencia/asistenciaRepository.js';
 import { inscribir } from '../../src/repositories/clases/clasesRepository.js';
 import { liberarRetenidas } from '../../src/routes/certificados.routes.js';
@@ -23,7 +25,7 @@ const estaInscrito = (claseId: number, usuarioId: number) =>
 let app: FastifyInstance;
 const usuarios = new Map<string, { id: string; token: string }>();
 const marca = `hu53-${Date.now()}`;
-const llamar = (actor: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => app.inject({ method, url,
+const llamar = (actor: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => inyectarConLegal(app, { method, url,
   headers: actor ? { authorization: `Bearer ${usuarios.get(actor)!.token}` } : {}, ...(payload ? { payload } : {}) });
 const datos = (cambios: object = {}) => ({ titulo: 'HU53 cobro', instructorId: usuarios.get('docente')!.id,
   horasLectivas: 24, modalidad: 'PRESENCIAL', costo: 150.50, modalidadCobro: 'PREVIO', plazoPagoMinutos: 60,
@@ -33,14 +35,17 @@ async function crear(cambios: object = {}) {
   assert.equal(respuesta.statusCode, 201, respuesta.body);
   return respuesta.json();
 }
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
   for (const [nombre, role] of [['admin', 'admin'], ['docente', 'instructor'], ['alumno', 'agremiado'], ['otro', 'agremiado']]) {
     const persona = (await pool.query<{ id: string }>("insert into users(name,email,password_hash,role) values($1,$2,'sin-acceso',$3) returning id::text", [nombre, `${marca}-${nombre}@prueba.local`, role])).rows[0]!;
     usuarios.set(nombre!, { id: persona.id, token: app.jwt.sign({ sub: persona.id }) });
   }
+  retirarPadron = await prepararPadron([...usuarios.values()].map(persona => persona.id));
 });
 after(async () => {
+  await retirarPadron?.();
   try {
   if ((await pool.query('select to_regclass(\'"entregasConstancia"\') as tabla')).rows[0].tabla) await pool.query('delete from "entregasConstancia" where "cursoId" in (select id from cursos where creador_id=$1)',[usuarios.get('admin')?.id]);
   const reunionesPropias='select r.identificador from reuniones r join classes cl on cl.id=r."claseIdentificador" join cursos c on c.id=cl.curso_id where c.creador_id=$1';
@@ -52,6 +57,7 @@ after(async () => {
     const filtro = tabla === 'obligacionesPago' ? '"cursoId" in (select id from cursos where creador_id=$1)' : '"pagoId" in (select p.id from "obligacionesPago" p join cursos c on c.id=p."cursoId" where c.creador_id=$1)';
     await pool.query(`delete from "${tabla}" where ${filtro}`,[usuarios.get('admin')?.id]);
   }
+  for (const tabla of ['cupones','paquetes']) await pool.query('delete from ' + tabla + ' where "creadorId"=$1', [usuarios.get('admin')?.id]);
   await pool.query('delete from cursos where creador_id=$1', [usuarios.get('admin')?.id]);
   await pool.query('delete from users where id=any($1::bigint[])', [[...usuarios.values()].map(p => p.id)]);
   } finally {
@@ -132,6 +138,11 @@ test('HU53-09/12: reserva congela condiciones y el efectivo confirma el acceso s
   assert.equal(confirmado.cuposDisponibles,0);
   const avisos=await pool.query(`select tipo from "notificacionesCorreo" where "eventoId"=$1`,[alta.json().intentoId]);
   assert.deepEqual(avisos.rows,[{tipo:'INSCRIPCION_CONFIRMADA'}]);
+  const campana = await llamar('alumno', 'GET', '/api/notificaciones');
+  assert.equal(campana.statusCode, 200, campana.body);
+  const propios = campana.json().items.filter((item: { cursoId: string }) => item.cursoId === curso.id);
+  assert.deepEqual(propios.map((item: { tipo: string }) => item.tipo), ['inscripcion', 'pago', 'reserva']);
+  assert.ok(propios.every((item: { leidoEn: string | null }) => item.leidoEn === null));
 });
 
 test('HU53-11/13: vencimiento libera cupo y un pago tardío no reactiva la reserva', async () => {
@@ -269,6 +280,7 @@ test('HU29: el IPN firmado de un rechazo definitivo encola un solo aviso', async
     const respuestas=await Promise.all([enviar('51'),enviar('51')]);
     for (const respuesta of respuestas) assert.deepEqual(respuesta.json(),{estado:'RECHAZADO'});
     assert.deepEqual((await pool.query('select tipo from "notificacionesPago" where "operacionId"=$1',[op.id])).rows,[{tipo:'RECHAZO'}]);
+    assert.equal((await llamar('alumno','GET','/api/notificaciones')).json().items[0].tipo, 'rechazo');
     assert.equal((await obtenerPago(alta.pagoId))?.estado,'PENDIENTE');
     assert.equal((await pool.query('select 1 from "notificacionesCorreo" where "eventoId"=$1',[alta.intentoId])).rowCount,0);
   } finally { Object.assign(env,anterior); }
@@ -542,7 +554,7 @@ test('HU53-07: termina el proceso durante la consulta Culqi y recupera sin crear
     };
     await conciliarOperacion(await buscarOperacion(process.argv[1]));
   `;
-  const hijo=spawn(process.execPath,['--import','tsx','--input-type=module','-e',codigo,op.id],{cwd:new URL('../../../',import.meta.url),stdio:['ignore','pipe','pipe']});
+  const hijo=spawn(process.execPath,['--import',import.meta.resolve('tsx'),'--input-type=module','-e',codigo,op.id],{cwd:new URL('../../../',import.meta.url),stdio:['ignore','pipe','pipe']});
   try {
     await new Promise<void>((resolver,rechazar)=>{
       const limite=setTimeout(()=>rechazar(new Error('El proceso no alcanzó la consulta de prueba.')),10000);
@@ -594,4 +606,136 @@ test('HU53-11: dos procesadores recuperan vencidos al arrancar y cancelan en el 
     assert.equal((await pool.query('select "canceladoEn"::text from "intentosInscripcion" where id=$1',[segunda.intentoId])).rows[0].canceladoEn,final.canceladoEn);
     assert.equal((await llamar('alumno','GET',`/api/cursos/${curso.id}`)).json().cuposDisponibles,1);
   } finally {await procesos.close();}
+});
+
+const cupones = '/api/admin/cupones';
+const paquetes = '/api/paquetes';
+const crearCupon = (codigo: string, usos = 1) => llamar('admin', 'POST', cupones,
+  { codigo, usos, descuentoCentimos: 1050, vence: '2099-12-31' });
+async function cursoPromocion(cambios: object = {}) {
+  const curso = await crear(cambios);
+  assert.equal((await llamar('admin', 'POST', '/api/cursos/' + curso.id + '/publicar')).statusCode, 200);
+  return curso.id as string;
+}
+
+test('HU-48: último uso atómico, vigencia, permisos, reintento y pago por el importe descontado', async () => {
+  const id = await cursoPromocion();
+  const otroCurso = await cursoPromocion();
+  const codigo = 'AHORRA' + id;
+  assert.equal((await llamar('alumno', 'POST', cupones, {})).statusCode, 403);
+  assert.equal((await llamar('docente', 'GET', cupones)).statusCode, 403);
+  assert.equal((await crearCupon(codigo)).statusCode, 201);
+  assert.equal((await crearCupon(codigo.toLowerCase())).statusCode, 409);
+  const actores = ['alumno', 'otro'];
+  const pagos = await Promise.all(actores.map(async (actor, indice) => {
+    const curso = indice === 0 ? id : otroCurso;
+    const reserva = await llamar(actor, 'POST', '/api/cursos/' + curso + '/inscribirme', { versionCobro: 1 });
+    return reserva.json().pagoId;
+  }));
+  const aplicar = (indice: number, valor = codigo) => llamar(actores[indice]!, 'POST', '/api/pagos/' + pagos[indice] + '/cupon', { codigo: valor });
+  assert.equal((await llamar('otro', 'POST', '/api/pagos/' + pagos[0] + '/cupon', { codigo })).statusCode, 403);
+  assert.equal((await crearCupon('FIN' + id)).statusCode, 201);
+  await pool.query("update cupones set vence='2000-01-01' where codigo=$1", ['FIN' + id]);
+  assert.equal((await aplicar(0, 'FIN' + id)).json().code, 'CUPON_VENCIDO');
+  const carreras = await Promise.all([aplicar(0), aplicar(1)]);
+  const ganador = carreras.findIndex(r => r.statusCode === 200);
+  assert.notEqual(ganador, -1, carreras[0]!.body);
+  assert.equal(carreras[1 - ganador]!.json().code, 'CUPON_AGOTADO');
+  assert.equal((await aplicar(ganador, ' ' + codigo.toLowerCase())).statusCode, 200);
+  const lista = (await llamar('admin', 'GET', cupones)).json();
+  assert.equal(lista.find((c: { codigo: string }) => c.codigo === codigo).disponibles, 0);
+  const ruta = '/api/pagos/' + pagos[ganador];
+  const pago = (await llamar(actores[ganador]!, 'GET', ruta)).json();
+  assert.equal(pago.importeCentimos, 14000);
+  assert.equal(pago.descuentoCentimos, 1050);
+  const efectivo = { referencia: codigo, importeCentimos: 14000, fechaRecepcion: '2026-01-01' };
+  assert.equal((await llamar('admin', 'POST', ruta + '/efectivo', efectivo)).statusCode, 200);
+  assert.equal((await obtenerPago(pagos[1 - ganador]))?.importeCentimos, 15050);
+});
+
+async function ofrecerPaquete(cursos: string[]) {
+  const entrada = { nombre: 'Didáctica ' + cursos[0], precioCentimos: 20001, cursos };
+  assert.equal((await llamar('alumno', 'POST', '/api/admin/paquetes', entrada)).statusCode, 403);
+  const alta = await llamar('admin', 'POST', '/api/admin/paquetes', entrada);
+  assert.equal(alta.statusCode, 201, alta.body);
+  const id = alta.json().id;
+  assert.ok((await llamar('alumno', 'GET', paquetes)).json().some((p: { id: string }) => p.id === id));
+  return paquetes + '/' + id + '/comprar';
+}
+
+test('HU-48: una orden de paquete, dos reservas y acceso conjunto únicamente al pagar', async () => {
+  const cursos = [await cursoPromocion(), await cursoPromocion({ plazoPagoMinutos: 15 })];
+  const ruta = await ofrecerPaquete([...cursos].reverse());
+  const comprar = () => llamar('alumno', 'POST', ruta, {});
+  const [primera, segunda] = await Promise.all([comprar(), comprar()]);
+  assert.equal(primera.statusCode, 200, primera.body);
+  assert.deepEqual(primera.json(), segunda.json());
+  const { pagoId } = primera.json();
+  const pago = '/api/pagos/' + pagoId;
+  const detalle = (await llamar('alumno', 'GET', pago)).json();
+  assert.equal(detalle.importeCentimos, 20001);
+  assert.equal(detalle.paquete.cursos.length, 2);
+  const inscripciones = () => Promise.all(cursos.map(async id => (await llamar('alumno', 'GET', '/api/cursos/' + id)).json().miInscripcion));
+  const reservas = await inscripciones();
+  assert.equal(reservas[0].venceEn, reservas[1].venceEn);
+  assert.ok(reservas.every(t => t.pagoId === pagoId && t.estado === 'PENDIENTE_PAGO'));
+  const efectivo = { referencia: 'PACK' + pagoId, importeCentimos: 20001, fechaRecepcion: '2026-01-01' };
+  assert.equal((await llamar('admin', 'POST', pago + '/efectivo', { ...efectivo, importeCentimos: 15050 })).statusCode, 409);
+  assert.equal((await llamar('admin', 'POST', pago + '/efectivo', efectivo)).statusCode, 200);
+  assert.ok((await inscripciones()).every(t => t.estado === 'EN_CURSO' && t.estadoFinanciero === 'PAGADO'));
+  const acceso = await pool.query('select "tieneAccesoCurso"(id,$2) as activo from cursos where id=any($1)', [cursos, usuarios.get('alumno')!.id]);
+  assert.ok(acceso.rows.every(fila => fila.activo));
+});
+
+test('HU-48: si falta el segundo cupo no quedan reservas ni obligaciones parciales', async () => {
+  const cursos = [await cursoPromocion(), await cursoPromocion()];
+  const ruta = await ofrecerPaquete(cursos);
+  await llamar('otro', 'POST', '/api/cursos/' + cursos[1] + '/inscribirme', { versionCobro: 1 });
+  const rechazo = await llamar('alumno', 'POST', ruta, {});
+  assert.equal(rechazo.statusCode, 409, rechazo.body);
+  assert.equal((await pool.query('select 1 from "intentosInscripcion" where "cursoId"=$1', [cursos[0]])).rowCount, 0);
+  assert.equal((await pool.query('select 1 from "obligacionesPago" where "cursoId"=$1', [cursos[0]])).rowCount, 0);
+});
+
+test('HU-48: el cupón no altera una operación iniciada y el paquete vencido pasa completo a conciliación', async () => {
+  const cursos = [await cursoPromocion(), await cursoPromocion()];
+  const compra = await llamar('alumno', 'POST', await ofrecerPaquete(cursos), {});
+  const { pagoId } = compra.json();
+  const codigo = 'PLAZO' + pagoId;
+  await crearCupon(codigo);
+  const usuario = Number(usuarios.get('alumno')!.id);
+  await iniciarOperacion(pagoId, usuario, { medio: 'IZIPAY', clave: randomUUID(), cargaHash: 'prueba' });
+  const ruta = '/api/pagos/' + pagoId;
+  assert.equal((await llamar('alumno', 'POST', ruta + '/cupon', { codigo })).statusCode, 409);
+  assert.equal((await obtenerPago(pagoId))?.importeCentimos, 20001);
+  assert.equal((await pool.query('select disponibles from cupones where codigo=$1', [codigo])).rows[0].disponibles, 1);
+  await pool.query(`update "intentosInscripcion" set "venceEn"=now()-interval '1 minute' where "pagoId"=$1 and "cursoId"=$2`, [pagoId, cursos[1]]);
+  assert.equal((await llamar('alumno', 'GET', ruta)).json().exigible, false);
+  const op = (await pool.query('select id from "operacionesPago" where "pagoId"=$1', [pagoId])).rows[0];
+  await confirmarOperacion(op.id, { referencia: codigo, importeCentimos: 20001, moneda: 'PEN' });
+  const pago = (await llamar('alumno', 'GET', ruta)).json();
+  assert.equal(pago.incidencias[0].motivo, 'TARDIO');
+  assert.equal((await pool.query(`select 1 from "intentosInscripcion" where "pagoId"=$1 and estado='CANCELADA'`, [pagoId])).rowCount, 2);
+});
+
+test('HU-48: el vencimiento incluye hoy en Lima y una orden no acumula descuentos', async () => {
+  const id = await cursoPromocion();
+  const alta = await llamar('alumno', 'POST', '/api/cursos/' + id + '/inscribirme', { versionCobro: 1 });
+  const ruta = '/api/pagos/' + alta.json().pagoId + '/cupon';
+  const hoy = (await pool.query(`select (now() at time zone 'America/Lima')::date::text as fecha`)).rows[0].fecha;
+  const codigo = 'HOY-' + id;
+  const otro = 'OTRO-' + id;
+  const alto = 'ALTO-' + id;
+  for (const valor of [codigo, otro, alto]) {
+    const respuesta = await llamar('admin', 'POST', cupones, { codigo: valor, usos: 2, vence: hoy,
+      descuentoCentimos: valor === alto ? 15050 : 1000 });
+    assert.equal(respuesta.statusCode, 201, respuesta.body);
+  }
+  assert.equal((await llamar('alumno', 'POST', ruta, { codigo, importeCentimos: 1 })).statusCode, 422);
+  assert.equal((await llamar('alumno', 'POST', ruta, { codigo: alto })).statusCode, 422);
+  const repetidas = await Promise.all([1, 2].map(() => llamar('alumno', 'POST', ruta, { codigo })));
+  assert.ok(repetidas.every(r => r.statusCode === 200 && r.json().importeCentimos === 14050));
+  assert.equal((await llamar('alumno', 'POST', ruta, { codigo: otro })).statusCode, 409);
+  const filas = await pool.query('select codigo,disponibles from cupones where codigo=any($1)', [[codigo, otro, alto]]);
+  for (const fila of filas.rows) assert.equal(fila.disponibles, fila.codigo === codigo ? 1 : 2);
 });

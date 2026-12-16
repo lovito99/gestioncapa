@@ -39,3 +39,31 @@ historias:
     especificacion: hu-55/SPEC.md
     plan: hu-55/plan.md
     seguimiento: hu-55/todo.md
+  - id: HU-38
+    jira: SCRUM-149
+    titulo: Curso previo requerido
+    estado: implementada-pendiente-build
+    especificacion: hu-38/SPEC.md
+    plan: hu-38/plan.md
+    seguimiento: hu-38/todo.md
+  - id: HU-45
+    jira: SCRUM-156
+    titulo: Subir un trabajo y que el instructor lo califique
+    estado: implementada-pendiente-build
+    especificacion: hu-45/SPEC.md
+    plan: hu-45/plan.md
+    seguimiento: hu-45/todo.md
+  - id: HU-25
+    jira: SCRUM-18
+    titulo: Foro de preguntas por sesión
+    estado: implementada-pendiente-build
+    especificacion: hu-25/SPEC.md
+    plan: hu-25/plan.md
+    seguimiento: hu-25/todo.md
+  - id: HU-30
+    jira: SCRUM-34
+    titulo: Autorizar un intento adicional de evaluación
+    estado: implementada-pendiente-build
+    especificacion: hu-30/SPEC.md
+    plan: hu-30/plan.md
+    seguimiento: hu-30/todo.md

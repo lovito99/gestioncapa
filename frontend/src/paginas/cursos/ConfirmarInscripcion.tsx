@@ -30,25 +30,27 @@ export function ConfirmarInscripcion({
   const precio = precioPara(curso)
   const colegiado = precio.tipo === 'COLEGIADO'
   const externo = precio.tipo === 'GENERAL'
-  const impedimento = curso.impedimentoInscripcion?.mensaje
+  const sinPadron = curso.impedimentoInscripcion?.codigo === 'PADRON_NO_DISPONIBLE'
+  const impedimento = sinPadron ? undefined : curso.impedimentoInscripcion?.mensaje
   const plazo = curso.plazoPagoMinutos ? textoPlazo(curso.plazoPagoMinutos) : null
 
-  const pasos =
-    cobro === 'PREVIO'
+  const pasos = sinPadron
+    ? ['El administrador revisará tu solicitud. No se reservará cupo ni se generará un cobro.', 'Vuelve al curso para verificar tu tarifa y confirmar la inscripción.']
+    : cobro === 'PREVIO'
       ? [
-          `Tu inscripción queda «pendiente de pago»${plazo ? ` por ${plazo}` : ''}.`,
+          `Tras verificar tu DNI, tu inscripción queda «pendiente de pago»${plazo ? ` por ${plazo}` : ''}.`,
           'Paga en línea, por transferencia BCP o en efectivo.',
           'Cuando se confirme el pago, accedes al curso.',
         ]
       : cobro === 'CERTIFICADO'
-        ? ['Accedes al curso desde ahora, sin pagar.', 'Al terminar, si cumples los requisitos, pagas la constancia.', 'Cuando se confirme el pago, recibes tu constancia.']
-        : ['Accedes al curso desde ahora.', 'Si cumples los requisitos, recibes tu constancia sin costo.']
+        ? ['Tras verificar tu DNI, accedes al curso sin pagar.', 'Al terminar, si cumples los requisitos, pagas la constancia.', 'Cuando se confirme el pago, recibes tu constancia.']
+        : ['Tras verificar tu DNI, accedes al curso.', 'Si cumples los requisitos, recibes tu constancia sin costo.']
 
   return (
     <HojaModal
       abierto={abierto}
       onCerrar={onCerrar}
-      titulo="Confirma tu inscripción"
+      titulo={sinPadron ? 'Solicita una verificación' : 'Confirma tu inscripción'}
       subtitulo={`${curso.titulo} · ${fechasCurso(curso)}`}
     >
       <div className="flex items-center gap-3 rounded-lg bg-page p-3">
@@ -61,7 +63,7 @@ export function ConfirmarInscripcion({
         </div>
       </div>
 
-      {cobro !== 'GRATUITO' && (
+      {!sinPadron && cobro !== 'GRATUITO' && (
         <div className="flex flex-col gap-1 rounded-lg border-2 border-brand bg-brand-soft p-4">
           <p className="text-xs leading-4 font-semibold text-brand">
             {cobro === 'CERTIFICADO' ? 'La constancia te costará' : colegiado ? 'Pagarás el precio de colegiado' : externo ? 'Pagarás el precio general' : 'Precio del curso'}
@@ -102,7 +104,7 @@ export function ConfirmarInscripcion({
 
       <div className="flex flex-col gap-3">
         <Boton onClick={onConfirmar} disabled={!acepta || Boolean(impedimento)} cargando={confirmando} className="h-12 w-full text-base">
-          {cobro === 'PREVIO' ? 'Confirmar e ir a pagar' : 'Confirmar inscripción'}
+          {sinPadron ? 'Solicitar verificación' : cobro === 'PREVIO' ? 'Confirmar e ir a pagar' : 'Confirmar inscripción'}
         </Boton>
         <Boton variante="secundario" onClick={onCerrar} className="h-12 w-full bg-transparent text-base text-brand ring-0 hover:bg-brand-soft">
           Cancelar

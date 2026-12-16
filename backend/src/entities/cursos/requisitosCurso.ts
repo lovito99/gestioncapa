@@ -1,12 +1,20 @@
-export type RequisitosCurso = { porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null };
+export type TrabajoFinal = { plazo: string; notaMinima: number };
+export type RequisitosCurso = { trabajo?: TrabajoFinal | null | undefined; porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null };
 
 export type EvidenciaRequisitos = {
   presentes: number; sesiones: number; videos: number; videosPendientes: string[];
-  documentos: number; documentosPendientes: string[]; nota: number | null; medido: boolean;
+  documentos: number; documentosPendientes: string[]; nota: number | null; medido: boolean; trabajoEntregado: boolean; notaTrabajo: number | null;
+};
+
+type Pendiente = {
+  tipo: 'ASISTENCIA' | 'VIDEO' | 'EXAMEN' | 'DOCUMENTOS' | 'TRABAJO';
+  mensaje: string;
+  materiales?: string[];
+  estadoTrabajo?: 'PENDIENTE' | 'ENTREGADO' | 'CALIFICADO';
 };
 
 export function evaluarRequisitos(politica: RequisitosCurso, modalidad: string, evidencia: EvidenciaRequisitos) {
-  const pendientes: { tipo: 'ASISTENCIA' | 'VIDEO' | 'EXAMEN' | 'DOCUMENTOS'; mensaje: string; materiales?: string[] }[] = [];
+  const pendientes: Pendiente[] = [];
   if (modalidad === 'GRABADO') {
     if (!evidencia.medido || evidencia.videos === 0 || evidencia.videosPendientes.length) {
       pendientes.push({ tipo: 'VIDEO', mensaje: !evidencia.medido || !evidencia.videos ? 'El curso aún debe preparar sus videos medidos.' :
@@ -21,6 +29,16 @@ export function evaluarRequisitos(politica: RequisitosCurso, modalidad: string, 
   if (politica.documentos && (!evidencia.documentos || evidencia.documentosPendientes.length)) {
     pendientes.push({ tipo: 'DOCUMENTOS', mensaje: evidencia.documentos ? 'Marca como vistos los documentos obligatorios.' :
       'El instructor aún debe preparar los documentos obligatorios.', materiales: evidencia.documentosPendientes });
+  }
+  if (politica.trabajo) {
+    if (!evidencia.trabajoEntregado) {
+      pendientes.push({ tipo: 'TRABAJO', estadoTrabajo: 'PENDIENTE', mensaje: 'Entrega el trabajo final en PDF.' });
+    } else if (evidencia.notaTrabajo === null) {
+      pendientes.push({ tipo: 'TRABAJO', estadoTrabajo: 'ENTREGADO', mensaje: 'El instructor aún debe calificar el trabajo final.' });
+    } else if (evidencia.notaTrabajo < politica.trabajo.notaMinima) {
+      pendientes.push({ tipo: 'TRABAJO', estadoTrabajo: 'CALIFICADO',
+        mensaje: `El trabajo final requiere al menos ${politica.trabajo.notaMinima} sobre 20.` });
+    }
   }
   return { cumple: pendientes.length === 0, nota: politica.notaMinima === null ? null : evidencia.nota, pendientes };
 }

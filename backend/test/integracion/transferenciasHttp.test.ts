@@ -1,3 +1,5 @@
+import { inyectarConLegal } from "../legalFixtures.js";
+import { prepararPadron } from './padronPrueba.js';
 import assert from 'node:assert/strict';
 import { before,after,test,mock } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -14,9 +16,10 @@ const voucher={tipo:'application/pdf',contenidoBase64:crearPdfTexto('Voucher fic
 
 let app:FastifyInstance;
 const usuarios=new Map<string,{id:string;token:string}>();
-const llamar=(actor:string|null,method:'GET'|'POST',url:string,payload?:object)=>app.inject({method,url,
+const llamar=(actor:string|null,method:'GET'|'POST',url:string,payload?:object)=>inyectarConLegal(app, {method,url,
   headers:actor?{authorization:`Bearer ${usuarios.get(actor)!.token}`}:{},...(payload?{payload}:{})});
 const configuracionAnterior={...env};
+let retirarPadron: (() => Promise<void>) | undefined;
 before(async()=>{
   await migrar(pool);app=await buildApp();
   for(const [nombre,role] of [['admin','admin'],['alumno','agremiado'],['otro','agremiado'],['docente','instructor']]) {
@@ -24,8 +27,10 @@ before(async()=>{
     usuarios.set(nombre!,{id:persona.id,token:app.jwt.sign({sub:persona.id})});
   }
   Object.assign(env,{transferenciaHabilitada:true,transferenciaBanco:'BANCO PRUEBA',transferenciaTitular:'Entidad de prueba',transferenciaCuenta:'1234567890123',transferenciaCci:'00212345678901234567'});
+  retirarPadron = await prepararPadron([...usuarios.values()].map(persona => persona.id));
 });
 after(async()=>{
+  await retirarPadron?.();
   try {
     await pool.query('delete from "intentosInscripcion" where "cursoId" in (select id from cursos where creador_id=$1)',[usuarios.get('admin')?.id]);
     for(const tabla of ['transferenciasPago','destinosTransferencia','incidenciasPago','auditoriaPagos','hechosPago','operacionesPago','obligacionesPago']) {

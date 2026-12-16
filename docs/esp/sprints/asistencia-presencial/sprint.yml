@@ -4,6 +4,13 @@ numero: null
 estado: verificacion-local
 instrucciones: AGENTS.md
 historias:
+  - id: HU-08
+    jira: null
+    titulo: Verificar anti-duplicado concurrente y cobertura del módulo de asistencia
+    estado: implementada-pendiente-verificacion-manual
+    especificacion: hu-08/SPEC.md
+    plan: hu-08/plan.md
+    seguimiento: hu-08/todo.md
   - id: HU-39
     jira: SCRUM-150
     titulo: Asistencia presencial con QR personal o DNI

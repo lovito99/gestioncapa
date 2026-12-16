@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import { Aviso } from '@/components/ui/Aviso'
 import { ErrorCarga } from '@/components/ui/Estados'
 import { useAvanceRequisitos } from '@/servicios/requisitosCurso'
 
@@ -9,11 +8,8 @@ export function AvanceRequisitos({ cursoId, usuarioId, aula = false, mostrarErro
   const consulta = useAvanceRequisitos(cursoId, usuarioId)
   if (consulta.isError && mostrarError) return <ErrorCarga mensaje="No pudimos consultar los requisitos." onReintentar={consulta.refetch} />
   if (!consulta.data) return null
-  const { previo, avance, siguientes } = consulta.data
+  const { avance, siguientes } = consulta.data
   return <>
-    {!avance && previo && !previo.completado && <Aviso tipo="advertencia" titulo="Curso previo pendiente">
-      Completa <Link className="font-semibold underline" to={`/cursos/${previo.id}`}>{previo.titulo}</Link> para inscribirte.
-    </Aviso>}
     {avance && <section className="space-y-3 rounded-xl border border-line bg-white p-5" aria-label="Requisitos de finalización">
       <h2 className="font-serif text-lg font-bold text-ink">Requisitos de finalización</h2>
       {avance.completado ? <p className="font-semibold text-success">Curso completado</p> : avance.cumple ?

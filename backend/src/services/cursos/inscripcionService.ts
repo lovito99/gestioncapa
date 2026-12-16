@@ -1,7 +1,8 @@
+import { resultadoPadron } from "../../entities/cursos/afiliacion.js";
 import { randomUUID } from "node:crypto";
 import { aCentimos } from "../../dto/cursos/cobroDto.js";
-import type { Afiliacion, Impedimento, OfertaCurso, ResultadoInscripcion, TipoPrecio } from "../../entities/cursos/curso.js";
-import type { InscripcionesRepository } from "../../repositories/cursos/inscripcionesRepository.js";
+import type { Afiliacion, ResultadoPadron, Impedimento, OfertaCurso, ResultadoInscripcion, TipoPrecio } from "../../entities/cursos/curso.js";
+import type { InscripcionesRepository, InscripcionTransaccion } from "../../repositories/cursos/inscripcionesRepository.js";
 
 export type InscripcionServiceDeps = {
   repositorio: InscripcionesRepository;
@@ -11,8 +12,8 @@ export type InscripcionServiceDeps = {
 
 const impedimentosInscripcion = {
   DNI_REQUERIDO: { estado: 403, mensaje: "Registra tu DNI con el CPPP para poder inscribirte." },
-  PADRON_NO_DISPONIBLE: { estado: 503, mensaje: "El padrón del CPPP no está disponible. Intenta más tarde." },
-  AFILIACION_INHABILITADA: { estado: 403, mensaje: "Tu afiliación no está habilitada. Consulta con el CPPP." },
+  PADRON_NO_DISPONIBLE: { estado: 503, mensaje: "El padrón del CPPP no está disponible. Puedes solicitar una verificación." },
+  AFILIACION_INHABILITADA: { estado: 403, mensaje: "No pudimos completar tu inscripción. Acude al CPPP." },
   AFILIACION_NO_VERIFICADA: { estado: 403, mensaje: "Valida el vínculo de tu cuenta con el CPPP para inscribirte." },
   PRECIO_GENERAL_NO_CONFIGURADO: { estado: 409, mensaje: "El administrador debe configurar el precio general de este curso." }
 } as const;
@@ -30,18 +31,84 @@ export type Cotizacion = { miPrecio: ReturnType<typeof precioDelTitular> } | { i
 /** Tarifa del titular según el padrón vigente: colegiado habilitado o precio general. */
 export async function cotizar(afiliacionDe: (dni: string, usuarioId: number) => Promise<Afiliacion | undefined>,
   curso: Pick<OfertaCurso, "costo" | "precioGeneral">, usuarioId: number, dni: string | null): Promise<Cotizacion> {
-  if (!dni) return impedir("DNI_REQUERIDO");
-  const afiliacion = await afiliacionDe(dni, usuarioId);
-  if (!afiliacion) return impedir("PADRON_NO_DISPONIBLE");
-  if (afiliacion.habilitado === false) return impedir("AFILIACION_INHABILITADA");
-  if (afiliacion.habilitado && !afiliacion.vinculado) return impedir("AFILIACION_NO_VERIFICADA");
-  if (afiliacion.habilitado) return { miPrecio: precioDelTitular("COLEGIADO", curso.costo, dni) };
+  const resultado = await verificar(afiliacionDe, usuarioId, dni);
+  return tarifaVerificada(resultado, curso, dni);
+}
+
+async function verificar(afiliacionDe: InscripcionTransaccion["afiliacion"], usuarioId: number, dni: string | null): Promise<ResultadoPadron> {
+  return resultadoPadron(Boolean(dni), dni ? await afiliacionDe(dni, usuarioId) : undefined);
+}
+
+function tarifaVerificada(resultado: ResultadoPadron, curso: Pick<OfertaCurso, "costo" | "precioGeneral">, dni: string | null): Cotizacion {
+  if (resultado === "SIN_DNI") return impedir("DNI_REQUERIDO");
+  if (resultado === "NO_DISPONIBLE") return impedir("PADRON_NO_DISPONIBLE");
+  if (resultado === "INHABILITADO") return impedir("AFILIACION_INHABILITADA");
+  if (resultado === "SIN_VINCULO") return impedir("AFILIACION_NO_VERIFICADA");
+  if (resultado === "HABILITADO") return { miPrecio: precioDelTitular("COLEGIADO", curso.costo, dni) };
   const general = curso.precioGeneral ?? (curso.costo === 0 ? 0 : null);
   if (general === null) return impedir("PRECIO_GENERAL_NO_CONFIGURADO");
   return { miPrecio: precioDelTitular("GENERAL", general, dni) };
 }
 
+function estadoTrasRevision(resultado: ResultadoInscripcion) {
+  if (typeof resultado === "object" && resultado.estado === 403) return "RECHAZADA";
+  if (resultado === "INSCRITO" || resultado === "INSCRITO_PENDIENTE" || resultado === "YA_INSCRITO"
+    || resultado === "YA_TERMINADO" || resultado === "YA_PENDIENTE") return "COMPLETADA";
+  return "RECONFIRMAR";
+}
+
+type ReservaPaquete = { intentoId: string; plazo: number; precio: number };
+
 export function crearInscripcionService({ repositorio, configuracion }: InscripcionServiceDeps) {
+  async function tramitar(tx: InscripcionTransaccion, cursoId: string, usuarioId: number,
+    versionCobro?: number, tipoPrecio?: TipoPrecio, revisorId?: number, paquete?: ReservaPaquete): Promise<ResultadoInscripcion> {
+    // El bloqueo del curso serializa todas las solicitudes a la última plaza.
+    const curso = await tx.bloquearCurso(cursoId, usuarioId);
+    if (!curso) return "NO_EXISTE";
+    const persona = await tx.agremiadoActivo(usuarioId);
+    if (!persona) return "SIN_PERMISO";
+    if (curso.estado !== "PUBLICADO") return "NO_PUBLICADO";
+    await tx.cancelarReservasVencidas(cursoId);
+    const inscripcion = await tx.inscripcionActual(cursoId, usuarioId);
+    if (inscripcion && inscripcion.estado !== "CANCELADA") {
+      return inscripcion.estado === "TERMINADO" ? "YA_TERMINADO" : inscripcion.estado === "PENDIENTE_PAGO" ? "YA_PENDIENTE" : "YA_INSCRITO";
+    }
+    if (curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA') {
+      return { codigo: 'CONVOCATORIA_SUSPENDIDA', estado: 409, mensaje: 'La convocatoria está suspendida y no admite inscripciones.' };
+    }
+    if (curso.previoPendiente) return { codigo: 'CURSO_PREVIO_PENDIENTE', estado: 409,
+      mensaje: `Completa «${curso.previoPendiente}» antes de inscribirte.` };
+    const modalidadCobro = curso.modalidadCobro ?? (curso.costo === 0 ? "GRATUITO" : null);
+    if (!modalidadCobro) return "COBRO_NO_CONFIGURADO";
+    if ((versionCobro !== undefined && versionCobro !== curso.versionCobro) || (modalidadCobro !== "GRATUITO" && versionCobro === undefined)) return "COBRO_MODIFICADO";
+
+    if (revisorId === undefined && await tx.verificaciones.estado(cursoId, usuarioId) === "PENDIENTE") return "PENDIENTE_VERIFICACION";
+    if ((await tx.contarInscritos(cursoId)) >= curso.cupos) return "SIN_CUPOS";
+
+    const resultado = await verificar(tx.afiliacion, usuarioId, persona.dni);
+    const externos = configuracion.inscripcionExternaHabilitada;
+    await tx.verificaciones.registrar({
+      cursoId, usuarioId, versionCobro: curso.versionCobro, tipoPrecio: tipoPrecio ?? null, admiteExternos: externos
+    }, resultado, revisorId);
+    if (resultado === "NO_DISPONIBLE") return "PENDIENTE_VERIFICACION";
+    if (!externos && resultado === "NO_ENCONTRADO") return impedir("AFILIACION_INHABILITADA").impedimentoInscripcion;
+    const cotizacion = tarifaVerificada(resultado, curso, persona.dni);
+    if ("impedimentoInscripcion" in cotizacion) return cotizacion.impedimentoInscripcion;
+    const tarifa = externos ? cotizacion.miPrecio.tipo : null;
+    if ((tipoPrecio ?? null) !== tarifa || (externos && versionCobro === undefined)) return "COBRO_MODIFICADO";
+    const importe = cotizacion.miPrecio.importe;
+
+    const pendiente = modalidadCobro === "PREVIO";
+    const intentoId = paquete?.intentoId ?? randomUUID();
+    const importeCentimos = paquete?.precio ?? aCentimos(importe);
+    await tx.registrarIntento({ intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro: curso.versionCobro,
+      plazoPagoMinutos: paquete?.plazo ?? curso.plazoPagoMinutos, pendiente, tipoPrecio: tarifa });
+    if (paquete) return "INSCRITO_PENDIENTE";
+    if (pendiente) await tx.crearObligacionPago({ cursoId, usuarioId, intentoId, importeCentimos });
+    else await tx.confirmarAcceso(cursoId, usuarioId, intentoId);
+    return pendiente ? "INSCRITO_PENDIENTE" : "INSCRITO";
+  }
+
   return {
     cotizar,
 
@@ -55,48 +122,28 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
     afiliacionDe: (dni: string, usuarioId: number) => repositorio.afiliacion(dni, usuarioId),
 
     inscribir(cursoId: string, usuarioId: number, versionCobro?: number, tipoPrecio?: TipoPrecio): Promise<ResultadoInscripcion> {
-      return repositorio.enTransaccion(async (tx) => {
-        // El bloqueo del curso serializa todas las solicitudes a la última plaza.
-        const curso = await tx.bloquearCurso(cursoId, usuarioId);
-        if (!curso) return "NO_EXISTE";
-        const persona = await tx.agremiadoActivo(usuarioId);
-        if (!persona) return "SIN_PERMISO";
-        if (curso.estado !== "PUBLICADO") return "NO_PUBLICADO";
-        await tx.cancelarReservasVencidas(cursoId);
-        const inscripcion = await tx.inscripcionActual(cursoId, usuarioId);
-        if (inscripcion && inscripcion.estado !== "CANCELADA") {
-          return inscripcion.estado === "TERMINADO" ? "YA_TERMINADO" : inscripcion.estado === "PENDIENTE_PAGO" ? "YA_PENDIENTE" : "YA_INSCRITO";
-        }
-        if (curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA') {
-          return { codigo: 'CONVOCATORIA_SUSPENDIDA', estado: 409, mensaje: 'La convocatoria está suspendida y no admite inscripciones.' };
-        }
-        if (curso.previoPendiente) return { codigo: 'CURSO_PREVIO_PENDIENTE', estado: 409,
-          mensaje: `Completa «${curso.previoPendiente}» antes de inscribirte.` };
-        const modalidadCobro = curso.modalidadCobro ?? (curso.costo === 0 ? "GRATUITO" : null);
-        if (!modalidadCobro) return "COBRO_NO_CONFIGURADO";
-        if ((versionCobro !== undefined && versionCobro !== curso.versionCobro) || (modalidadCobro !== "GRATUITO" && versionCobro === undefined)) return "COBRO_MODIFICADO";
+      return repositorio.enTransaccion(tx => tramitar(tx, cursoId, usuarioId, versionCobro, tipoPrecio));
+    },
 
-        let importe = curso.costo;
-        let tarifa: TipoPrecio | null = null;
-        if (configuracion.inscripcionExternaHabilitada) {
-          const cotizacion = await cotizar(tx.afiliacion, curso, usuarioId, persona.dni);
-          if ("impedimentoInscripcion" in cotizacion) return cotizacion.impedimentoInscripcion;
-          if (tipoPrecio !== cotizacion.miPrecio.tipo || versionCobro === undefined) return "COBRO_MODIFICADO";
-          importe = cotizacion.miPrecio.importe;
-          tarifa = cotizacion.miPrecio.tipo;
-        } else if (tipoPrecio !== undefined) {
-          return "COBRO_MODIFICADO";
-        }
+    reservarEnPaquete(tx: InscripcionTransaccion, cursoId: string, usuarioId: number, version: number, reserva: ReservaPaquete) {
+      const tarifa = configuracion.inscripcionExternaHabilitada ? "COLEGIADO" : undefined;
+      return tramitar(tx, cursoId, usuarioId, version, tarifa, undefined, reserva);
+    },
 
-        if ((await tx.contarInscritos(cursoId)) >= curso.cupos) return "SIN_CUPOS";
-        const pendiente = modalidadCobro === "PREVIO";
-        const intentoId = randomUUID();
-        const importeCentimos = aCentimos(importe);
-        await tx.registrarIntento({ intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro: curso.versionCobro,
-          plazoPagoMinutos: curso.plazoPagoMinutos, pendiente, tipoPrecio: tarifa });
-        if (pendiente) await tx.crearObligacionPago({ cursoId, usuarioId, intentoId, importeCentimos });
-        else await tx.confirmarAcceso(cursoId, usuarioId, intentoId);
-        return pendiente ? "INSCRITO_PENDIENTE" : "INSCRITO";
+    estadoRevision: repositorio.estadoRevision,
+    pendientesDeCurso: repositorio.pendientesDeCurso,
+
+    revisar(cursoId: string, id: string, revisorId: number) {
+      return repositorio.enTransaccion(async tx => {
+        const solicitud = await tx.verificaciones.bloquear(cursoId, id);
+        if (!solicitud) return "YA_REVISADA" as const;
+        const resultado = solicitud.admiteExternos !== configuracion.inscripcionExternaHabilitada
+          ? "COBRO_MODIFICADO"
+          : await tramitar(tx, cursoId, solicitud.usuarioId, solicitud.versionCobro, solicitud.tipoPrecio ?? undefined, revisorId);
+        if (resultado === "PENDIENTE_VERIFICACION") return "PENDIENTE" as const;
+        const estado = estadoTrasRevision(resultado);
+        await tx.verificaciones.resolver(id, estado);
+        return estado;
       });
     }
   };

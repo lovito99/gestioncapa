@@ -38,9 +38,14 @@ function repositorioFalso(filas: Fila[]) {
     auditar: async (registro) => { auditorias.push(registro); }
   };
   const repositorio: UsuariosRepository = {
-    buscar: async ({ buscar, limite, desplazamiento }) => {
-      const coincidencias = usuarios.filter((u) => `${u.nombre} ${u.email}`.toLowerCase().includes(buscar.toLowerCase()));
-      return { items: coincidencias.slice(desplazamiento, desplazamiento + limite).map(publico), total: coincidencias.length };
+    buscar: async ({ buscar, rol, limite, desplazamiento }) => {
+      const coincidencias = usuarios.filter(u => (!rol || u.rol === rol)
+        && (u.dni === buscar || `${u.nombre} ${u.email}`.toLowerCase().includes(buscar.toLowerCase())));
+      const items = coincidencias.slice(desplazamiento, desplazamiento + limite).map(fila => {
+        const { dni, ...usuario } = publico(fila);
+        return { ...usuario, dniParcial: dni ? `•••• ${dni.slice(-4)}` : null, afiliacion: null };
+      });
+      return { items, total: coincidencias.length };
     },
     enTransaccion: async (trabajo) => {
       const copia = { usuarios: usuarios.map((u) => ({ ...u })), auditorias: [...auditorias] };
