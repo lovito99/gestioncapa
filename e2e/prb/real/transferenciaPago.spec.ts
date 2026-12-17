@@ -35,6 +35,8 @@ test('HU32/T25: sube voucher, descarga, rechaza y confirma una transferencia con
       await participante.screenshot({path:test.info().outputPath(`declararTransferencia-${numero}.png`),fullPage:true})
     })
     await participante.goto(`/cursos/${curso.id}`)
+    await expect(participante.getByText('Transferencia en revisión', { exact: true })).toBeVisible()
+    await expect(participante.getByRole('link', { name: 'Ir a pagar' })).toHaveCount(0)
     await expect(participante.getByRole('heading',{name:'Módulo 1 · Contenido tras transferencia'})).toHaveCount(0)
     await page.goto(`/admin/pagos/conciliar?pago=${pagoId}`)
     const revision=page.getByRole('region',{name:`Transferencia ${referencia}`,exact:true})

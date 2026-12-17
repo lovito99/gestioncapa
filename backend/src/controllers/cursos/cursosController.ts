@@ -50,6 +50,11 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       return reply.type(tipo).send(archivo);
     });
 
+    app.put("/api/cursos/:id/plazo-pago", async (request: ConId) =>
+      servicio.definirPlazoPago(request.params.id, request.body));
+    app.post("/api/cursos/:id/reabrir-pago", async (request: ConId) =>
+      servicio.reabrirPago(request.params.id, request.body));
+
     app.patch("/api/cursos/:id/cobro", async (request: ConId) => servicio.cambiarCobro(request.params.id, request.usuario!, request.body));
 
     app.get("/api/publico/cursos", async (request, reply) => {

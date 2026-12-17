@@ -15,7 +15,7 @@ import { codigoOrdenDe, leerVoucher, nombreInstrumento, pagoNecesitaActualizacio
 import { ETIQUETA_MODALIDAD, fechasCurso } from '@/paginas/cursos/formatoCurso'
 import { PortadaCurso } from '@/paginas/cursos/piezasCurso'
 import { PagoCerrado } from '@/paginas/cursos/PagoCerrado'
-import { perdioElCupo } from '@/lib/plazoPago'
+import { perdioElCupo, proximaConsultaPlazo } from '@/lib/plazoPago'
 import { soles } from '@/paginas/cursos/reglasCurso'
 import { EstadoIntentoEnLinea, PagoEnLinea } from './PagoEnLinea'
 import { EstadoCorreosPago } from './ArchivoVoucher'
@@ -36,7 +36,8 @@ const fechaHora = (iso: string, conAnio = false) =>
 export function PagarCursoPagina() {
   const { id = '' } = useParams()
   const cache = useQueryClient()
-  const curso = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id) })
+  const curso = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id),
+    refetchInterval: consulta => proximaConsultaPlazo(consulta.state.data) })
   const pagoId = curso.data?.miInscripcion?.pagoId ?? ''
   const pago = useQuery({
     queryKey: ['pago', pagoId],
@@ -74,6 +75,10 @@ export function PagarCursoPagina() {
   if (p.estado === 'PAGADO') return <Contenedor><PagoAprobado pago={p} cursoId={id} /></Contenedor>
   if (enRevision) return <Contenedor><PagoEnRevision pago={p} /></Contenedor>
 
+  if (c.estadoInscripcion === 'CANCELADA' && p.estado === 'PENDIENTE') return <Contenedor>
+    <EnlaceVolver to={`/cursos/${id}`}>Volver al curso</EnlaceVolver>
+    <Aviso titulo="Tu reserva venció">Vuelve al curso para consultar los cupos y solicitar una nueva inscripción.</Aviso>
+  </Contenedor>
   if (p.paquete && !p.exigible) return <Contenedor><Aviso titulo="Paquete no disponible">Una de las reservas ya no está vigente. Consulta tus cursos antes de volver a pagar.</Aviso></Contenedor>
   const rechazada = p.transferencias.findLast((t) => t.estado === 'RECHAZADO')
   const encabezados: Record<Paso, { titulo: string; texto: string }> = {

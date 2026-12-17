@@ -2,7 +2,7 @@ import { esEnlaceYoutube } from '../../entities/lecciones/youtube.js';
 import type { UsuarioAutenticado } from "../../plugins/autorizacion.js";
 import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import { validarClase } from "../../dto/clases/claseDto.js";
-import { entradaInscripcion, esquemaCambioCobro } from "../../dto/cursos/cobroDto.js";
+import { definirPlazoPago, entradaInscripcion, esquemaCambioCobro, reabrirPago } from "../../dto/cursos/cobroDto.js";
 import { clasificacionCurso, nuevaCategoria, nuevaEtiqueta, consultaVerificaciones, esquemaConsultaCatalogo, esquemaCurso, esquemaMaterial, idCurso, parametrosPortada } from "../../dto/cursos/cursoDto.js";
 import type { Curso } from "../../entities/cursos/curso.js";
 import { urlPortadaPrivada, urlPortadaPublica, variantesPortada } from "../../entities/cursos/portada.js";
@@ -135,6 +135,18 @@ export function crearCursosService(deps: CursosServiceDeps) {
       const archivo = await portadas.leerPortadaPublica(id, version, parametros.data.variante);
       if (!archivo) throw portadaNoExiste();
       return { archivo, tipo: variantesPortada[parametros.data.variante], etiqueta: `"${version}-${variante}"` };
+    },
+
+    async definirPlazoPago(id: string, cuerpo: unknown) {
+      const { limite } = definirPlazoPago.parse(cuerpo);
+      await cursos.guardarPlazoPago(idCurso.parse(id), limite);
+      return cursos.obtenerCurso(id);
+    },
+
+    async reabrirPago(id: string, cuerpo: unknown) {
+      const { limite, cuposAdicionales } = reabrirPago.parse(cuerpo);
+      await cursos.guardarPlazoPago(idCurso.parse(id), limite, cuposAdicionales);
+      return cursos.obtenerCurso(id);
     },
 
     async cambiarCobro(id: string, usuario: Actor, cuerpo: unknown) {

@@ -16,7 +16,7 @@ const COMISION = 350
 const instrumentos: InstrumentoPago[] = ['TARJETA', 'YAPE']
 const DESTINO = { id: 'bcp-1', banco: 'BCP', titular: 'Colegio de Profesores del Perú – Cusco', cuenta: '285-1234567-0-89', cci: '002-285-001234567089-12' }
 
-type PagoSimulado = Pago & { usuarioId: string }
+type PagoSimulado = Pago & { usuarioId: string; venceOriginal?: string | null }
 const pagosSimulados = new Map<string, PagoSimulado>()
 const archivosVoucher = new Map<string, { tipo: string; contenidoBase64: string }>()
 let siguientePago = 482
@@ -63,6 +63,7 @@ export function crearPago(datos: { cursoId: string; cursoTitulo: string; usuario
     venceEn: datos.plazoMinutos ? new Date(Date.now() + datos.plazoMinutos * 60000).toISOString() : null,
     correoEnmascarado: correoDe(datos.usuarioId),
   }
+  pago.venceOriginal = pago.venceEn
   pagosSimulados.set(id, pago)
   return pago
 }
@@ -148,7 +149,10 @@ function accesoPago(request: Request, id: string, soloAdmin = false) {
   return { pago, usuario }
 }
 
-const publico = ({ usuarioId: _usuarioId, ...pago }: PagoSimulado): Pago => pago
+const publico = ({ usuarioId: _usuarioId, ...pago }: PagoSimulado): Pago => {
+  delete pago.venceOriginal
+  return pago
+}
 
 function itemsBandeja(): ItemBandeja[] {
   const items: ItemBandeja[] = []

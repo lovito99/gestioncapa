@@ -50,7 +50,7 @@ export function aplicarCupon(id: string, usuario: number, codigo: string) {
   });
 }
 
-const disponible = `c.estado='PUBLICADO' and c."modalidadCobro"='PREVIO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA')`;
+const disponible = `(c."limitePago" is null or c."limitePago">clock_timestamp()) and c.estado='PUBLICADO' and c."modalidadCobro"='PREVIO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA')`;
 
 export async function listarPaquetes() {
   return (await pool.query(`select p.id::text,p.nombre,p."precioCentimos"::float8,json_agg(c.titulo order by c.id) as cursos

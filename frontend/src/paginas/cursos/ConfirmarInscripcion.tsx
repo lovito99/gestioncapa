@@ -5,6 +5,7 @@ import { Boton } from '@/components/ui/Boton'
 import { HojaModal } from '@/components/ui/HojaModal'
 import { useAuth } from '@/auth/useAuth'
 import type { DetalleCurso } from '@/servicios/cursos'
+import { textoLimite } from '@/lib/plazoPago'
 import { fechasCurso } from './formatoCurso'
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 
@@ -39,6 +40,7 @@ export function ConfirmarInscripcion({
     : cobro === 'PREVIO'
       ? [
           `Tras verificar tu DNI, tu inscripción queda «pendiente de pago»${plazo ? ` por ${plazo}` : ''}.`,
+          ...(curso.plazoPago ? [`El pago se cierra como máximo el ${textoLimite(curso.plazoPago.limite)}`] : []),
           'Paga en línea, por transferencia BCP o en efectivo.',
           'Cuando se confirme el pago, accedes al curso.',
         ]

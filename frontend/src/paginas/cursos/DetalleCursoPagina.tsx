@@ -20,7 +20,7 @@ import { ConfirmarInscripcion } from './ConfirmarInscripcion'
 import { cuposCurso, fechasCurso } from './formatoCurso'
 import { PagoCurso } from './PagoCurso'
 import { PagoCerrado } from './PagoCerrado'
-import { perdioElCupo, textoLimite } from '@/lib/plazoPago'
+import { perdioElCupo, proximaConsultaPlazo, textoLimite } from '@/lib/plazoPago'
 import { EtiquetaCategoria, EtiquetaCobro, EtiquetaModalidad, FilaDato, PortadaCurso, PreciosCurso } from './piezasCurso'
 import { modalidadCobroDe, precioPara, soles, textoPlazo } from './reglasCurso'
 import { SesionesCurso } from './SesionesCurso'
@@ -40,7 +40,11 @@ export function DetalleCursoPagina() {
   const navegar = useNavigate()
   const [confirmando, cambiarConfirmando] = useState(false)
   const consulta = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id),
-    refetchInterval:query=>query.state.data?.miInscripcion?.estadoEntrega==='RETENIDA' && query.state.data.miInscripcion.estadoFinanciero==='PAGADO'?3000:false })
+    refetchInterval: consulta => {
+      const reserva = consulta.state.data?.miInscripcion
+      if (reserva?.estadoEntrega === 'RETENIDA' && reserva.estadoFinanciero === 'PAGADO') return 3000
+      return proximaConsultaPlazo(consulta.state.data)
+    } })
   const inscripcion = useMutation({ mutationFn: () => cursos.inscribirme(id, consulta.data?.versionCobro, consulta.data?.miPrecio?.tipo), onSuccess: async (resultado) => {
     void cache.invalidateQueries({ queryKey: ['avisos'] })
     await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] }), cache.invalidateQueries({ queryKey: ['historial'] }), cache.invalidateQueries({ queryKey: ['participante', 'clases'] })])
@@ -198,6 +202,8 @@ function TarjetaInscripcion({ curso, usuarioId, aulaDemo, alInscribirme }: { cur
   const sinCupos = curso.cuposDisponibles === 0
   const plazo = curso.plazoPagoMinutos ? textoPlazo(curso.plazoPagoMinutos) : 'unos días'
   const limite = cobro === 'PREVIO' && curso.modalidad !== 'GRABADO' ? curso.plazoPago : null
+  const enRevision = pendiente && curso.miInscripcion?.transferenciaEnRevision
+  const vencimiento = pendiente ? curso.miInscripcion?.venceEn ?? limite?.limite : limite?.limite
   const cerrado = !!limite?.cerrado && !curso.inscrito
   const vencidas = capacidades.cierreInscripciones && !!curso.cierreInscripciones && Date.parse(curso.cierreInscripciones) < ahora
   const contacto = curso.instructorContacto
@@ -213,11 +219,13 @@ function TarjetaInscripcion({ curso, usuarioId, aulaDemo, alInscribirme }: { cur
       </p>
       {precio.otro !== precio.importe && <p className="text-xs leading-4 text-muted">{precio.tipo === 'COLEGIADO' ? 'Precio general' : 'Precio de colegiado'}: {soles(precio.otro)}</p>}
     </>}
-    {limite && !limite.cerrado && (!curso.inscrito || pendiente) && <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm leading-5 text-warning">Paga antes del {textoLimite(limite.limite)}</p>}
+    {vencimiento && !limite?.cerrado && !enRevision && (!curso.inscrito || pendiente) && <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm leading-5 text-warning">Paga antes del {textoLimite(vencimiento)}</p>}
     {cerrado ? (
       <Aviso tipo="advertencia" titulo="Pago cerrado">El plazo para pagar este curso venció el {textoLimite(limite!.limite)} Si el CPPP lo reabre, podrás inscribirte.</Aviso>
     ) : curso.estadoInscripcion === 'PENDIENTE_VERIFICACION' ? (
       <Aviso tipo="advertencia" titulo="Inscripción pendiente de verificación">No pudimos consultar la base de afiliados. El CPPP revisará tu inscripción y verás el resultado aquí.</Aviso>
+    ) : enRevision ? (
+      <Aviso titulo="Transferencia en revisión">Tu cupo sigue reservado. Te avisaremos por correo cuando se confirme el pago.</Aviso>
     ) : curso.inscrito ? (
       pendiente ? <>
         <Aviso tipo="advertencia" titulo="Inscripción pendiente de pago">Tu cupo está reservado. Paga antes de que venza el plazo para acceder al curso.</Aviso>
@@ -233,7 +241,7 @@ function TarjetaInscripcion({ curso, usuarioId, aulaDemo, alInscribirme }: { cur
         Comunícate con el instructor: {[curso.instructorNombre, contacto?.correo, contacto?.celular].filter(Boolean).join(' · ')}
       </Aviso>
     </> : <>
-      {cobro === 'PREVIO' && <Aviso tipo="advertencia" titulo="Pago antes de llevar el curso">Al inscribirte tendrás {plazo} para pagar. Mientras tanto no podrás ver el contenido ni registrar asistencia.</Aviso>}
+      {cobro === 'PREVIO' && <Aviso tipo="advertencia" titulo="Pago antes de llevar el curso">Al inscribirte tendrás hasta {plazo} para pagar{limite ? ', sin superar la fecha límite del curso' : ''}. Mientras tanto no podrás ver el contenido ni registrar asistencia.</Aviso>}
       {cobro === 'CERTIFICADO' && <Aviso titulo="Pagas solo el certificado">Llevas el curso gratis. Pagas la constancia al terminar, si cumples los requisitos.</Aviso>}
       {cobro === 'GRATUITO' && <Aviso tipo="exito" titulo="Curso gratuito">Ni la inscripción ni la constancia requieren pago.</Aviso>}
       {sinCupos && <div role="status" className="rounded-lg bg-warning-soft px-3.5 py-3 text-sm text-warning">

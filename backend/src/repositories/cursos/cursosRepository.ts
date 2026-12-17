@@ -5,8 +5,46 @@ import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
 import { asignarEtiquetas, reservarCategoria } from './clasificacionRepository.js';
 import type { CambioCobro, Curso, FiltroCatalogo, NuevoCurso, NuevoMaterial } from '../../entities/cursos/curso.js';
 import { conPortada, type DatosPortada, type PortadaProcesada } from '../../entities/cursos/portada.js';
+import { cancelarReservasVencidas } from './inscripcionesRepository.js';
 import { listarSesiones } from './sesionesCursoRepository.js';
 import { columnaPortada, guardarPortada } from './portadasRepository.js';
+
+/** Omitir cupos edita el plazo abierto. Incluso cero cupos identifica una reapertura. */
+export async function guardarPlazoPago(id: string, limite: string | null, cuposAdicionales?: number) {
+  await transaccion(async cliente => {
+    const curso = (await cliente.query<Pick<Curso, 'estado' | 'modalidad' | 'modalidadCobro' | 'cupos'> & { cerrado: boolean }>(`
+      select estado, modalidad, "modalidadCobro", cupos, coalesce("limitePago"<=clock_timestamp(),false) as cerrado
+      from cursos where id=$1 for update`, [id])).rows[0];
+    if (!curso) throw new ErrorAplicacion(404, 'CURSO_NO_EXISTE', 'El curso no existe.');
+    if (curso.estado === 'CERRADO') throw new ErrorAplicacion(409, 'CURSO_CERRADO', 'El curso ya está cerrado.');
+    if (curso.modalidad === 'GRABADO') throw new ErrorAplicacion(409, 'CURSO_GRABADO', 'Los cursos grabados no tienen fecha límite.');
+    if (curso.modalidadCobro !== 'PREVIO') throw new ErrorAplicacion(409, 'SIN_PAGO_PREVIO', 'El curso no requiere pago previo.');
+    if (cuposAdicionales === undefined && curso.cerrado) throw new ErrorAplicacion(409, 'PAGO_CERRADO', 'Usa la opción Reabrir pago.');
+    if (cuposAdicionales !== undefined && !curso.cerrado) throw new ErrorAplicacion(409, 'PAGO_NO_CERRADO', 'El pago aún está abierto.');
+    const adicionales = cuposAdicionales ?? 0;
+    if (curso.cupos + adicionales > 1000000) throw new ErrorAplicacion(422, 'VALIDACION', 'Revisa los cupos.',
+      { fields: { cuposAdicionales: 'El total no puede exceder un millón de cupos.' } });
+
+    await cancelarReservasVencidas(cliente, id);
+    const cambio = await cliente.query(`update cursos set "limitePago"=$2, cupos=cupos+$3
+      where id=$1 and ($2::timestamptz is null or $2>clock_timestamp())`, [id, limite, adicionales]);
+    if (!cambio.rowCount) throw new ErrorAplicacion(422, 'VALIDACION', 'Revisa la fecha límite.',
+      { fields: { limite: 'La fecha límite debe ser posterior a este momento.' } });
+    if (cuposAdicionales !== undefined) return;
+
+    // Los paquetes comparten una obligación. Serializar cambios de sus distintos cursos
+    // antes de leer los límites y conservar el plazo individual congelado en cada intento.
+    await cliente.query(`select id from "obligacionesPago" where id in (
+      select "pagoId" from "intentosInscripcion" where "cursoId"=$1 and estado='PENDIENTE_PAGO'
+    ) order by id for update`, [id]);
+    await cliente.query(`with plazos as (
+      select t."pagoId", min(least(t."inscritoEn"+make_interval(mins=>t."plazoPagoMinutos"),c."limitePago")) as vence
+      from "intentosInscripcion" t join cursos c on c.id=t."cursoId"
+      where t."pagoId" in (select "pagoId" from "intentosInscripcion" where "cursoId"=$1 and estado='PENDIENTE_PAGO')
+      group by t."pagoId" having bool_and(t.estado='PENDIENTE_PAGO' and t."venceEn">statement_timestamp())
+    ) update "intentosInscripcion" t set "venceEn"=p.vence from plazos p where t."pagoId"=p."pagoId"`, [id]);
+  });
+}
 
 export async function actualizarCobro(id: string, datos: CambioCobro) {
   return transaccion(async cliente => {
@@ -15,7 +53,8 @@ export async function actualizarCobro(id: string, datos: CambioCobro) {
         (await cliente.query('select 1 from "leccionesYoutube" where "cursoId"=$1 limit 1', [id])).rowCount) {
       throw new ErrorAplicacion(409, 'YOUTUBE_REQUIERE_ACCESO_GRATUITO', 'El curso tiene lecciones de YouTube y debe mantener video de acceso gratuito.');
     }
-    return (await cliente.query(`update cursos set "modalidadCobro"=$2::varchar,costo=$3,"plazoPagoMinutos"=$4,"versionCobro"="versionCobro"+1,
+    return (await cliente.query(`update cursos set "limitePago"=case when $2::varchar='PREVIO' then "limitePago" end,
+      "modalidadCobro"=$2::varchar,costo=$3,"plazoPagoMinutos"=$4,"versionCobro"="versionCobro"+1,
       "precioGeneral"=case when $2::varchar='GRATUITO' then 0 else coalesce($6, nullif("precioGeneral",0)) end
       where id=$1 and estado<>'CERRADO' and "versionCobro"=$5`,
     [id, datos.modalidadCobro, datos.costo, datos.plazoPagoMinutos, datos.versionCobro, datos.precioGeneral ?? null])).rowCount;
@@ -26,6 +65,8 @@ type FilaCurso = Curso & { portadaDatos: DatosPortada };
 const cursoPublicado = `c.estado='PUBLICADO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA')`;
 const fechaVigente = `(c.fecha_fin is null or c.fecha_fin >= (now() at time zone 'America/Lima')::date)`;
 const columnas = `c.id::text, c.instructor_id::text as "instructorId",
+  case when c."limitePago" is not null then json_build_object('limite',c."limitePago",
+    'cerrado',c."limitePago"<=clock_timestamp(),'cupoLiberado',false) end as "plazoPago",
   c."modalidadCobro",c."plazoPagoMinutos",c."versionCobro",c."precioGeneral"::float8,
   u.name as "instructorNombre", c.titulo, c.descripcion, c.horas_lectivas as "horasLectivas",
   c.modalidad, c.costo::float8, c.cupos, c.tipo_certificado as "tipoCertificado", c.nota_minima as "notaMinima", c.estado,
@@ -35,7 +76,7 @@ const columnas = `c.id::text, c.instructor_id::text as "instructorId",
   array(select etiqueta from "etiquetasCurso" where "cursoId"=c.id order by etiqueta) as etiquetas,
   c.categoria,to_char(c.fecha_inicio,'YYYY-MM-DD') as "fechaInicio",to_char(c.fecha_fin,'YYYY-MM-DD') as "fechaFin",
   greatest(c.cupos-(select count(*) from inscripciones_curso ins left join "intentosInscripcion" t on t.id=ins."intentoId"
-    where ins.curso_id=c.id and ins.estado<>'CANCELADA' and (ins.estado<>'PENDIENTE_PAGO' or ins."intentoId" is null or t."venceEn">clock_timestamp())),0)::int as "cuposDisponibles",
+    where ins.curso_id=c.id and ins.estado<>'CANCELADA' and (ins.estado<>'PENDIENTE_PAGO' or ins."intentoId" is null or t."venceEn">clock_timestamp() or "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO'))),0)::int as "cuposDisponibles",
   ${columnaPortada}`;
 /** Curso publicado por ID, aunque haya vencido; el catálogo público solo lista los vigentes. */
 export async function obtenerCursoPublicado(id: string) {
@@ -63,6 +104,10 @@ export async function obtenerCurso(id: string, usuarioId?: number, ocultarFuente
     order by a.id`, [id, ocultarFuentesDeLecciones])).rows;
   const miInscripcion=usuarioId===undefined ? null : await obtenerMiInscripcion(id,usuarioId);
   const estadoInscripcion=miInscripcion?.estado ?? curso.estadoInscripcion;
+  if (curso.plazoPago?.cerrado && estadoInscripcion === 'CANCELADA' && miInscripcion?.estadoFinanciero === 'VENCIDO'
+      && miInscripcion.venceEn && miInscripcion.venceEn <= new Date(curso.plazoPago.limite)) {
+    curso.plazoPago.cupoLiberado = true;
+  }
   return { ...conPortada(curso),estadoInscripcion,tuvoInscripcion:!!curso.inscrito,inscrito:!!curso.inscrito && estadoInscripcion!=='CANCELADA',miInscripcion,
     sesiones: await listarSesiones(id, usuarioId), modulos: modulos.map(modulo => ({ ...modulo, materiales: materiales.filter(a => a.moduloId === modulo.id) })) };
 }
@@ -87,18 +132,19 @@ export async function inscritosCurso(id: string, instructorId: number | null) {
       left join "intentosInscripcion" t on t.id=i."intentoId"
       left join "obligacionesPago" p on p.id=t."pagoId"
       where i.curso_id=c.id and i.estado<>'CANCELADA'
-        and (i.estado<>'PENDIENTE_PAGO' or i."intentoId" is null or t."venceEn">now())
+        and (i.estado<>'PENDIENTE_PAGO' or i."intentoId" is null or t."venceEn">now() or "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO'))
     ) end as inscritos
     from cursos c where c.id=$1`, [id, instructorId])).rows[0];
 }
 
 export async function obtenerMiInscripcion(cursoId:string,usuarioId:number) {
   return (await pool.query(`select t.id as "intentoId",t."modalidadCobro",coalesce(p."importeCentimos",t."importeCentimos")::float8 as "importeCentimos",t.moneda,t."versionCobro",t."plazoPagoMinutos",t."tipoPrecio",
-    t."inscritoEn",t."venceEn",t."pagoId"::text,e.estado as "estadoEntrega",
-    case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() then 'CANCELADA' else i.estado end as estado,
-    case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp()) then 'VENCIDO' when t."modalidadCobro"='GRATUITO' then 'EXENTO'
+    t."inscritoEn",t."venceEn",t."pagoId"::text,e.estado as "estadoEntrega", revision."transferenciaEnRevision",
+    case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=statement_timestamp() and not revision."transferenciaEnRevision" then 'CANCELADA' else i.estado end as estado,
+    case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=statement_timestamp() and not revision."transferenciaEnRevision") then 'VENCIDO' when t."modalidadCobro"='GRATUITO' then 'EXENTO'
       when t."modalidadCobro"='CERTIFICADO' and t."pagoId" is null then 'NOEXIGIBLE' else 'PENDIENTE' end as "estadoFinanciero"
     from inscripciones_curso i join "intentosInscripcion" t on t.id=i."intentoId" left join "obligacionesPago" p on p.id=t."pagoId"
+    cross join lateral (select "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO') as "transferenciaEnRevision") revision
     left join "entregasConstancia" e on e."intentoId"=t.id
     where i.curso_id=$1 and i.usuario_id=$2`,[cursoId,usuarioId])).rows[0] ?? null;
 }
@@ -111,11 +157,11 @@ export async function crearCurso(datos: NuevoCurso, usuarioId: number, portada?:
     if (!instructor.rowCount) return null;
     const categoria = await reservarCategoria(cliente, datos.categoria, datos.etiquetas === undefined);
     const id = (await cliente.query<{ id: string }>(`insert into cursos
-      (creador_id,instructor_id,titulo,descripcion,horas_lectivas,modalidad,costo,cupos,tipo_certificado,nota_minima,categoria,fecha_inicio,fecha_fin,"modalidadCobro","plazoPagoMinutos","precioGeneral","cupoMinimo","fechaCorte")
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning id::text`,
+      (creador_id,instructor_id,titulo,descripcion,horas_lectivas,modalidad,costo,cupos,tipo_certificado,nota_minima,categoria,fecha_inicio,fecha_fin,"modalidadCobro","plazoPagoMinutos","precioGeneral","cupoMinimo","fechaCorte","limitePago")
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning id::text`,
     [usuarioId, datos.instructorId, datos.titulo, datos.descripcion, datos.horasLectivas, datos.modalidad, datos.costo, datos.cupos, datos.tipoCertificado, datos.notaMinima, categoria, datos.fechaInicio, datos.fechaFin,
       datos.modalidadCobro ?? (datos.costo === 0 ? 'GRATUITO' : null), datos.plazoPagoMinutos, datos.precioGeneral ?? (datos.costo === 0 ? 0 : null),
-      datos.cupoMinimo ?? null, datos.fechaCorte ?? null])).rows[0]!.id;
+      datos.cupoMinimo ?? null, datos.fechaCorte ?? null, datos.limitePago ?? null])).rows[0]!.id;
     for (const [indice, modulo] of datos.modulos.entries()) await cliente.query('insert into modulos_curso(curso_id,titulo,orden) values($1,$2,$3)', [id, modulo.titulo, indice + 1]);
     await asignarEtiquetas(cliente, id, datos.etiquetas ?? []);
     if (portada) await guardarPortada(id, portada, cliente);
@@ -150,7 +196,7 @@ export async function paginaCatalogo(usuarioId: number, consulta: FiltroCatalogo
       select ${columnas},exists(select 1 from inscripciones_curso ins
         left join "intentosInscripcion" intento on intento.id=ins."intentoId"
         where ins.curso_id=c.id and ins.usuario_id=$6 and ins.estado<>'CANCELADA'
-        and (ins.estado<>'PENDIENTE_PAGO' or intento."venceEn" is null or intento."venceEn">clock_timestamp())) as inscrito
+        and (ins.estado<>'PENDIENTE_PAGO' or intento."venceEn" is null or intento."venceEn">clock_timestamp() or "transferenciaEnPlazo"(intento."pagoId",intento."venceEn",'DECLARADO'))) as inscrito
       from visibles v join cursos c on c.id=v.id join users u on u.id=c.instructor_id
       where ($8::text is null or case when $8='Gratuito' then c.costo=0
         else exists(select 1 from "etiquetasCurso" e where e."cursoId"=c.id and e.etiqueta=$8) end)

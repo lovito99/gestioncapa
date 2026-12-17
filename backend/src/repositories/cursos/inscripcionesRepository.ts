@@ -1,4 +1,5 @@
 import { registrarAviso } from '../notificaciones/avisosRepository.js';
+import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import { padronVigente } from "./padron.js";
 import { verificaciones, pendientesDeCurso } from "./verificacionesRepository.js";
 import type { PoolClient } from "pg";
@@ -51,14 +52,16 @@ export async function consultarAfiliacion(conexion: Consultor, dni: string, usua
 export async function cancelarReservasVencidas(cliente: Consultor, cursoId: string) {
   await cliente.query(`with vencidos as (
     update "intentosInscripcion" set estado='CANCELADA',"canceladoEn"=clock_timestamp()
-    where "cursoId"=$1 and estado='PENDIENTE_PAGO' and "venceEn"<=clock_timestamp() returning id
+    where "cursoId"=$1 and estado='PENDIENTE_PAGO' and "venceEn"<=clock_timestamp()
+      and not "transferenciaEnPlazo"("pagoId","venceEn",'DECLARADO') returning id
   ) update inscripciones_curso set estado='CANCELADA' where "intentoId" in (select id from vencidos)`, [cursoId]);
 }
 
 /** Proceso periódico: cancela las reservas vencidas de hasta 100 cursos; devuelve cuántos revisó. */
 export async function vencerReservas() {
   const cursos = (await pool.query<{ id: string }>(`select distinct "cursoId"::text as id from "intentosInscripcion"
-    where estado='PENDIENTE_PAGO' and "venceEn"<=clock_timestamp() limit 100`)).rows;
+    where estado='PENDIENTE_PAGO' and "venceEn"<=clock_timestamp()
+      and not "transferenciaEnPlazo"("pagoId","venceEn",'DECLARADO') limit 100`)).rows;
   for (const curso of cursos) {
     await conTransaccion(pool, async (cliente) => {
       await cliente.query("select id from cursos where id=$1 for update", [curso.id]);
@@ -89,7 +92,7 @@ export function transaccionInscripcion(cliente: PoolClient): InscripcionTransacc
     verificaciones: verificaciones(cliente),
     async bloquearCurso(cursoId, usuarioId) {
       // Lee la política después de adquirir el bloqueo, incluso si otra transacción acaba de configurarla.
-      const curso = (await cliente.query<OfertaCurso>('select estado,cupos,costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro","estadoConvocatoria" from cursos where id=$1 for update', [cursoId])).rows[0];
+      const curso = (await cliente.query<OfertaCurso>('select estado,cupos,"limitePago"<=clock_timestamp() as "pagoCerrado",costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro","estadoConvocatoria" from cursos where id=$1 for update', [cursoId])).rows[0];
       if (!curso) return undefined;
       const previo = (await cliente.query<{ titulo: string }>(`select p.titulo from "previosCurso" r join cursos p on p.id=r."previoId"
         where r."cursoId"=$1 and not ${cursoCompletado('p.id', '$2')}`, [cursoId, usuarioId])).rows[0];
@@ -107,10 +110,12 @@ export function transaccionInscripcion(cliente: PoolClient): InscripcionTransacc
       return (await cliente.query<{ total: number }>(`select count(*)::int as total from inscripciones_curso where curso_id=$1 and estado<>'CANCELADA'`, [cursoId])).rows[0]!.total;
     },
     async registrarIntento({ intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro, plazoPagoMinutos, pendiente, tipoPrecio }) {
-      await cliente.query(`with instante as(select clock_timestamp() as ahora)
+      const alta = await cliente.query(`with instante as(select clock_timestamp() as ahora)
       insert into "intentosInscripcion"(id,"cursoId","usuarioId","modalidadCobro","importeCentimos","versionCobro","plazoPagoMinutos","inscritoEn","venceEn",estado,"tipoPrecio")
-      select $1,$2,$3,$4,$5,$6,$7,ahora,case when $7::int is not null then ahora+make_interval(mins=>$7) else null end,$8,$9 from instante`,
+      select $1,$2,$3,$4,$5,$6,$7,ahora,case when $7::int is not null then least(ahora+make_interval(mins=>$7),c."limitePago") end,$8,$9
+      from instante join cursos c on c.id=$2 where c."limitePago" is null or c."limitePago">ahora`,
       [intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro, plazoPagoMinutos, pendiente ? "PENDIENTE_PAGO" : "EN_CURSO", tipoPrecio]);
+      if (!alta.rowCount) throw new ErrorAplicacion(409, 'PAGO_CERRADO', 'El plazo de pago del curso terminó.');
       await cliente.query(`insert into inscripciones_curso(curso_id,usuario_id,estado,"intentoId") values($1,$2,$3,$4)
       on conflict(curso_id,usuario_id) do update set estado=excluded.estado,"intentoId"=excluded."intentoId",inscrito_en=clock_timestamp(),terminado_en=null`,
       [cursoId, usuarioId, pendiente ? "PENDIENTE_PAGO" : "EN_CURSO", intentoId]);

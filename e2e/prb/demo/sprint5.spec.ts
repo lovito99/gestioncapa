@@ -80,6 +80,7 @@ test('HU-60: fecha límite, cupo liberado, pago cerrado y reapertura', async ({ 
   await dialogo.getByRole('button', { name: /Confirmar/ }).click()
   await expect(page).toHaveURL(/\/pagar$/)
   await page.clock.fastForward('03:00')
+  await expect(page.getByText('El plazo para pagar terminó')).toBeVisible()
   await irPorMenu(page, 'Catálogo')
   await page.getByRole('link', { name: curso, exact: true }).click()
   await expect(page.getByText('El plazo para pagar terminó')).toBeVisible()

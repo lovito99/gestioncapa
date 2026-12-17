@@ -30,11 +30,11 @@ function lectura(consultor: Consultor): HistorialLectura {
     async cursos(usuarioId) {
       return (await consultor.query<CursoSinDetalle>(`
       select c.id::text,c.titulo,c."estadoConvocatoria",
-        case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() then 'CANCELADA' else i.estado end as estado,
+        case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() and not "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO') then 'CANCELADA' else i.estado end as estado,
         (coalesce(p.estado='PENDIENTE',i.estado='PENDIENTE_PAGO') and i.estado<>'CANCELADA'
-          and (t."venceEn" is null or t."venceEn">clock_timestamp() or t."modalidadCobro"='CERTIFICADO')) as "pagoPendiente",
+          and (t."venceEn" is null or t."venceEn">clock_timestamp() or "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO') or t."modalidadCobro"='CERTIFICADO')) as "pagoPendiente",
         t."pagoId"::text,t."modalidadCobro",coalesce(p."importeCentimos",t."importeCentimos")::float8 as "importeCentimos",t."venceEn"::text,e.estado as "estadoEntrega",
-        case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp()) then 'VENCIDO'
+        case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() and not "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO')) then 'VENCIDO'
           when t."modalidadCobro"='GRATUITO' then 'EXENTO' when p.estado='PENDIENTE' then 'PENDIENTE'
           when t."modalidadCobro"='CERTIFICADO' then 'NOEXIGIBLE' else 'SINREGISTRO' end as "estadoFinanciero",
         coalesce((select jsonb_agg(jsonb_build_object('intentoId',anterior.id,'estado',anterior.estado,'modalidadCobro',anterior."modalidadCobro",

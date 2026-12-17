@@ -40,7 +40,7 @@ export type Curso = {
   estadoInscripcion?: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION' | 'CANCELADA' | null;
   accesoContenido?: boolean;
   miInscripcion?: { intentoId:string;modalidadCobro:ModalidadCobro;importeCentimos:number;moneda:'PEN';plazoPagoMinutos:number|null;
-    inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
+    transferenciaEnRevision?:boolean;inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
   requisitoAsistencia: number;
   requisitosConfigurados?: boolean;
   fechaCorte?: string | null; estadoConvocatoria?: EstadoConvocatoria; tuvoInscripcion?: boolean;
@@ -76,6 +76,7 @@ export type CursoEntrada = Pick<Curso, 'titulo' | 'descripcion' | 'instructorId'
   notaMinima?: number; modulos: ModuloEntrada[]
   cupoMinimo?: number | null; fechaCorte?: string | null;
   cierreInscripciones?: string | null;
+  limitePago?: string | null;
 }
 /** Opciones iniciales de la demostración. */
 export const CATEGORIAS_CURSO = ['Educación', 'Evaluación', 'Didáctica', 'Gestión escolar', 'Tecnología educativa', 'Seguridad y salud', 'General']

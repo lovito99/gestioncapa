@@ -2,12 +2,13 @@ import { execFile } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { promisify } from 'node:util'
 import { expect, test } from '../../ayud/prueba'
-import { cuentas } from '../../ayud/datos'
+import { cuentaReal, cuentas } from '../../ayud/datos'
 import { entrar } from '../../ayud/sesion'
 import { entornoBackendReal } from '../../ayud/entornoReal'
 import { confirmarInscripcion } from '../../ayud/cobroInscripcion'
 
-test('HU54: verifica cancelación y aprobación en la API, con el checkout sustituido', async ({ page, request }) => {
+test('HU60 y HU54: reabre el pago y verifica cancelación y aprobación en la API, con el checkout sustituido', async ({ page, request }) => {
+  test.setTimeout(90000)
   const errores: string[] = []
   page.on('pageerror', error => errores.push(error.message))
   await page.setViewportSize({ width: 360, height: 800 })
@@ -20,10 +21,21 @@ test('HU54: verifica cancelación y aprobación en la API, con el checkout susti
       };
     `,
   }))
-  const { stdout } = await promisify(execFile)('node', ['--import', 'tsx', 'src/scripts/transferenciaDemoE2e.ts'], {
+  const { stdout } = await promisify(execFile)('node', ['--import', 'tsx', 'src/scripts/transferenciaDemoE2e.ts', '--pago-cerrado'], {
     cwd: 'backend', env: { ...process.env, ...entornoBackendReal },
   })
   const curso = JSON.parse(stdout) as { id: string }
+  const admin = await page.context().newPage()
+  await entrar(admin, cuentaReal)
+  await admin.goto(`/admin/cursos/${curso.id}/editar`)
+  await admin.getByRole('button', { name: 'Reabrir pago' }).click()
+  const dialogo = admin.getByRole('alertdialog', { name: 'Reabrir pago' })
+  await dialogo.getByLabel('Nueva fecha límite').fill('2032-01-15')
+  await dialogo.getByLabel('Hora', { exact: true }).fill('18:00')
+  await dialogo.getByLabel('Cupos adicionales').fill('2')
+  await dialogo.getByRole('button', { name: 'Reabrir pago' }).click()
+  await expect(admin.getByText('Pago reabierto.')).toBeVisible()
+  await admin.close()
   await entrar(page, cuentas.part)
   await page.goto(`/cursos/${curso.id}`)
   await confirmarInscripcion(page, true)
