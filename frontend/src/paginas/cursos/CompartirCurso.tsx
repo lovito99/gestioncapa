@@ -52,13 +52,12 @@ function resumen(curso: CursoCompartible) {
   return partes.filter(Boolean).join(' · ')
 }
 
-/** S3 4.1c / 4.1d · Compartir curso: vista previa de WhatsApp, redes y enlace corto. */
+/** HU-40 y HU-58 comparten la URL pública y la vista previa del curso publicado. */
 export function CompartirCurso({ curso, abierto, onCerrar }: { curso: CursoCompartible; abierto: boolean; onCerrar: () => void }) {
   const enlace = useQuery({
     queryKey: ['curso', curso.id, 'compartir'],
     queryFn: () => cursos.enlaceCompartir(curso.id),
     enabled: abierto,
-    staleTime: Infinity,
   })
   const [copiado, setCopiado] = useState(false)
   const [errorCopia, setErrorCopia] = useState('')
@@ -69,8 +68,11 @@ export function CompartirCurso({ curso, abierto, onCerrar }: { curso: CursoCompa
     onCerrar()
   }
 
-  const texto = `${curso.titulo} · ${resumen(curso)}`
+  const vista = enlace.data?.vistaPrevia
+  const titulo = (vista?.titulo ?? curso.titulo).replace(/[\r\n]+/g, ' ').trim()
+  const texto = `${titulo} · ${resumen(curso)}`
   const url = enlace.data?.url ?? ''
+  const correo = `mailto:?subject=${encodeURIComponent(titulo)}&body=${encodeURIComponent(`${titulo}\r\n${url}`)}`
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(url)
@@ -83,19 +85,19 @@ export function CompartirCurso({ curso, abierto, onCerrar }: { curso: CursoCompa
 
   return (
     <HojaModal abierto={abierto} onCerrar={cerrar} titulo="Compartir curso" subtitulo="Envíalo a tus colegas. El enlace abre la página pública del curso.">
-      {enlace.isPending ? (
+      {enlace.isPending || enlace.isFetching ? (
         <Cargando texto="Preparando el enlace…" />
       ) : enlace.isError ? (
         <ErrorCarga mensaje={mensajeDeError(enlace.error, 'No pudimos preparar el enlace.')} onReintentar={enlace.refetch} />
       ) : (
         <>
-          <p className="text-xs leading-4 font-semibold text-muted">Así se verá al compartirlo</p>
+          <p className="text-xs leading-4 font-semibold text-muted">Vista previa del enlace</p>
           <div className="rounded-lg border border-line bg-whatsapp-soft p-2">
             <div className="overflow-hidden rounded-lg bg-white">
-              <PortadaCurso curso={curso} />
+              <PortadaCurso curso={{ titulo, categoria: vista?.categoria ?? curso.categoria, portadaUrl: vista?.imagen?.url ?? curso.portadaUrl }} />
               <div className="flex flex-col gap-0.5 p-2.5">
-                <p className="text-sm leading-5 font-semibold wrap-anywhere text-ink">{curso.titulo}</p>
-                <p className="text-xs leading-4 text-muted">{resumen(curso)}</p>
+                <p className="text-sm leading-5 font-semibold wrap-anywhere text-ink">{titulo}</p>
+                <p className="line-clamp-2 text-xs leading-4 wrap-anywhere text-muted">{vista?.descripcion.trim() || resumen(curso)}</p>
                 <p className="text-xs leading-4 break-all text-brand">{enlace.data.enlaceCorto}</p>
               </div>
             </div>
@@ -104,7 +106,7 @@ export function CompartirCurso({ curso, abierto, onCerrar }: { curso: CursoCompa
           <div className="grid grid-cols-3 gap-3">
             <OpcionRed icono={MessageCircle} fondo="bg-whatsapp" href={`https://wa.me/?text=${encodeURIComponent(`${texto}\n${url}`)}`}>WhatsApp</OpcionRed>
             <OpcionRed icono={iconoFacebook} fondo="bg-facebook" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}>Facebook</OpcionRed>
-            <OpcionRed icono={Mail} fondo="bg-brand" href={`mailto:?subject=${encodeURIComponent(curso.titulo)}&body=${encodeURIComponent(`${texto}\n${url}`)}`}>Correo</OpcionRed>
+            <OpcionRed icono={Mail} fondo="bg-brand" href={correo}>Correo</OpcionRed>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -150,18 +152,19 @@ export function CompartirCurso({ curso, abierto, onCerrar }: { curso: CursoCompa
 
 /** `icono` es un ícono de lucide o la URL de un SVG del Figma (Lucide no trae logos de marcas). */
 function OpcionRed({ icono: Icono, fondo, href, children }: { icono: LucideIcon | string; fondo: string; href: string; children: string }) {
+  const esCorreo = href.startsWith('mailto:')
   return (
     <a
       href={href}
-      target="_blank"
-      rel="noopener noreferrer"
+      target={esCorreo ? undefined : '_blank'}
+      rel={esCorreo ? undefined : 'noopener noreferrer'}
       className="flex min-w-0 flex-col items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-3 hover:border-brand/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       <span className={cn('flex size-11 items-center justify-center rounded-full text-white', fondo)}>
         {typeof Icono === 'string' ? <img src={Icono} alt="" className="size-5.5" /> : <Icono className="size-5.5" aria-hidden />}
       </span>
       <span className="text-sm leading-5 font-semibold text-ink">{children}</span>
-      <span className="sr-only">(abre otra pestaña)</span>
+      <span className="sr-only">{esCorreo ? '(abre tu aplicación de correo)' : '(abre otra pestaña)'}</span>
     </a>
   )
 }

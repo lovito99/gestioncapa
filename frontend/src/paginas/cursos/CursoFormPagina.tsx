@@ -23,7 +23,7 @@ import { fechaCorta, rangoHorario } from '@/lib/formato'
 import { CobroCursoFormulario, EditarCobroCurso } from './CobroCursoFormulario'
 import { ClasificacionCurso } from './ClasificacionCurso'
 import { CampoPortada } from './CampoPortada'
-import { CompartirCurso } from './CompartirCurso'
+import { BotonCompartir } from './CompartirCurso'
 import { PlazoPagoCurso } from './PlazoPagoCurso'
 import { precioGeneralDe, precioGeneralParaEnviar, validarCobro, type CambioPortada, type ErroresCobro } from './reglasCurso'
 import { ETIQUETA_MODALIDAD_SESION } from './formatoCurso'
@@ -489,7 +489,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
         )}
       </form>
 
-      {publicado && <CompartirPorWhatsApp curso={curso} />}
+      {publicado && <div><BotonCompartir curso={curso} conTexto /></div>}
 
       {curso && <EditarCobroCurso key={`${curso.id}-${curso.versionCobro}`} curso={curso} />}
 
@@ -550,15 +550,6 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
       </div>
     </div>
   )
-}
-
-/** Figma 2.2 «Editar curso · Publicado»: el enlace público se comparte desde la misma edición. */
-function CompartirPorWhatsApp({ curso }: { curso: DetalleCurso }) {
-  const [abierto, cambiarAbierto] = useState(false)
-  return <div>
-    <Boton variante="secundario" className="text-brand ring-brand" onClick={() => cambiarAbierto(true)}>Compartir por WhatsApp</Boton>
-    <CompartirCurso curso={curso} abierto={abierto} onCerrar={() => cambiarAbierto(false)} />
-  </div>
 }
 
 function Modulos({

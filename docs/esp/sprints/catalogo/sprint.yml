@@ -10,3 +10,9 @@ historias:
     especificacion: hu-15/SPEC.md
     plan: hu-15/plan.md
     seguimiento: hu-15/todo.md
+  - id: HU-58
+    titulo: Compartir un curso por Facebook y por correo
+    estado: implementada-pendiente-build
+    especificacion: hu-58/SPEC.md
+    plan: hu-58/plan.md
+    seguimiento: hu-58/todo.md
