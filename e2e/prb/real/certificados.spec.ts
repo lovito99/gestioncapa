@@ -28,7 +28,11 @@ test('HU-20: constancia real de demostración, PDF estable y verificación sin D
   await completarAcceso(page,cuentas.part)
   await expect(await abrirMenu(page)).toBeVisible()
   await page.goto(`/certificados/${codigo}`)
-  await expect(page.getByText('Documento de demostración. Sin validez oficial; firmas genéricas.')).toBeVisible()
+  await expect(page.getByText('DEMO / SIN VALIDEZ OFICIAL')).toBeVisible()
+  const vista = page.getByTitle('PDF del certificado')
+  await expect(vista).toHaveAttribute('src', /^blob:/)
+  await expect(page.getByRole('link', { name: 'Abrir para imprimir' })).toHaveAttribute('href', (await vista.getAttribute('src'))!)
+  await expect(page.getByText('Firma autorizada')).toHaveCount(0)
   const descargar = async () => {
     const espera=page.waitForEvent('download')
     await page.getByRole('button',{name:'Descargar PDF',exact:true}).click()
@@ -50,6 +54,10 @@ test('HU-20: constancia real de demostración, PDF estable y verificación sin D
     await publica.goto(`${new URL(page.url()).origin}/verificar/${codigo}`)
     await expect(publica.getByRole('region',{name:'Resultado de la verificación'})).toContainText('Válido')
     await expect(publica.getByRole('region',{name:'Resultado de la verificación'})).not.toContainText('DNI')
+    await publica.goto(`${new URL(page.url()).origin}/verificar`)
+    await publica.getByLabel('Código del certificado').fill(codigo.toLowerCase())
+    await publica.getByRole('button', { name: 'Verificar', exact: true }).click()
+    await expect(publica.getByRole('region', { name: 'Resultado de la verificación' })).toContainText('Registro de demostración verificado.')
   } finally {await anonima.close()}
   await page.getByRole('button',{name:'Cerrar sesión',exact:true}).click()
   await completarAcceso(page,cuentaReal)

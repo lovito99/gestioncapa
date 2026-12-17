@@ -157,7 +157,7 @@ export async function tieneCertificado(cliente: PoolClient, cursoId: string, usu
 export async function buscarCertificado(codigo: string, cliente: Consultor = pool, incluirArchivo = false) {
   return (await cliente.query<RegistroCertificado>(`select cert.id::text,cert.curso_id::text as "cursoId",cert.usuario_id::text as "usuarioId",cert.estado,cert.codigo,cert."reemplazadoPor",
     to_char(cert.emitido_en at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as "emitidoEn",case when $2::boolean then cert.archivo else null end as archivo,
-    coalesce(cert.datos,jsonb_build_object('nombre',u.name,'dniEnmascarado',null,'curso',c.titulo,'horasLectivas',c.horas_lectivas,'tipo',cert.tipo,
+    coalesce(cert.datos - 'autorizacionDecano',jsonb_build_object('nombre',u.name,'dniEnmascarado',null,'curso',c.titulo,'horasLectivas',c.horas_lectivas,'tipo',cert.tipo,
       'modalidad',c.modalidad,'fechaInicio',coalesce(c.fecha_inicio,(select min(fecha) from classes where curso_id=c.id))::text,'fechaFin',coalesce(c.fecha_fin,(select max(fecha) from classes where curso_id=c.id))::text,'instructorNombre',i.name,'demo',true)) as datos
     from certificados_curso cert join cursos c on c.id=cert.curso_id join users u on u.id=cert.usuario_id join users i on i.id=c.instructor_id where cert.codigo=$1`, [codigo, incluirArchivo])).rows[0];
 }

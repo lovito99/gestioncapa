@@ -6,6 +6,7 @@ export type EstadoCertificado = 'VALIDO' | 'ANULADO' | 'REEMPLAZADO'
 
 /** Datos privados del documento que puede consultar su titular o un administrador. */
 export type CertificadoDocumento = {
+  plantillaCppp?: boolean
   demo?: boolean
   codigo: string
   estado: EstadoCertificado

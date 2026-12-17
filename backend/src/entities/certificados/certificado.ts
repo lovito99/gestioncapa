@@ -3,7 +3,7 @@ import type { evaluarRequisitos, RequisitosCurso } from '../cursos/requisitosCur
 export type DatosDocumento = {
   nombre: string; dniEnmascarado: string | null; curso: string; modalidad: string;
   horasLectivas: number; fechaInicio: string | null; fechaFin: string | null; instructorNombre: string;
-  tipo: 'PARTICIPACION' | 'APROBACION'; nota?: number; demo: boolean;
+  tipo: 'PARTICIPACION' | 'APROBACION'; nota?: number; demo: boolean; plantillaCppp?: boolean;
 };
 export type EvaluacionCertificable = { nota: number | null; aprobado: boolean; avanceCompleto: boolean };
 export type FilaCierre = {

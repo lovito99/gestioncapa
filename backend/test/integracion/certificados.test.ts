@@ -1,7 +1,10 @@
 import { inyectarConLegal } from "../legalFixtures.js";
 import { env } from '../../src/config/env.js';
 import { emitirTokenQr, reloj } from '../../src/services/qr/qrToken.js';
-import { writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { prepararFirma } from '../plantillaCppp.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
@@ -76,9 +79,40 @@ test('HU-20: verificación pública mínima; PDF privado idéntico en dos descar
   await writeFile('/tmp/constanciaHu20.pdf',primero.rawPayload);
   assert.deepEqual(primero.rawPayload,(await pedir('ochenta','GET',`/api/certificados/${codigo}/archivo`)).rawPayload);
 });
+test('T-27: la emisión registra el permiso privado y la corrección vuelve a comprobarlo', async t => {
+  const carpeta = await mkdtemp(join(tmpdir(), 'firma-'));
+  const anterior = env.carpetaFirmaDecano;
+  t.after(async () => {
+    env.carpetaFirmaDecano = anterior;
+    await rm(carpeta, { recursive: true, force: true });
+  });
+  env.carpetaFirmaDecano = carpeta;
+  const permiso = await prepararFirma(carpeta, 'PARTICIPACION');
+  const ruta = join(carpeta, 'autorizaciones.json');
+  await writeFile(ruta, JSON.stringify([permiso]));
+  const emitido = await pedir('admin','POST',`/api/cursos/${curso}/excepciones`,{agremiadoId:usuarios.get('setenta')!.id,motivo:'Justificación de prueba'});
+  assert.equal(emitido.statusCode, 201, emitido.body);
+  const clave = emitido.json().codigo;
+  const url = `/api/certificados/${clave}`;
+  const guardado = await pool.query('select datos from certificados_curso where codigo=$1', [clave]);
+  assert.deepEqual(guardado.rows[0].datos.autorizacionDecano, permiso);
+  const archivo = await pedir('setenta', 'GET', url + '/archivo');
+  assert.equal(archivo.statusCode, 200);
+  await writeFile(ruta, '[]');
+  for (const respuesta of [await pedir(null, 'GET', url), await pedir('setenta', 'GET', url + '/documento')]) {
+    assert.equal(respuesta.json().demo, false);
+    assert.ok(!respuesta.body.includes(permiso.referencia));
+  }
+  assert.deepEqual((await pedir('setenta', 'GET', url + '/archivo')).rawPayload, archivo.rawPayload);
+  assert.equal((await pedir(null, 'GET', `/api/certificados/${codigo}`)).json().demo, true);
+  const nuevo = await pedir('admin', 'POST', url + '/corregir', { nombre: 'Otra persona de prueba', motivo: 'Corregir' });
+  assert.equal(nuevo.statusCode, 201, nuevo.body);
+  assert.equal((await pedir(null, 'GET', `/api/certificados/${nuevo.json().codigo}`)).json().demo, true);
+  assert.equal((await pool.query('select datos from certificados_curso where codigo=$1', [nuevo.json().codigo])).rows[0].datos.autorizacionDecano, undefined);
+});
+
 test('HU-20: excepción auditada; corrección reemplaza y anulación conserva verificación', async () => {
   assert.equal((await pedir('admin','POST',`/api/cursos/${curso}/excepciones`,{agremiadoId:usuarios.get('setenta')!.id,motivo:''})).statusCode,422);
-  assert.equal((await pedir('admin','POST',`/api/cursos/${curso}/excepciones`,{agremiadoId:usuarios.get('setenta')!.id,motivo:'Justificación de prueba'})).statusCode,201);
   const corregido = await pedir('admin','POST',`/api/certificados/${codigo}/corregir`,{nombre:'Nombre corregido',motivo:'Corrección de datos'});
   assert.equal(corregido.statusCode,201,corregido.body); reemplazo=corregido.json().codigo;
   const anterior=(await pedir(null,'GET',`/api/certificados/${codigo}`)).json(); assert.equal(anterior.estado,'REEMPLAZADO'); assert.equal(anterior.reemplazadoPor,reemplazo);
