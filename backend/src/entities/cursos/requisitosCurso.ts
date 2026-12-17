@@ -1,5 +1,5 @@
 export type TrabajoFinal = { plazo: string; notaMinima: number };
-export type RequisitosCurso = { trabajo?: TrabajoFinal | null | undefined; porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null };
+export type RequisitosCurso = { justificacionesMaximas?: number | undefined; trabajo?: TrabajoFinal | null | undefined; porcentaje: number; notaMinima: number | null; documentos: boolean; previoId: string | null };
 
 export type EvidenciaRequisitos = {
   presentes: number; sesiones: number; videos: number; videosPendientes: string[];

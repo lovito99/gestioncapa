@@ -4,6 +4,10 @@
 
 El colegiado autenticado puede inscribirse desde el detalle de un curso publicado
 de su organización. La API exige el rol `AGREMIADO`.
+El plazo de [HU-65](sprints/inscripciones/hu-65/SPEC.md) rige las altas nuevas.
+Tras el cierre, el detalle muestra el contacto del instructor y deshabilita
+«Inscribirme». El instructor asignado o el administrador puede registrar un
+alta tardía por DNI con motivo.
 La habilitación de HU-33 se comprueba antes de crear una nueva reserva
 o confirmar el acceso. El pago se confirma en HU-32.
 
@@ -16,8 +20,8 @@ o confirmar el acceso. El pago se confirma en HU-32.
 | Borrador | `409 CURSO_NO_PUBLICADO`; no permite inscribirse |
 | Curso de otra organización u otro rol | `403`; sin cambios de datos |
 
-La reserva pendiente consume una vacante para asegurar el cupo solicitado. No se
-implementa vencimiento automático ni se cobra dinero. Los intentos repetidos
+La reserva pendiente consume una vacante hasta su confirmación o vencimiento
+según las reglas de HU-53 y HU-60. Los intentos repetidos
 conservan el estado persistido aunque el precio cambie después. No se aceptan
 estados de pago enviados por el cliente como confirmación.
 

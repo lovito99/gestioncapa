@@ -28,9 +28,9 @@ export const capacidades = {
   /** Enlace de invitado a la sala virtual */
   invitadosSala: activa(import.meta.env.VITE_INVITADOS_SALA),
   /** Inscripción tardía por el instructor */
-  inscripcionTardia: activa(import.meta.env.VITE_INSCRIPCION_TARDIA),
+  inscripcionTardia: demo || import.meta.env.VITE_INSCRIPCION_TARDIA !== 'false',
   /** «Inscripciones hasta» y aviso de inscripciones cerradas */
-  cierreInscripciones: activa(import.meta.env.VITE_CIERRE_INSCRIPCIONES),
+  cierreInscripciones: demo || import.meta.env.VITE_CIERRE_INSCRIPCIONES !== 'false',
   /** Grabaciones de las sesiones */
   grabaciones: activa(import.meta.env.VITE_GRABACIONES),
 }

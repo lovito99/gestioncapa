@@ -55,7 +55,7 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
           notaMinima: Number(valores.get('notaTrabajo')),
         } : null,
         // El backend actual rechaza campos desconocidos: solo se envía cuando lo soporta.
-        ...(capacidades.asistenciaSesion && !grabado && { justificacionesMaximas: Number(valores.get('justificaciones')) }),
+        ...((capacidades.asistenciaSesion || capacidades.inscripcionTardia) && !grabado && { justificacionesMaximas: Number(valores.get('justificaciones')) }),
         previoId: datos.previoAdministrado ? datos.previoId : String(valores.get('previo') ?? '') || null })
       cambiarGuardado(true)
     } catch (fallo) {
@@ -85,7 +85,7 @@ function Formulario({ id, datos, guardar }: { id: string; datos: ConfiguracionRe
         <input name="documentos" type="checkbox" defaultChecked={inicial?.documentos ?? false} className="size-4 accent-brand" />
         Pide documentos obligatorios
       </label>
-      {capacidades.asistenciaSesion && !grabado && <Campo etiqueta="Justificaciones que no cuentan como falta" ayuda="Las que pasen este tope cuentan como falta. Las justificadas no suman horas.">
+      {(capacidades.asistenciaSesion || capacidades.inscripcionTardia) && !grabado && <Campo etiqueta="Justificaciones que no cuentan como falta" ayuda="Las que pasen este tope cuentan como falta. Las justificadas no suman horas.">
         <Entrada name="justificaciones" type="number" min={0} max={20} step={1} required defaultValue={inicial?.justificacionesMaximas ?? 1} />
       </Campo>}
       <fieldset disabled={datos.trabajoFijo} className="min-w-0 space-y-3">

@@ -58,13 +58,19 @@ function estadoTrasRevision(resultado: ResultadoInscripcion) {
 }
 
 type ReservaPaquete = { intentoId: string; plazo: number; precio: number };
+type AltaTardia = { autorId: number; administrador: boolean; motivo: string };
+type OpcionesAlta = {
+  versionCobro?: number | undefined; tipoPrecio?: TipoPrecio | undefined;
+  revisorId?: number; paquete?: ReservaPaquete; tardia?: AltaTardia;
+};
 
 export function crearInscripcionService({ repositorio, configuracion }: InscripcionServiceDeps) {
   async function tramitar(tx: InscripcionTransaccion, cursoId: string, usuarioId: number,
-    versionCobro?: number, tipoPrecio?: TipoPrecio, revisorId?: number, paquete?: ReservaPaquete): Promise<ResultadoInscripcion> {
+    { versionCobro, tipoPrecio, revisorId, paquete, tardia }: OpcionesAlta): Promise<ResultadoInscripcion> {
     // El bloqueo del curso serializa todas las solicitudes a la última plaza.
     const curso = await tx.bloquearCurso(cursoId, usuarioId);
     if (!curso) return "NO_EXISTE";
+    if (tardia && !tardia.administrador && curso.instructorId !== String(tardia.autorId)) return "SIN_PERMISO";
     const persona = await tx.agremiadoActivo(usuarioId);
     if (!persona) return "SIN_PERMISO";
     if (curso.estado !== "PUBLICADO") return "NO_PUBLICADO";
@@ -73,6 +79,10 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
     if (inscripcion && inscripcion.estado !== "CANCELADA") {
       return inscripcion.estado === "TERMINADO" ? "YA_TERMINADO" : inscripcion.estado === "PENDIENTE_PAGO" ? "YA_PENDIENTE" : "YA_INSCRITO";
     }
+    if (tardia && !curso.inscripcionesCerradas) return { codigo: "INSCRIPCIONES_ABIERTAS", estado: 409,
+      mensaje: "El colegiado aún puede inscribirse directamente." };
+    if (!tardia && curso.inscripcionesCerradas) return { codigo: "INSCRIPCIONES_CERRADAS", estado: 409,
+      mensaje: "Inscripciones cerradas: comunícate con el instructor." };
     if (curso.pagoCerrado) return { codigo: "PAGO_CERRADO", estado: 409, mensaje: "El plazo de pago del curso terminó." };
     if (curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA') {
       return { codigo: 'CONVOCATORIA_SUSPENDIDA', estado: 409, mensaje: 'La convocatoria está suspendida y no admite inscripciones.' };
@@ -81,28 +91,34 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
       mensaje: `Completa «${curso.previoPendiente}» antes de inscribirte.` };
     const modalidadCobro = curso.modalidadCobro ?? (curso.costo === 0 ? "GRATUITO" : null);
     if (!modalidadCobro) return "COBRO_NO_CONFIGURADO";
-    if ((versionCobro !== undefined && versionCobro !== curso.versionCobro) || (modalidadCobro !== "GRATUITO" && versionCobro === undefined)) return "COBRO_MODIFICADO";
+    if ((versionCobro !== undefined && versionCobro !== curso.versionCobro) || (!tardia && modalidadCobro !== "GRATUITO" && versionCobro === undefined)) return "COBRO_MODIFICADO";
 
     if (revisorId === undefined && await tx.verificaciones.estado(cursoId, usuarioId) === "PENDIENTE") return "PENDIENTE_VERIFICACION";
-    if ((await tx.contarInscritos(cursoId)) >= curso.cupos) return "SIN_CUPOS";
+    const sobrecupo = await tx.contarInscritos(cursoId) >= curso.cupos;
+    if (sobrecupo && !tardia?.administrador) return "SIN_CUPOS";
 
     const resultado = await verificar(tx.afiliacion, usuarioId, persona.dni);
     const externos = configuracion.inscripcionExternaHabilitada;
+    // El alta asistida solo corresponde al propio titular habilitado y vinculado.
+    if (tardia && resultado === "NO_DISPONIBLE") return impedir("PADRON_NO_DISPONIBLE").impedimentoInscripcion;
     await tx.verificaciones.registrar({
       cursoId, usuarioId, versionCobro: curso.versionCobro, tipoPrecio: tipoPrecio ?? null, admiteExternos: externos
     }, resultado, revisorId);
     if (resultado === "NO_DISPONIBLE") return "PENDIENTE_VERIFICACION";
+    if (tardia && resultado !== "HABILITADO") return { codigo: "NO_HABILITADO", estado: 403,
+      mensaje: "El colegiado no está habilitado o su cuenta no está vinculada al padrón." };
     if (!externos && resultado === "NO_ENCONTRADO") return impedir("AFILIACION_INHABILITADA").impedimentoInscripcion;
     const cotizacion = tarifaVerificada(resultado, curso, persona.dni);
     if ("impedimentoInscripcion" in cotizacion) return cotizacion.impedimentoInscripcion;
     const tarifa = externos ? cotizacion.miPrecio.tipo : null;
-    if ((tipoPrecio ?? null) !== tarifa || (externos && versionCobro === undefined)) return "COBRO_MODIFICADO";
+    if (!tardia && ((tipoPrecio ?? null) !== tarifa || (externos && versionCobro === undefined))) return "COBRO_MODIFICADO";
     const importe = cotizacion.miPrecio.importe;
 
     const pendiente = modalidadCobro === "PREVIO";
     const intentoId = paquete?.intentoId ?? randomUUID();
     const importeCentimos = paquete?.precio ?? aCentimos(importe);
     await tx.registrarIntento({ intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro: curso.versionCobro,
+      ...(tardia && { tardia: { autorId: tardia.autorId, motivo: tardia.motivo, sobrecupo } }),
       plazoPagoMinutos: paquete?.plazo ?? curso.plazoPagoMinutos, pendiente, tipoPrecio: tarifa });
     if (paquete) return "INSCRITO_PENDIENTE";
     if (pendiente) await tx.crearObligacionPago({ cursoId, usuarioId, intentoId, importeCentimos });
@@ -123,12 +139,16 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
     afiliacionDe: (dni: string, usuarioId: number) => repositorio.afiliacion(dni, usuarioId),
 
     inscribir(cursoId: string, usuarioId: number, versionCobro?: number, tipoPrecio?: TipoPrecio): Promise<ResultadoInscripcion> {
-      return repositorio.enTransaccion(tx => tramitar(tx, cursoId, usuarioId, versionCobro, tipoPrecio));
+      return repositorio.enTransaccion(tx => tramitar(tx, cursoId, usuarioId, { versionCobro, tipoPrecio }));
+    },
+
+    inscribirTarde(cursoId: string, usuarioId: number, tardia: AltaTardia) {
+      return repositorio.enTransaccion(tx => tramitar(tx, cursoId, usuarioId, { tardia }));
     },
 
     reservarEnPaquete(tx: InscripcionTransaccion, cursoId: string, usuarioId: number, version: number, reserva: ReservaPaquete) {
       const tarifa = configuracion.inscripcionExternaHabilitada ? "COLEGIADO" : undefined;
-      return tramitar(tx, cursoId, usuarioId, version, tarifa, undefined, reserva);
+      return tramitar(tx, cursoId, usuarioId, { versionCobro: version, tipoPrecio: tarifa, paquete: reserva });
     },
 
     estadoRevision: repositorio.estadoRevision,
@@ -140,7 +160,7 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
         if (!solicitud) return "YA_REVISADA" as const;
         const resultado = solicitud.admiteExternos !== configuracion.inscripcionExternaHabilitada
           ? "COBRO_MODIFICADO"
-          : await tramitar(tx, cursoId, solicitud.usuarioId, solicitud.versionCobro, solicitud.tipoPrecio ?? undefined, revisorId);
+          : await tramitar(tx, cursoId, solicitud.usuarioId, { versionCobro: solicitud.versionCobro, tipoPrecio: solicitud.tipoPrecio ?? undefined, revisorId });
         if (resultado === "PENDIENTE_VERIFICACION") return "PENDIENTE" as const;
         const estado = estadoTrasRevision(resultado);
         await tx.verificaciones.resolver(id, estado);

@@ -9,8 +9,8 @@ en `frontend/src/servicios/`. Rutas bajo `/api`; errores `{ code, message, field
 | --- | --- | --- |
 | Asistencia de la sesión, descargas, reportes y justificaciones | `VITE_ASISTENCIA_SESION` | `asistenciaSesion.ts` |
 | Invitados a la sala virtual | `VITE_INVITADOS_SALA` | `invitados.ts` |
-| Inscripción tardía | `VITE_INSCRIPCION_TARDIA` | `inscripcionTardia.ts` |
-| Cierre de inscripciones | `VITE_CIERRE_INSCRIPCIONES` | `cursos.ts` |
+| Inscripción tardía (activa por defecto) | `VITE_INSCRIPCION_TARDIA` | `inscripcionTardia.ts` |
+| Cierre de inscripciones (activo por defecto) | `VITE_CIERRE_INSCRIPCIONES` | `cursos.ts` |
 | Grabaciones | `VITE_GRABACIONES` | `grabaciones.ts` |
 
 ## Asistencia de la sesión
@@ -60,13 +60,15 @@ Reglas que debe cumplir el servidor:
 | --- | --- | --- | --- |
 | `GET /cursos/:id/inscripcion-tardia?dni=` | `ADMIN`, instructor del curso | — | 404 `NO_ENCONTRADO` |
 | `POST /cursos/:id/inscripcion-tardia` | Igual | `agremiadoId, motivo` | 409 `YA_INSCRITO`, `SIN_CUPOS`; 403 `NO_HABILITADO` |
-| `POST, PUT /cursos` agrega `cierreInscripciones` | `ADMIN` | fecha y hora ISO o `null` | — |
+| `POST /cursos/:id/inscripcion-tardia/justificaciones` | Igual | `agremiadoId, claseId, motivo` | 409 `SIN_FALTA`, `ASISTENCIA_BLOQUEADA` |
+| `POST /cursos` y `PUT /cursos/:id` permiten `cierreInscripciones` | `ADMIN` | fecha y hora ISO o `null` | — |
 | `GET /cursos/:id` agrega `cierreInscripciones` e `instructorContacto` | Como hoy | — | — |
 | `POST /cursos/:id/inscribirme` | `AGREMIADO` | como hoy | 409 `INSCRIPCIONES_CERRADAS` |
 
-- Si el curso es de pago, la inscripción tardía genera la orden de pago.
-- Las sesiones anteriores cuentan como falta y se pueden justificar.
-- Sin `cierreInscripciones`, las inscripciones cierran al iniciar el curso.
+- La [API real de HU-65](../API.md#hu-65--cierre-de-inscripciones-e-inscripción-tardía) permite guardar el cierre por separado. El detalle distingue el valor explícito `cierreConfigurado` del efectivo `cierreInscripciones` y devuelve `inscripcionesCerradas`.
+- En pago previo se genera la orden del colegiado respetando HU-60.
+- En la API real se pueden justificar las faltas anteriores al alta tardía desde la búsqueda por DNI. Las demás pantallas de HU-62 siguen en simulación.
+- Sin fecha explícita se toma la primera sesión programada. Sin sesiones el plazo queda abierto.
 - `instructorContacto` (`correo, celular`) solo se envía cuando las inscripciones cerraron.
 
 ## Grabaciones

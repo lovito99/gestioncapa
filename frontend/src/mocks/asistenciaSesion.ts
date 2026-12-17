@@ -1,3 +1,4 @@
+import { aIsoLima } from '@/lib/plazoPago'
 import { http, HttpResponse } from 'msw'
 import { z } from 'zod'
 import type {
@@ -5,7 +6,7 @@ import type {
 } from '@/servicios/asistenciaSesion'
 import { certificadoDe } from './certificados'
 import { API, fallo, nombreDe, sesionDe } from './comun'
-import { cursosSimulados, inscripcionesCursosDemo, presenteEnSesionDemo, sesionesDeCurso } from './cursos'
+import { cursosSimulados, estadoInscripcionDemo, fechasInscripcionDemo, inscripcionesCursosDemo, presenteEnSesionDemo, sesionesDeCurso } from './cursos'
 import { asistencias, clases, inscripciones, participantes } from './datos'
 import { pdfTextoDemo } from './pdfTexto'
 
@@ -136,6 +137,28 @@ function detalleCurso(cursoId: string, usuarioId: string): DetalleAsistenciaCurs
     }
   })
   return { curso: curso.titulo, topeJustificaciones: tope, porcentaje: porcentajeConJustificaciones(filas.map(f => f.estado), tope), sesiones: filas }
+}
+
+export function faltasAnterioresDemo(cursoId: string, persona: string) {
+  const alta = fechasInscripcionDemo.get(cursoId)?.get(persona)
+  const curso = cursosSimulados.find(c => c.id === cursoId)
+  if (!alta || !curso || estadoInscripcionDemo(curso, persona) !== 'EN_CURSO') return []
+  const faltas = detalleCurso(cursoId, persona)?.sesiones.filter(s => s.estado === 'AUSENTE') ?? []
+  return sesionesDeCurso(cursoId).filter(s => faltas.some(f => f.id === s.id)
+    && Date.parse(aIsoLima(s.fecha, s.horaInicio)) < alta.getTime())
+}
+
+export function justificarAnteriorDemo(cursoId: string, persona: string, claseId: string,
+  autor: { rol: string; nombre: string }, motivo: string) {
+  const clase = faltasAnterioresDemo(cursoId, persona).find(s => s.id === claseId)
+  if (!clase) return fallo(409, 'SIN_FALTA', 'No hay una falta anterior pendiente de justificar.')
+  const fin = Date.parse(aIsoLima(clase.fecha, clase.horaFin))
+  if (autor.rol !== 'ADMIN' && Date.now() > fin + HORAS_CORRECCION * 3600000)
+    return fallo(409, 'ASISTENCIA_BLOQUEADA', 'Pasaron 48 horas. Solo el administrador puede justificar esta falta.')
+  const registros = sesionDeClase(claseId).registros
+  if (!registros.has(persona)) registros.set(persona, registroInicial(claseId, persona))
+  aplicar(claseId, persona, 'JUSTIFICADA', autor.nombre, motivo, 'JUSTIFICACION_POSTERIOR')
+  return HttpResponse.json({ estado: 'JUSTIFICADA' }, { status: 201 })
 }
 
 export const handlersAsistenciaSesion = [

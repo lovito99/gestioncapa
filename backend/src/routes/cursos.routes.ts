@@ -1,3 +1,4 @@
+import * as faltas from "../repositories/cursos/faltasTardiasRepository.js";
 import * as clasificacion from "../repositories/cursos/clasificacionRepository.js";
 import { env } from "../config/env.js";
 import { cursosController } from "../controllers/cursos/cursosController.js";
@@ -21,7 +22,7 @@ const origenCatalogo = (() => {
 const inscripciones = crearInscripcionService({ repositorio: inscripcionesRepository, configuracion: env });
 
 export const registrarCursos = cursosController(crearCursosService({
-  clasificacion, cursos, portadas, sesiones, acceso, inscripciones, procesarPortada: procesarPortadaSegura, origenCatalogo, configuracion: env
+  clasificacion, cursos, faltas, portadas, sesiones, acceso, inscripciones, procesarPortada: procesarPortadaSegura, origenCatalogo, configuracion: env
 }), { limiteCuerpoPortada, ...(env.webCpppOrigen && { origenWebCppp: new URL(env.webCpppOrigen).origin }) });
 
 /** Inscripción compuesta para los scripts de demostración y las pruebas. */

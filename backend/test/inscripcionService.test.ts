@@ -145,3 +145,24 @@ describe("HU-33: verificación obligatoria sin admisión externa", () => {
     assert.equal(escrito.intentos.length + escrito.obligaciones.length + escrito.accesos.length, 0);
   });
 });
+
+test("HU-65: ni el administrador puede omitir el curso previo, el cierre de pago o la habilitación", async () => {
+  const tardia = { autorId: 9, administrador: true, motivo: "Viaje" };
+  for (const [curso, codigo] of [
+    [oferta({ inscripcionesCerradas: true, previoPendiente: "Curso base" }), "CURSO_PREVIO_PENDIENTE"],
+    [oferta({ inscripcionesCerradas: true, pagoCerrado: true }), "PAGO_CERRADO"],
+  ] as const) {
+    const { inscripcion, escrito } = servicio(repositorioFalso({ curso }));
+    const respuesta = await inscripcion.inscribirTarde("1", 20, tardia);
+    assert.ok(typeof respuesta === "object" && respuesta.codigo === codigo);
+    assert.equal(escrito.intentos.length, 0);
+  }
+  for (const afiliacion of [undefined, { habilitado: true, vinculado: false }, { habilitado: false, vinculado: true }, { habilitado: null, vinculado: null }]) {
+    const curso = oferta({ inscripcionesCerradas: true });
+    const { inscripcion, escrito } = servicio(repositorioFalso({ curso, afiliacion }), true);
+    const respuesta = await inscripcion.inscribirTarde("1", 20, tardia);
+    assert.ok(typeof respuesta === "object" && respuesta.codigo === (afiliacion ? "NO_HABILITADO" : "PADRON_NO_DISPONIBLE"));
+    assert.equal(escrito.intentos.length, 0);
+    assert.equal(escrito.obligaciones.length, 0);
+  }
+});

@@ -6,7 +6,7 @@ import { asignarPrevio, consultarPrevio } from '../repositories/cursos/previosCu
 
 const entradaPrevio = z.strictObject({ previoId: idCurso.nullable() });
 const trabajo = z.strictObject({ plazo: z.iso.datetime({ offset: true }), notaMinima: z.number().min(0).max(20).multipleOf(0.01) });
-const entrada = z.strictObject({ trabajo: trabajo.nullable().optional(), porcentaje: z.int().min(1).max(90), notaMinima: z.number().min(0).max(20).nullable(),
+const entrada = z.strictObject({ justificacionesMaximas: z.int().min(0).max(20).optional(), trabajo: trabajo.nullable().optional(), porcentaje: z.int().min(1).max(90), notaMinima: z.number().min(0).max(20).nullable(),
   documentos: z.boolean(), previoId: idCurso.nullable() });
 
 export const registrarRequisitosCurso: FastifyPluginAsync = async app => {
