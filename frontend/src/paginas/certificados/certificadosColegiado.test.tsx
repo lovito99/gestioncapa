@@ -69,6 +69,20 @@ describe('HU19-08 Mis certificados', () => {
     expect(html).toContain('Nota: 18/20')
   })
 
+  it('T-27: la vista de la plantilla muestra los datos del PDF sin reproducir las firmas del prototipo', () => {
+    const cache = new QueryClient()
+    cache.setQueryData(['certificadoDocumento', '12', datos.codigo], { ...datos, plantillaCppp: true, demo: true })
+    const html = renderToStaticMarkup(<QueryClientProvider client={cache}>
+      <MemoryRouter initialEntries={[`/certificados/${datos.codigo}`]}>
+        <Routes><Route path="/certificados/:codigo" element={<CertificadoPagina />} /></Routes>
+      </MemoryRouter>
+    </QueryClientProvider>)
+    expect(html).toContain('DEMO / SIN VALIDEZ OFICIAL')
+    expect(html).toContain('Nota: 18/20')
+    expect(html).toContain(`/verificar/${datos.codigo}`)
+    expect(html).not.toContain('Firma autorizada')
+  })
+
   it('muestra el rechazo cuando el servidor deniega la descarga', async () => {
     const cache = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
     cache.setQueryData(['historial', '12', '12'], { cursos: [{ ...curso, certificados: [vigente] }] })

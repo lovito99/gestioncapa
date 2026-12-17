@@ -1,0 +1,13 @@
+id: certificacion
+nombre: Certificación
+numero: null
+estado: propuesto
+instrucciones: AGENTS.md
+historias:
+  - id: T-27
+    jira: SCRUM-237
+    titulo: Adaptar la constancia y el certificado a la plantilla del CPPP
+    estado: pendiente-validacion-institucional
+    especificacion: t-27/SPEC.md
+    plan: t-27/plan.md
+    seguimiento: t-27/todo.md

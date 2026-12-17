@@ -17,7 +17,9 @@ export type CertificadosServiceDeps = {
   repositorio: typeof Certificados;
   programas: typeof Programas;
   evaluaciones: Pick<typeof Evaluaciones, 'existeEvaluacionOficialPublicada' | 'consultarResultadoOficial' | 'consultarResultadosOficiales'>;
-  crearConstancia: (datos: DatosDocumento | DocumentoPrograma, codigo: string, emitidoEn: string) => Promise<Uint8Array>;
+  crearConstancia: (datos: DatosDocumento | DocumentoPrograma, codigo: string, emitidoEn: string) => Promise<{
+    archivo: Uint8Array; autorizacionDecano: Readonly<Record<string, string>> | undefined;
+  }>;
   /** Ficha del curso que acompaña la vista de cierre. */
   obtenerCurso: (id: string) => Promise<unknown>;
 };
@@ -91,11 +93,17 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
       tipo: nota === undefined ? 'PARTICIPACION' : 'APROBACION', ...(nota === undefined ? {} : { nota }), demo: true };
   }
 
+  // Decidir al emitir, incluso después de una retención o al corregir un documento histórico.
+  async function prepararEmision(datos: DatosDocumento, codigo: string, emitidoEn: string) {
+    const { archivo, autorizacionDecano } = await crearConstancia(datos, codigo, emitidoEn);
+    return { archivo, documento: { ...datos, plantillaCppp: true, demo: !autorizacionDecano, autorizacionDecano } };
+  }
+
   async function emitir(cliente: Cliente, cursoId: string, usuarioId: string, actor: Pick<Actor, 'id'>, datos: DatosDocumento, motivo?: string) {
     const codigo = nuevoCodigo();
     const emitidoEn = new Date().toISOString();
-    const archivo = await crearConstancia(datos, codigo, emitidoEn);
-    const certificado = await repositorio.insertarCertificado(cliente, { cursoId, usuarioId, codigo, emitidoEn, archivo, documento: datos, porExcepcion: !!motivo });
+    const { archivo, documento } = await prepararEmision(datos, codigo, emitidoEn);
+    const certificado = await repositorio.insertarCertificado(cliente, { cursoId, usuarioId, codigo, emitidoEn, archivo, documento, porExcepcion: !!motivo });
     if (datos.tipo === 'APROBACION') {
       for (const programa of await programas.bloquearProgramas(cliente, cursoId)) {
         await programas.emitirElegibles(cliente, programa.id, usuarioId);
@@ -302,7 +310,7 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
       if (!(await repositorio.puedeDescargar(actor.id, certificado.usuarioId))) throw error(403, 'SIN_PERMISO', 'No tienes permiso para descargar este certificado.');
       if (certificado.estado !== 'VALIDO') throw error(409, 'CERTIFICADO_NO_VIGENTE', 'El certificado fue anulado o reemplazado. Consulta su verificación pública.');
       if (archivo && certificado.datos.tipo === 'PROGRAMA') {
-        const pdf = await crearConstancia(certificado.datos, codigo, certificado.emitidoEn);
+        const { archivo: pdf } = await crearConstancia(certificado.datos, codigo, certificado.emitidoEn);
         return { ...certificado, archivo: Buffer.from(pdf) };
       }
       return certificado;
@@ -328,8 +336,8 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
         validarAlcance({ ...curso, tipoCertificado: actual.datos.tipo, modalidad: actual.datos.modalidad }, actual.datos.tipo === 'APROBACION');
         const reemplazo = nuevoCodigo();
         const datos = { ...actual.datos, nombre }; const emitidoEn = new Date().toISOString();
-        const archivo = await crearConstancia(datos, reemplazo, emitidoEn);
-        await repositorio.reemplazarCertificado(cliente, codigo, reemplazo, emitidoEn, archivo, datos);
+        const { archivo, documento } = await prepararEmision(datos, reemplazo, emitidoEn);
+        await repositorio.reemplazarCertificado(cliente, codigo, reemplazo, emitidoEn, archivo, documento);
         await repositorio.auditar(cliente, actor, curso.id, 'CORREGIR', codigo, motivo);
         return { codigo: reemplazo };
       });
