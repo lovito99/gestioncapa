@@ -19,10 +19,10 @@ export const restriccionesDuplicado = ["usersDniUnico", "usersCorreoNormalizadoU
 export async function insertarDocente(cliente: PoolClient, datos: NuevoDocente, hash: string | null, consentimiento: ConsentimientoLegal) {
   await comprobarRevisionLegal(cliente, consentimiento.revisionLegal);
   const usuario = (await cliente.query<PublicUser>(`insert into users
-    (name,nombres,apellidos,email,celular,dni,password_hash,role)
-    values($1,$2,$3,$4,$5,$6,$7,'agremiado') returning id,name,email,role`,
+    (name,nombres,apellidos,email,celular,dni,password_hash,role,"gradoAcademico",especialidad,"tieneTitulo","numeroTitulo")
+    values($1,$2,$3,$4,$5,$6,$7,'agremiado',$8,$9,$10,$11) returning id,name,email,role`,
     [`${datos.nombres} ${datos.apellidos}`, datos.nombres, datos.apellidos, datos.email,
-      datos.celular, datos.dni, hash])).rows[0]!;
+      datos.celular, datos.dni, hash, datos.gradoAcademico, datos.especialidad, datos.tieneTitulo, datos.numeroTitulo])).rows[0]!;
   await cliente.query(`insert into "auditoriaRegistro"("usuarioId","aceptaPrivacidad","versionAviso") values($1,true,$2)`, [usuario.id, `/api/legal/versiones/${consentimiento.revisionLegal}`]);
   await insertarAceptacionLegal(cliente, usuario.id, consentimiento.revisionLegal);
   return usuario;

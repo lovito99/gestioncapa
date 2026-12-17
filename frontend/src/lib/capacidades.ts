@@ -1,14 +1,14 @@
 /**
- * Historias cuyo contrato aún no implementa el backend (docs/esp/contratoSprint5Frontend.md).
- * Se ven con la simulación (MSW). Con la API real quedan ocultas, porque varios esquemas del
- * backend son estrictos y rechazan campos desconocidos; se activan con su variable al integrarlas.
+ * Capacidades de la API real y la simulación (docs/esp/contratoSprint5Frontend.md).
+ * MSW las muestra siempre. Con la API real, las pendientes de integración requieren
+ * activación explícita porque los esquemas estrictos rechazan campos desconocidos.
  */
 const demo = import.meta.env.VITE_USE_MOCKS === 'true'
 const activa = (variable: unknown) => demo || variable === 'true'
 
 export const capacidades = {
-  /** HU-59 */
-  datosAcademicos: activa(import.meta.env.VITE_DATOS_ACADEMICOS),
+  /** HU-59 está integrada. Se puede desactivar para servidores anteriores. */
+  datosAcademicos: demo || import.meta.env.VITE_DATOS_ACADEMICOS !== 'false',
   /** HU-60 */
   plazoPago: activa(import.meta.env.VITE_PLAZO_PAGO),
   /** HU-61 */

@@ -83,7 +83,7 @@ export async function leerReporteCurso(id: string, periodo: PeriodoReporte, limi
       union select persona from certificados
     ),
     filas as (
-      select u.id::text as "usuarioId", u.name as nombre,
+      select u.id::text as "usuarioId", u.name as nombre, u."gradoAcademico", u.especialidad,
         case when u.dni ~ '^[0-9]{8}$' then '****' || right(u.dni, 4) end as "dniEnmascarado",
         to_char(i.inscrito_en at time zone 'America/Lima', 'YYYY-MM-DD') as "inscritoEn",
         coalesce(i.estado, 'SIN_INSCRIPCION') as estado,

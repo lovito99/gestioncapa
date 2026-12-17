@@ -49,7 +49,9 @@ test("B1/B2/B4/B6: Google no crea cuenta sin consentir; revisión obsoleta permi
   assert.equal(callback.statusCode, 303);
   assert.equal((await post('continuar', { intento }, cookie)).json().paso, 'registro');
   const entrada = { intento, dni: '00005702', nombres: 'Fixture', apellidos: 'Google', celular: '987654321',
+    gradoAcademico: 'LICENCIATURA', especialidad: 'Comunicación', tieneTitulo: true, numeroTitulo: '00059-P',
     revisionLegal: revision, aceptaTerminos: true, aceptaPrivacidad: true };
+  assert.equal((await post('registrar', { ...entrada, numeroTitulo: '' }, cookie)).statusCode, 422);
   assert.equal((await post('registrar', { ...entrada, aceptaPrivacidad: false }, cookie)).statusCode, 422);
   const navegador = cookie.slice(cookie.indexOf('=') + 1);
   const clave = `gestioncapa:${env.DB_NAME}:acceso:google:intento:${createHash('sha256').update(navegador).digest('hex')}`;
@@ -61,6 +63,11 @@ test("B1/B2/B4/B6: Google no crea cuenta sin consentir; revisión obsoleta permi
   const alta = await post('registrar', entrada, cookie);
   assert.equal(alta.statusCode, 200, alta.body);
   const sesion = alta.json().sesion;
+  const perfil = await app.inject({ url: '/api/perfil', headers: { authorization: `Bearer ${sesion.token}` } });
+  assert.equal(perfil.json().numeroTitulo, entrada.numeroTitulo);
+  assert.equal(perfil.json().gradoAcademico, entrada.gradoAcademico);
+  assert.equal(perfil.json().especialidad, entrada.especialidad);
+  assert.equal(perfil.json().tieneTitulo, true);
   const persistida = await pool.query(`select a.revision::text from "aceptacionesLegales" a
     join "identidadesGoogle" g on g."usuarioId"=a."usuarioId" where g."usuarioId"=$1`, [sesion.usuario.id]);
   assert.deepEqual(persistida.rows, [{ revision }]);

@@ -11,7 +11,7 @@ define su variable al compilar el frontend:
 
 | Historia | Variable | Qué muestra |
 | --- | --- | --- |
-| HU-59 | `VITE_DATOS_ACADEMICOS=true` | Datos académicos en registro, perfil, inscritos, reportes y la pantalla de inscritos del curso |
+| HU-59 | `VITE_DATOS_ACADEMICOS=true` (predeterminado) | Datos académicos en registro, perfil, inscritos, reportes y la pantalla de inscritos del curso |
 | HU-60 | `VITE_PLAZO_PAGO=true` | Fecha límite de pago y reapertura en la edición del curso |
 | HU-61 | `VITE_CONSTANCIAS_DNI=true` | Pestaña «Por DNI» en la consulta de constancias |
 | Rediseño | `VITE_QUITAR_MATERIAL=true` | Botón «Quitar» en «Material del curso» del instructor |
@@ -20,13 +20,17 @@ Todas las respuestas de error usan `{ code, message, fields? }`.
 
 ## HU-59 · Datos académicos (SCRUM-267)
 
-Campos: `gradoAcademico` (`BACHILLER`, `LICENCIATURA`, `MAESTRIA`, `DOCTORADO`; lista pendiente de
-confirmar con el CPPP), `especialidad` (1 a 100 caracteres), `tieneTitulo` (booleano) y
+Integración de SCRUM-240 disponible con la migración `0064-datosAcademicos.sql`.
+Activada por defecto. Si el frontend apunta a un backend anterior, usar
+`VITE_DATOS_ACADEMICOS=false` para conservar el formulario previo.
+La lista de grados sigue pendiente de confirmación del CPPP.
+
+Campos: `gradoAcademico` (`BACHILLER`, `LICENCIATURA`, `MAESTRIA`, `DOCTORADO`), `especialidad` (1 a 100 caracteres), `tieneTitulo` (booleano) y
 `numeroTitulo` (hasta 30; obligatorio si `tieneTitulo`, y no se envía si es falso).
 
 | Método y ruta | Permiso | Cambio |
 | --- | --- | --- |
-| `POST /auth/registro` | Pública | Acepta los cuatro campos, también en el alta con Google |
+| `POST /auth/registro` y `POST /auth/google/registrar` | Pública o intento Google válido | Ambos formularios exigen la formación. La API admite la omisión del bloque completo para clientes anteriores |
 | `GET /perfil` | Sesión | Devuelve los cuatro campos del agremiado |
 | `PATCH /perfil/academico` | `AGREMIADO` | Cuerpo con los cuatro campos. 403 otro rol; 422 con `fields` |
 | `GET /clases/:id/inscritos` | `ADMIN` | Cada persona agrega `gradoAcademico` y `especialidad` (o `null`) |
