@@ -369,6 +369,35 @@ entrega) y `accesoContenido`; sin derecho vigente devuelve módulos vacíos y
 rechaza el acceso directo al PDF. Los datos de inscripción/pago no salen en el
 catálogo público. CANCELADA indica la reserva vencida, no una deuda pagada.
 
+## HU-60 — Plazo de pago y reapertura
+
+Tras aplicar `0065-plazoPago.sql`, `POST /api/cursos` admite `limitePago` opcional
+(ISO 8601 futuro con zona, p. ej. `2032-01-14T23:30:00-05:00`) para pago `PREVIO`
+con sesiones. Los grabados admiten nuevas reservas en cualquier momento mientras
+estén publicados y disponibles. Cada reserva conserva su plazo individual.
+La lista y el detalle devuelven `plazoPago` nulo si no hay cierre general, o
+`{ limite, cerrado, cupoLiberado }`. Solo el detalle personal indica si se perdió el cupo.
+
+| Ruta de ADMIN | Cuerpo | Efecto |
+| --- | --- | --- |
+| `PUT /api/cursos/:id/plazo-pago` | `{ limite }` | Fija una fecha futura o quita el límite con `null` mientras el pago esté abierto. |
+| `POST /api/cursos/:id/reabrir-pago` | `{ limite, cuposAdicionales }` | Reabre un pago cerrado con fecha futura y agrega de 0 a 1000 cupos en una sola transacción. |
+
+Ambas rutas devuelven el curso actualizado. Un plazo inválido devuelve 422.
+Una inscripción nueva con pago cerrado devuelve 409 `PAGO_CERRADO`. Reabrir dos
+veces devuelve 409 `PAGO_NO_CERRADO` en la segunda solicitud. Ver el
+[contrato completo](esp/contratoSprint5Frontend.md#hu-60--fecha-límite-de-pago-scrum-270).
+
+La reserva vence al llegar el primero de los dos plazos. Editar el cierre recalcula
+las órdenes vigentes, con el vencimiento más próximo de todos los cursos de un paquete.
+La reserva impaga libera el cupo. Tras reabrir, el docente vuelve a inscribirse y
+recibe otra orden. Una transferencia declarada antes del vencimiento conserva el
+cupo durante la revisión. Al aprobarla se habilita el acceso y se encola una sola
+confirmación de inscripción, incluso si la revisión terminó después del cierre.
+Los pagos tardíos siguen el flujo de conciliación.
+
+## Operaciones de pago
+
 | Método/ruta | Actor | Cuerpo/resultado |
 | --- | --- | --- |
 | GET /api/pagos/:id | Propietario o ADMIN | Obligación en céntimos, contexto privado, operaciones, incidencias, medios y opciones en línea |

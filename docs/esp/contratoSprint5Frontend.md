@@ -12,7 +12,7 @@ define su variable al compilar el frontend:
 | Historia | Variable | Qué muestra |
 | --- | --- | --- |
 | HU-59 | `VITE_DATOS_ACADEMICOS=true` (predeterminado) | Datos académicos en registro, perfil, inscritos, reportes y la pantalla de inscritos del curso |
-| HU-60 | `VITE_PLAZO_PAGO=true` | Fecha límite de pago y reapertura en la edición del curso |
+| HU-60 | `VITE_PLAZO_PAGO=true` (predeterminado) | Límite de pago en el alta y la edición, y reapertura |
 | HU-61 | `VITE_CONSTANCIAS_DNI=true` | Pestaña «Por DNI» en la consulta de constancias |
 | Rediseño | `VITE_QUITAR_MATERIAL=true` | Botón «Quitar» en «Material del curso» del instructor |
 
@@ -51,6 +51,10 @@ Campos: `gradoAcademico` (`BACHILLER`, `LICENCIATURA`, `MAESTRIA`, `DOCTORADO`),
 ## HU-60 · Fecha límite de pago (SCRUM-270)
 
 Solo aplica a cursos con pago previo que no son grabados.
+`POST /cursos` acepta `limitePago` opcional, con fecha futura y zona horaria.
+El alta sugiere dos horas antes de la hora prevista en la fecha de inicio, en hora de Lima.
+En la edición la sugerencia usa la primera sesión programada. El administrador puede
+cambiar el valor o quitarlo antes del cierre. Ver [API](../API.md#hu-60--plazo-de-pago-y-reapertura).
 
 `GET /cursos` y `GET /cursos/:id` agregan:
 
@@ -70,10 +74,10 @@ Ambas devuelven el curso actualizado.
 Reglas:
 
 - La orden vence en el momento que llegue primero: el plazo desde la inscripción o la fecha límite.
-- Al vencer se libera el cupo de quien no pagó. Una transferencia en revisión conserva el cupo.
+- Al vencer se libera el cupo de quien no pagó. Una transferencia declarada a tiempo conserva el cupo mientras se revisa (`miInscripcion.transferenciaEnRevision`).
 - Con el pago cerrado, `POST /cursos/:id/inscribirme` responde 409 `PAGO_CERRADO`.
 - Al reabrir, quien perdió el cupo puede inscribirse otra vez y recibe una orden nueva.
-- Al aprobar una transferencia se envía el correo de confirmación.
+- Al aprobar una transferencia válida se habilita el acceso y se encola el correo de confirmación de inscripción.
 
 ## HU-61 · Constancias por DNI (SCRUM-279)
 

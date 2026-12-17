@@ -43,7 +43,8 @@ export async function leerReporteCurso(id: string, periodo: PeriodoReporte, limi
     inscripciones as (
       select i.usuario_id as persona, i.inscrito_en,
         (p.inicio is null or i.inscrito_en >= p.inicio) and (p.fin is null or i.inscrito_en < p.fin) as alta,
-        case when i.estado = 'PENDIENTE_PAGO' and t."venceEn" <= now() then 'CANCELADA' else i.estado end as estado
+        case when i.estado = 'PENDIENTE_PAGO' and t."venceEn" <= now()
+          and not "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO') then 'CANCELADA' else i.estado end as estado
       from inscripciones_curso i cross join periodo p
       left join "intentosInscripcion" t on t.id = i."intentoId"
       where i.curso_id = $1
@@ -63,7 +64,7 @@ export async function leerReporteCurso(id: string, periodo: PeriodoReporte, limi
       left join "intentosInscripcion" t on t.id = p."intentoId"
       where p."cursoId" = $1 and (
         (p.estado = 'PAGADO' and (r.inicio is null or p."pagadoEn" >= r.inicio) and (r.fin is null or p."pagadoEn" < r.fin))
-        or (p.estado = 'PENDIENTE' and t.estado <> 'CANCELADA' and (t."venceEn" is null or t."venceEn" > now())
+        or (p.estado = 'PENDIENTE' and t.estado <> 'CANCELADA' and (t."venceEn" is null or t."venceEn" > now() or "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO'))
           and (r.inicio is null or p."creadoEn" >= r.inicio) and (r.fin is null or p."creadoEn" < r.fin))
       )
       group by p."usuarioId"

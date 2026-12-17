@@ -25,7 +25,7 @@ const estaInscrito = (claseId: number, usuarioId: number) =>
 let app: FastifyInstance;
 const usuarios = new Map<string, { id: string; token: string }>();
 const marca = `hu53-${Date.now()}`;
-const llamar = (actor: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => inyectarConLegal(app, { method, url,
+const llamar = (actor: string | null, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: object) => inyectarConLegal(app, { method, url,
   headers: actor ? { authorization: `Bearer ${usuarios.get(actor)!.token}` } : {}, ...(payload ? { payload } : {}) });
 const datos = (cambios: object = {}) => ({ titulo: 'HU53 cobro', instructorId: usuarios.get('docente')!.id,
   horasLectivas: 24, modalidad: 'PRESENCIAL', costo: 150.50, modalidadCobro: 'PREVIO', plazoPagoMinutos: 60,
@@ -738,4 +738,96 @@ test('HU-48: el vencimiento incluye hoy en Lima y una orden no acumula descuento
   assert.equal((await llamar('alumno', 'POST', ruta, { codigo: otro })).statusCode, 409);
   const filas = await pool.query('select codigo,disponibles from cupones where codigo=any($1)', [[codigo, otro, alto]]);
   for (const fila of filas.rows) assert.equal(fila.disponibles, fila.codigo === codigo ? 1 : 2);
+});
+
+test('HU-60: cierre, liberación y reapertura concurrente sin reutilizar una orden vencida', async () => {
+  const limite = new Date(Date.now() + 900000).toISOString();
+  const curso = await crear({ limitePago: limite });
+  const ruta = `/api/cursos/${curso.id}`;
+  assert.equal(Date.parse(curso.plazoPago.limite), Date.parse(limite));
+  await llamar('admin', 'POST', ruta + '/publicar');
+  const reservar = () => llamar('alumno', 'POST', ruta + '/inscribirme', { versionCobro: 1 });
+  const primera = (await reservar()).json();
+  assert.equal(primera.venceEn, limite);
+  const reabrir = () => llamar('admin', 'POST', ruta + '/reabrir-pago', { limite, cuposAdicionales: 2 });
+  assert.equal((await reabrir()).json().code, 'PAGO_NO_CERRADO');
+  const editar = (valor: string | null) => llamar('admin', 'PUT', ruta + '/plazo-pago', { limite: valor });
+  assert.equal((await editar(null)).json().plazoPago, null);
+  const detalle = async () => (await llamar('alumno', 'GET', ruta)).json();
+  const sinLimite = (await detalle()).miInscripcion;
+  assert.equal(Date.parse(sinLimite.venceEn) - Date.parse(sinLimite.inscritoEn), 3600000);
+  const corto = new Date(Date.now() + 600000).toISOString();
+  assert.equal((await editar(corto)).statusCode, 200);
+  assert.equal((await detalle()).miInscripcion.venceEn, corto);
+  // El cierre y el vencimiento de la orden corresponden al mismo instante.
+  await pool.query(`with cierre as (
+    update cursos set "limitePago"=now()-interval '1 second' where id=$1 returning "limitePago"
+  ) update "intentosInscripcion" set "venceEn"=cierre."limitePago" from cierre where id=$2`, [curso.id, primera.intentoId]);
+  const cerrado = await detalle();
+  assert.equal(cerrado.plazoPago.cerrado, true);
+  assert.equal(cerrado.plazoPago.cupoLiberado, true);
+  assert.equal(cerrado.cuposDisponibles, 1);
+  assert.equal((await llamar('otro','GET',ruta)).json().plazoPago.cupoLiberado, false);
+  assert.equal((await editar(null)).json().code, 'PAGO_CERRADO');
+  assert.equal((await reservar()).json().code, 'PAGO_CERRADO');
+  const cambios = await Promise.all([reabrir(), reabrir()]);
+  assert.deepEqual(cambios.map(c => c.statusCode).sort(), [200, 409]);
+  assert.equal((await detalle()).cupos, 3);
+  const nueva = await reservar();
+  assert.equal(nueva.statusCode, 201, nueva.body);
+  assert.notEqual(nueva.json().pagoId, primera.pagoId);
+  assert.equal(nueva.json().venceEn, limite);
+  assert.equal((await llamar('alumno','GET',`/api/pagos/${nueva.json().pagoId}`)).json().exigible, true);
+  assert.equal((await llamar('alumno','GET',`/api/pagos/${primera.pagoId}`)).json().exigible, false);
+});
+
+test('HU-60: solo ADMIN, fecha futura con zona y límites solo para pago previo con sesiones', async () => {
+  const limite = '2099-05-02T12:00:00-05:00';
+  const curso = await crear();
+  const ruta = `/api/cursos/${curso.id}`;
+  for (const actor of ['docente', 'alumno']) {
+    assert.equal((await llamar(actor, 'PUT', ruta + '/plazo-pago', { limite })).statusCode, 403);
+    assert.equal((await llamar(actor, 'POST', ruta + '/reabrir-pago', { limite, cuposAdicionales: 1 })).statusCode, 403);
+  }
+  for (const fecha of ['2000-01-01T00:00:00Z', '2099-05-02T12:00:00']) {
+    const respuesta = await llamar('admin','PUT',ruta + '/plazo-pago',{ limite: fecha });
+    assert.equal(respuesta.statusCode,422);
+    assert.ok(respuesta.json().fields.limite);
+  }
+  for (const cantidad of [-1, 1.5, 1001]) {
+    const respuesta = await llamar('admin','POST',ruta + '/reabrir-pago',{ limite, cuposAdicionales: cantidad });
+    assert.equal(respuesta.statusCode,422);
+    assert.ok(respuesta.json().fields.cuposAdicionales);
+  }
+  assert.equal((await llamar('admin','PUT',ruta + '/plazo-pago',{ limite })).statusCode,200);
+  await llamar('admin','POST',ruta + '/publicar');
+  const reserva = (await llamar('alumno','POST',ruta + '/inscribirme',{ versionCobro: 1 })).json();
+  assert.ok(Date.parse(reserva.venceEn) < Date.now() + 3601000);
+  for (const cambios of [{ modalidad: 'GRABADO' }, { modalidadCobro: 'CERTIFICADO', plazoPagoMinutos: null },
+    { modalidadCobro: 'GRATUITO', costo: 0, plazoPagoMinutos: null }]) {
+    assert.equal((await llamar('admin','POST','/api/cursos',datos({ ...cambios, limitePago: limite }))).statusCode,422);
+    const otro = await crear(cambios);
+    assert.equal(otro.plazoPago, null);
+    const rechazo = await llamar('admin','PUT',`/api/cursos/${otro.id}/plazo-pago`,{ limite });
+    assert.equal(rechazo.json().code, cambios.modalidad ? 'CURSO_GRABADO' : 'SIN_PAGO_PREVIO');
+  }
+});
+
+test('HU-60: el paquete comparte el primer vencimiento y respeta el plazo original al quitar límites', async () => {
+  const corto = new Date(Date.now() + 300000).toISOString();
+  const largo = new Date(Date.now() + 600000).toISOString();
+  const cursos = [await cursoPromocion({ limitePago: corto }), await cursoPromocion({ limitePago: largo })];
+  const compra = await llamar('alumno', 'POST', await ofrecerPaquete(cursos), {});
+  assert.equal(compra.statusCode, 200, compra.body);
+  const vencimientos = () => Promise.all(cursos.map(async id =>
+    (await llamar('alumno', 'GET', '/api/cursos/' + id)).json().miInscripcion.venceEn));
+  assert.deepEqual(await vencimientos(), [corto, corto]);
+  for (const id of cursos) {
+    const cambio = await llamar('admin', 'PUT', '/api/cursos/' + id + '/plazo-pago', { limite: null });
+    assert.equal(cambio.statusCode, 200, cambio.body);
+    const fechas = await vencimientos();
+    assert.equal(fechas[0], fechas[1]);
+    if (id === cursos[0]) assert.equal(fechas[0], largo);
+    else assert.ok(Date.parse(fechas[0]) > Date.parse(largo));
+  }
 });

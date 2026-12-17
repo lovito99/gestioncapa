@@ -10,7 +10,7 @@ export const capacidades = {
   /** HU-59 está integrada. Se puede desactivar para servidores anteriores. */
   datosAcademicos: demo || import.meta.env.VITE_DATOS_ACADEMICOS !== 'false',
   /** HU-60 */
-  plazoPago: activa(import.meta.env.VITE_PLAZO_PAGO),
+  plazoPago: demo || import.meta.env.VITE_PLAZO_PAGO !== 'false',
   /** HU-61 */
   constanciasDni: activa(import.meta.env.VITE_CONSTANCIAS_DNI),
   /** Rediseño · «Quitar» en «Material del curso» del instructor */

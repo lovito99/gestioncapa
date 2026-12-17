@@ -73,6 +73,7 @@ export function crearInscripcionService({ repositorio, configuracion }: Inscripc
     if (inscripcion && inscripcion.estado !== "CANCELADA") {
       return inscripcion.estado === "TERMINADO" ? "YA_TERMINADO" : inscripcion.estado === "PENDIENTE_PAGO" ? "YA_PENDIENTE" : "YA_INSCRITO";
     }
+    if (curso.pagoCerrado) return { codigo: "PAGO_CERRADO", estado: 409, mensaje: "El plazo de pago del curso terminó." };
     if (curso.estadoConvocatoria === 'POSTERGADA' || curso.estadoConvocatoria === 'CANCELADA') {
       return { codigo: 'CONVOCATORIA_SUSPENDIDA', estado: 409, mensaje: 'La convocatoria está suspendida y no admite inscripciones.' };
     }

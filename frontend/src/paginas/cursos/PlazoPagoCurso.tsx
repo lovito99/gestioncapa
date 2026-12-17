@@ -7,7 +7,7 @@ import { Campo } from '@/components/ui/Campo'
 import { Dialogo } from '@/components/ui/Dialogo'
 import { Entrada } from '@/components/ui/Entrada'
 import { esApiError, mensajeDeError } from '@/lib/api'
-import { aIsoLima, deIsoLima, limiteSugerido, textoLimite } from '@/lib/plazoPago'
+import { aIsoLima, deIsoLima, limiteFuturo, limiteSugerido, textoLimite } from '@/lib/plazoPago'
 import { cursos, type DetalleCurso } from '@/servicios/cursos'
 
 const tarjeta = 'flex flex-col gap-4 rounded-xl border border-line bg-white p-4 shadow-[0_1px_1px_rgba(0,0,0,0.05)] sm:p-6'
@@ -70,7 +70,7 @@ function FechaLimite({ curso }: { curso: DetalleCurso }) {
     }
     if (!fecha || !hora) return cambiarErrorLocal('Completa la fecha y la hora límite.')
     const limite = aIsoLima(fecha, hora)
-    if (Date.parse(limite) <= Date.now()) return cambiarErrorLocal(FUTURA)
+    if (!limiteFuturo(limite)) return cambiarErrorLocal(FUTURA)
     cambiarErrorLocal('')
     guardar.mutate(limite)
   }
@@ -140,7 +140,7 @@ function ReabrirPago({ curso, onCerrar }: { curso: DetalleCurso; onCerrar: () =>
     const cuposAdicionales = Number(cupos)
     const limite = fecha && hora ? aIsoLima(fecha, hora) : ''
     const nuevos = {
-      ...(!limite ? { limite: 'Ingresa la nueva fecha y hora límite.' } : Date.parse(limite) <= Date.now() && { limite: FUTURA }),
+      ...(!limite ? { limite: 'Ingresa la nueva fecha y hora límite.' } : !limiteFuturo(limite) && { limite: FUTURA }),
       ...((!cupos.trim() || !Number.isInteger(cuposAdicionales) || cuposAdicionales < 0 || cuposAdicionales > 1000)
         && { cuposAdicionales: 'Ingresa un número entero de 0 a 1000.' }),
     }

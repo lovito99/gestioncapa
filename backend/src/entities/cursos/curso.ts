@@ -5,7 +5,10 @@ export type ModalidadCobro = (typeof modalidadesCobro)[number];
 export const tiposPrecio = ["COLEGIADO", "GENERAL"] as const;
 export type TipoPrecio = (typeof tiposPrecio)[number];
 
+export type PlazoPago = { limite: string; cerrado: boolean; cupoLiberado: boolean };
+
 export type Curso = {
+  plazoPago?: PlazoPago | null;
   modalidadCobro: ModalidadCobro | null; plazoPagoMinutos: number | null; versionCobro: number;
   precioGeneral: number | null;
   id: string; instructorId: string; instructorNombre: string;
@@ -20,9 +23,10 @@ export type Curso = {
 };
 
 /** Condiciones del curso que decide una inscripción, leídas con el curso bloqueado. */
-export type OfertaCurso = Pick<Curso, "estado" | "cupos" | "costo" | "precioGeneral" | "modalidadCobro" | "plazoPagoMinutos" | "versionCobro" | "estadoConvocatoria"> & { previoPendiente?: string | null };
+export type OfertaCurso = Pick<Curso, "estado" | "cupos" | "costo" | "precioGeneral" | "modalidadCobro" | "plazoPagoMinutos" | "versionCobro" | "estadoConvocatoria"> & { pagoCerrado?: boolean; previoPendiente?: string | null };
 
 export type NuevoCurso = {
+  limitePago?: string | null | undefined;
   titulo: string; descripcion: string; instructorId: string; categoria: string; etiquetas?: string[] | undefined;
   fechaInicio: string | null; fechaFin: string | null; horasLectivas: number; modalidad: ModalidadCurso;
   costo: number; cupos: number; tipoCertificado: "PARTICIPACION" | "APROBACION"; notaMinima: number;

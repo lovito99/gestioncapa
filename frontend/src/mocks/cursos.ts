@@ -112,7 +112,7 @@ function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
   const modalidad = modalidadDerivada(sesiones.filter(s => s.estado === 'PROGRAMADA').map(s => s.modalidad), curso.modalidad)
   const instructor = inscripcionesCerradas(curso) ? usuarios.find(u => u.id === curso.instructorId) : null
   return { ...curso, instructorContacto: instructor ? { correo: instructor.email, celular: instructor.celular ?? null } : null,plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
-    miInscripcion: pago ? { intentoId: pago.id, modalidadCobro: modalidadCobroDe(curso), importeCentimos: pago.importeCentimos, moneda: 'PEN', plazoPagoMinutos: curso.plazoPagoMinutos ?? null,
+    miInscripcion: pago ? { transferenciaEnRevision: pago.transferencias.some(t => t.estado === 'DECLARADO'), intentoId: pago.id, modalidadCobro: modalidadCobroDe(curso), importeCentimos: pago.importeCentimos, moneda: 'PEN', plazoPagoMinutos: curso.plazoPagoMinutos ?? null,
       inscritoEn: new Date().toISOString(), venceEn: pago.venceEn ?? null, pagoId: pago.id, estado: estadoInscripcion ?? 'EN_CURSO', estadoFinanciero: pago.estado === 'PAGADO' ? 'PAGADO' : 'PENDIENTE' } : null,
     accesoContenido: estadoInscripcion === 'PENDIENTE_PAGO' ? false : curso.accesoContenido }
 }
@@ -466,7 +466,8 @@ export const handlersCursos = [
     const datos = entrada.data
     if ((datos.modalidadCobro === 'GRATUITO') !== (datos.costo === 0) || (datos.modalidadCobro === 'PREVIO') !== (datos.plazoPagoMinutos !== null)) return error(422, 'Revisa el importe y el plazo.')
     if (curso.estado === 'CERRADO' || datos.versionCobro !== (curso.versionCobro ?? 1)) return error(409, 'El curso está cerrado o sus condiciones cambiaron.')
-    Object.assign(curso, datos, { versionCobro: datos.versionCobro + 1 })
+    if (datos.modalidadCobro !== 'PREVIO') limitesPago.delete(curso.id)
+    Object.assign(curso, datos, { versionCobro: datos.versionCobro + 1, plazoPago: plazoPagoDemo(curso.id) })
     return HttpResponse.json(curso)
   }),
   http.put(`${API}/cursos/:id/plazo-pago`, async ({ request, params }) => {
@@ -483,7 +484,7 @@ export const handlersCursos = [
     else limitesPago.delete(curso.id)
     for (const usuarioId of inscripcionesCursosDemo.get(curso.id) ?? []) {
       const pago = pagoDeInscripcion(curso.id, usuarioId)
-      if (pago?.estado === 'PENDIENTE') pago.venceEn = datos.data.limite ?? pago.venceEn
+      if (pago?.estado === 'PENDIENTE') pago.venceEn = vencimientoMasProximo(pago.venceOriginal, datos.data.limite ?? undefined)
     }
     return HttpResponse.json(disponibilidad(curso, auth.usuario!.id))
   }),
@@ -565,8 +566,12 @@ export const handlersCursos = [
   }),
   http.post(`${API}/cursos`, async ({ request }) => {
     const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
-    const { portada: entradaPortada, ...cuerpo } = await request.json() as Record<string, unknown>
+    const { portada: entradaPortada, limitePago, ...cuerpo } = await request.json() as Record<string, unknown>
     const datos = esquema.safeParse(cuerpo)
+    const limite = fechaLimite.nullish().safeParse(limitePago)
+    if (!limite.success || (limite.data && (cuerpo.modalidad === 'GRABADO' || cuerpo.modalidadCobro !== 'PREVIO'))) {
+      return errorCampos({ limitePago: 'Indica una fecha futura para un curso con sesiones y pago previo.' })
+    }
     if (!datos.success) return error(422, 'Completa los campos obligatorios: horas mayores que cero, certificado y al menos un módulo.')
     const portada = entradaPortada === undefined ? { url: null } : validarPortada(entradaPortada)
     if ('fallo' in portada) return portada.fallo
@@ -577,7 +582,8 @@ export const handlersCursos = [
     if (curso.etiquetas && !categorias.has(curso.categoria)) return error(422, 'Selecciona una categoría disponible.')
     categorias.add(curso.categoria)
     cursosSimulados.push(curso)
-    return HttpResponse.json(curso, { status: 201 })
+    if (limite.data) limitesPago.set(curso.id, limite.data)
+    return HttpResponse.json({ ...curso, plazoPago: plazoPagoDemo(curso.id) }, { status: 201 })
   }),
   http.put(`${API}/cursos/:id`, async ({ request, params }) => {
     const rol = acceso(request, ['ADMIN']); if (rol.fallo) return rol.fallo

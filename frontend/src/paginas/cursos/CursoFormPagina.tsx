@@ -17,6 +17,7 @@ import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { Etiqueta, EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { limiteFuturo, limiteSugerido, proximaConsultaPlazo } from '@/lib/plazoPago'
 import { capacidades } from '@/lib/capacidades'
 import { cn } from '@/lib/cn'
 import { fechaCorta, rangoHorario } from '@/lib/formato'
@@ -100,7 +101,7 @@ const FRASES: Record<string, string> = {
   horasLectivas: 'revisa las horas lectivas', cupos: 'revisa los cupos', tipoCertificado: 'falta el tipo de certificado',
   notaMinima: 'revisa la nota mínima', modalidadCobro: 'falta la modalidad de cobro', costo: 'falta el precio para colegiados',
   precioGeneral: 'falta el precio general', plazoPagoMinutos: 'falta el plazo para pagar', modulos: 'revisa los módulos',
-  minimo: 'revisa el cupo mínimo', corte: 'revisa la fecha de corte',
+  limitePago: 'revisa la fecha límite de pago', minimo: 'revisa el cupo mínimo', corte: 'revisa la fecha de corte',
 }
 function resumenErrores(campos: string[], portadaPesada: boolean) {
   const frases = campos.map((c) => (c === 'portada' ? (portadaPesada ? 'la imagen de portada supera 1 MB' : 'revisa la imagen de portada') : FRASES[c] ?? `revisa «${c}»`))
@@ -169,7 +170,8 @@ function SesionesCurso({ curso }: { curso: DetalleCurso }) {
 /** 2.1 Nuevo curso y 2.2 / 2.3 Editar curso (borrador o publicado), según haya `:id`. */
 export function CursoFormPagina() {
   const { id } = useParams()
-  const curso = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id!), enabled: !!id })
+  const curso = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id!), enabled: !!id,
+    refetchInterval: consulta => proximaConsultaPlazo(consulta.state.data) })
 
   if (id && curso.isPending) return <Cargando texto="Cargando curso…" />
   if (id && curso.isError)
@@ -184,6 +186,9 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
   const [modulos, cambiarModulos] = useState<ModuloBorrador[]>(() => modulosDe(curso))
   const [modalidadNueva, cambiarModalidadNueva] = useState<'PRESENCIAL' | 'GRABADO'>('PRESENCIAL')
   const [minimo, cambiarMinimo] = useState('1')
+  const [horaPrevista, cambiarHoraPrevista] = useState('')
+  const [limiteManual, cambiarLimiteManual] = useState<string>()
+  const [errorLimite, cambiarErrorLimite] = useState('')
   const [corte, cambiarCorte] = useState('')
   const [erroresConvocatoria, cambiarErroresConvocatoria] = useState<{ minimo?: string; corte?: string }>({})
   const [errorModulos, cambiarErrorModulos] = useState('')
@@ -204,8 +209,14 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
   } = useForm<Formulario>({ resolver: zodResolver(esquema), defaultValues: valoresDe(curso) })
   // La vista previa de la portada por defecto cambia con el nombre y la categoría
   const [titulo, categoria, inicio, etiquetas] = useWatch({ control, name: ['titulo', 'categoria', 'fechaInicio', 'etiquetas'] })
-  const sugerencia = z.iso.date().safeParse(inicio).success ? new Date(`${inicio}T00:00:00Z`) : null
+  const inicioValido = z.iso.date().safeParse(inicio).success
+  const sugerencia = inicioValido ? new Date(`${inicio}T00:00:00Z`) : null
   sugerencia?.setUTCDate(sugerencia.getUTCDate() - 3)
+  const configurarPago = !curso && capacidades.plazoPago && cobro.modalidadCobro === 'PREVIO' && modalidadNueva !== 'GRABADO'
+  const sugerido = inicioValido && horaPrevista
+    ? horaLima(limiteSugerido([{ fecha: inicio, horaInicio: horaPrevista, estado: 'PROGRAMADA' }])) : ''
+  const limiteLocal = limiteManual ?? sugerido
+  const limitePago = configurarPago && limiteLocal ? `${limiteLocal}:00-05:00` : null
   const configurarCupo = !curso && modalidadNueva !== 'GRABADO' && !modoDemoActivo
 
   const modulosGuardados = modulosDe(curso)
@@ -235,6 +246,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
         costo: condiciones.modalidadCobro === 'GRATUITO' ? 0 : condiciones.costo,
         ...(curso && curso.precioGeneral == null ? {} : precioGeneralParaEnviar(condiciones)),
         plazoPagoMinutos: condiciones.plazoPagoMinutos,
+        ...(limitePago && { limitePago }),
         ...(configurarCupo && { cupoMinimo: Number(minimo), fechaCorte: corte || null }),
         modulos: modulos.map(({ id, titulo: nombre }) => ({ id, titulo: nombre.trim() })),
       }
@@ -260,6 +272,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
       if (!esApiError(error)) return
       for (const [campo, mensaje] of Object.entries(error.fields)) {
         if (campo in esquema.shape) setError(campo as keyof Formulario, { message: mensaje })
+        if (campo === 'limitePago') cambiarErrorLimite(mensaje)
         if (campo === 'portada') cambiarErrorPortada(mensaje)
         if (campo === 'precioGeneral' || campo === 'costo') cambiarErroresCobro((e) => ({ ...e, [campo]: mensaje }))
       }
@@ -289,6 +302,8 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
 
   /** Lo que no valida zod: módulos y, en un curso nuevo, la sección «Cobro». */
   const validarExtra = () => {
+    const limiteInvalido = limitePago !== null && !limiteFuturo(limitePago)
+    cambiarErrorLimite(limiteInvalido ? 'La fecha límite debe ser posterior a este momento.' : '')
     const nuevosCobro = curso ? {} : validarCobro(cobro)
     cambiarErroresCobro(nuevosCobro)
     const mensaje =
@@ -298,7 +313,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
           ? 'Escribe el nombre de cada módulo.'
           : ''
     cambiarErrorModulos(mensaje)
-    return !mensaje && Object.keys(nuevosCobro).length === 0 && !errorPortada
+    return !limiteInvalido && !mensaje && Object.keys(nuevosCobro).length === 0 && !errorPortada
   }
   const enviar = (publicar: boolean) => {
     if (soloClasificacion && categoria) return (evento?: FormEvent) => {
@@ -324,6 +339,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
 
   const camposConError = [
     ...Object.keys(errors),
+    ...(configurarPago && errorLimite ? ['limitePago'] : []),
     ...(errorPortada ? ['portada'] : []),
     ...Object.keys(erroresCobro),
     ...(errorModulos ? ['modulos'] : []),
@@ -485,6 +501,22 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
               }}
               errores={erroresCobro}
             />
+            {configurarPago && <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <Campo etiqueta="Hora prevista de la primera sesión" ayuda="Usa la fecha de inicio para sugerir un cierre dos horas antes.">
+                <Entrada type="time" value={horaPrevista} onChange={evento => cambiarHoraPrevista(evento.target.value)} />
+              </Campo>
+              <Campo etiqueta="Fecha y hora límite de pago" error={errorLimite}
+                ayuda="Hora de Lima. Si la dejas vacía, solo se aplica el plazo individual.">
+                <Entrada type="datetime-local" value={limiteLocal} estado={errorLimite ? 'error' : 'normal'}
+                  onChange={evento => { cambiarLimiteManual(evento.target.value); cambiarErrorLimite('') }} />
+              </Campo>
+              {sugerido && limiteManual !== undefined && <Boton variante="secundario" onClick={() => {
+                cambiarLimiteManual(undefined)
+                cambiarErrorLimite('')
+              }}>Usar sugerido</Boton>}
+            </div>}
+            {capacidades.plazoPago && modalidadNueva === 'GRABADO' && cobro.modalidadCobro === 'PREVIO' &&
+              <p className="text-sm text-muted">Puedes pagar un curso grabado en cualquier momento. Cada reserva tiene su propio plazo.</p>}
           </fieldset>
         )}
       </form>

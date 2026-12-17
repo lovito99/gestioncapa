@@ -14,7 +14,7 @@ historias:
   - id: HU-60
     jira: SCRUM-270
     titulo: Fecha límite de pago y reapertura
-    estado: frontend-pendiente-backend
+    estado: implementada-pendiente-build
     especificacion: hu-60/SPEC.md
     plan: hu-60/plan.md
     seguimiento: hu-60/todo.md

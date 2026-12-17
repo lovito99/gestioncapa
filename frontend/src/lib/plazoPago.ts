@@ -24,3 +24,17 @@ export function limiteSugerido(sesiones: { fecha: string; horaInicio: string; es
     .map((s) => Date.parse(aIsoLima(s.fecha, s.horaInicio))).sort((a, b) => a - b)[0]
   return primera === undefined ? null : new Date(primera - 2 * 3600000).toISOString()
 }
+
+export function limiteFuturo(limite: string) {
+  return Date.parse(limite) > Date.now()
+}
+
+/** Reconsulta al vencer el plazo visible. El servidor decide si se liberó el cupo. */
+export function proximaConsultaPlazo(curso?: DetalleCurso) {
+  if (!curso?.plazoPago || curso.plazoPago.cerrado) return false
+  const reserva = curso.miInscripcion
+  const vence = reserva?.estado === 'PENDIENTE_PAGO' && !reserva.transferenciaEnRevision
+    ? reserva.venceEn ?? curso.plazoPago.limite : curso.plazoPago.limite
+  const faltan = Date.parse(vence) - Date.now()
+  return faltan > 0 ? Math.min(faltan + 100, 2147483647) : false
+}

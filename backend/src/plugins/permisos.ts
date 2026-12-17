@@ -125,6 +125,8 @@ export const permisos: Permiso[] = [
   { metodo: "GET", ruta: "/api/cursos", acceso: ["ADMIN", "INSTRUCTOR"] },
   { metodo: "GET", ruta: "/api/cursos/instructores", acceso: ["ADMIN"] },
   { metodo: "POST", ruta: "/api/cursos", acceso: ["ADMIN"], critica: true },
+  { metodo: 'PUT', ruta: '/api/cursos/:id/plazo-pago', acceso: ['ADMIN'], critica: true },
+  { metodo: 'POST', ruta: '/api/cursos/:id/reabrir-pago', acceso: ['ADMIN'], critica: true },
   { metodo: 'PATCH', ruta: '/api/cursos/:id/cobro', acceso: ['ADMIN'], critica: true },
   { metodo: "GET", ruta: "/api/catalogo/cursos", acceso: "autenticado" },
   { metodo: "GET", ruta: "/api/cursos/:id/inscritos", acceso: ["ADMIN", "INSTRUCTOR"] },
