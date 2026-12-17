@@ -28,7 +28,9 @@ export type Curso = {
   miPrecio?: MiPrecio | null;
   /** HU-60: fecha límite de pago del curso; `cupoLiberado` indica que quien consulta lo perdió al vencer. */
   plazoPago?: PlazoPago | null;
-  /** Figma 14/12: «Inscripciones hasta» (ISO); sin definir se usa el inicio del curso. */
+  /** HU-65. La fecha efectiva puede provenir de la primera sesión programada. */
+  cierreConfigurado?: string | null;
+  inscripcionesCerradas?: boolean;
   cierreInscripciones?: string | null;
   /** Se envía cuando las inscripciones cerraron, para escribirle al instructor. */
   instructorContacto?: { correo: string; celular: string | null } | null;
@@ -171,6 +173,8 @@ export const cursos = {
   obtener: async (id: string) => conValoresNuevos((await api.get<DetalleCurso>(`/cursos/${id}`)).data),
   instructores: async () => (await api.get<{ id: string; nombre: string }[]>('/cursos/instructores')).data,
   crear: async (entrada: CursoEntrada & { portada?: PortadaEntrada }) => conValoresNuevos((await api.post<DetalleCurso>('/cursos', entrada)).data),
+  guardarCierre: async (id: string, cierreInscripciones: string | null) =>
+    conValoresNuevos((await api.put<DetalleCurso>(`/cursos/${id}`, { cierreInscripciones })).data),
   actualizar: async (id: string, entrada: CursoEntrada) => conValoresNuevos((await api.put<DetalleCurso>(`/cursos/${id}`, entrada)).data),
   quitarMaterial: async (id: string, moduloId: string, materialId: string) => { await api.delete(`/cursos/${id}/modulos/${moduloId}/materiales/${materialId}`) },
   publicar: async (id: string) => conValoresNuevos((await api.post<DetalleCurso>(`/cursos/${id}/publicar`)).data),

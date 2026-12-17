@@ -125,7 +125,7 @@ El frontend ya tiene estas pantallas con datos simulados. Su contrato completo e
 [pantallas del Figma](esp/pantallas-figma.md). Rutas que faltan en el backend:
 
 - `POST /auth/registro`: crear cuenta de agremiado.
-- `PUT /cursos/:id` y `DELETE /cursos/:id/modulos/:moduloId/materiales/:materialId`: editar curso.
+- Edición general de cursos y `DELETE /cursos/:id/modulos/:moduloId/materiales/:materialId`. El `PUT` de HU-65 solo modifica el cierre de inscripciones.
 - `cursoId` obligatorio en `POST`/`PUT /clases`, y `curso` en `Clase`: las clases como sesiones del curso.
 - `GET /cursos/:id/cierre`, `POST /cursos/:id/cerrar` y `GET /cursos/:id/certificados` (SCRUM-171).
 - `POST /certificados/:codigo/anular` y `POST /certificados/:codigo/corregir` (SCRUM-171).
@@ -352,6 +352,41 @@ documento (o las horas del curso para certificados históricos sin instantánea)
 El año de emisión corresponde a `America/Lima`. El filtro anual se aplica en la
 interfaz; el PDF contiene el total y todos los años. Ver [HU-34](esp/horasAcumuladas.md).
 
+# HU-65 — Cierre de inscripciones e inscripción tardía
+
+Aplicar la migración `0066-inscripcionTardia.sql`. En la interfaz se usa la hora
+de Lima. La API recibe una fecha y hora ISO con zona o `null`. El instante de
+cierre ya queda fuera de plazo. Si falta la fecha explícita se toma el inicio
+de la primera sesión programada, incluso tras reprogramar o cancelar sesiones.
+Sin fecha ni sesiones se admite la inscripción directa.
+
+| Ruta | Acceso y contrato |
+| --- | --- |
+| `POST /api/cursos` | ADMIN puede incluir `cierreInscripciones` al crear el curso. |
+| `PUT /api/cursos/:id` | ADMIN envía solo `{ cierreInscripciones }` en borrador o publicado. Con `null` vuelve al cierre automático. Devuelve el detalle. |
+| `GET /api/cursos/:id` | El detalle privado incluye `cierreConfigurado`, `cierreInscripciones` efectivo e `inscripcionesCerradas`. Desde el cierre incluye `instructorContacto` con `correo` y `celular`. |
+| `POST /api/cursos/:id/inscribirme` | Una nueva alta fuera de plazo devuelve 409 `INSCRIPCIONES_CERRADAS`. Se conserva la consulta idempotente del alta vigente. |
+| `GET /api/cursos/:id/inscripcion-tardia?dni=12345678` | DNI exacto de ocho dígitos. Devuelve `id`, `nombre`, `dniParcial`, `habilitado`, `inscrito` y `faltasAnteriores`. |
+| `POST /api/cursos/:id/inscripcion-tardia` | Recibe `{ agremiadoId, motivo }`. Devuelve 201 con `estado` igual a `EN_CURSO` o `PENDIENTE_PAGO`. |
+| `POST /api/cursos/:id/inscripcion-tardia/justificaciones` | Recibe `{ agremiadoId, claseId, motivo }` y devuelve 201 con `estado` igual a `JUSTIFICADA`. |
+
+Solo el instructor asignado y ADMIN acceden a las rutas de inscripción tardía.
+La búsqueda y el alta requieren un curso publicado con inscripciones cerradas.
+Los identificadores son cadenas de dígitos. El motivo debe tener entre 1 y
+500 caracteres tras quitar espacios exteriores. La transacción registra el intento,
+autor, fecha, motivo y sobrecupo en `inscripcionesTardias`. Solo ADMIN puede
+superar el aforo. Se comprueban padrón y vínculo, curso previo, convocatoria y
+reglas de cobro. Si venció el plazo de pago se debe reabrir por HU-60. En pago
+previo la orden pertenece al colegiado y el correo se encola al confirmar su pago.
+
+Las sesiones anteriores al alta sin asistencia cuentan como faltas. El instructor
+puede justificarlas hasta 48 horas después del fin de la sesión. Después solo
+puede hacerlo ADMIN. La evaluación del curso bloquea los cambios. Se registran
+autor, fecha, IP y motivo. El campo opcional `justificacionesMaximas` de
+`PUT /api/cursos/:id/requisitos/configuracion` admite de 0 a 20, con valor inicial 1.
+Solo las primeras faltas justificadas en orden de sesión hasta ese tope se
+excluyen del denominador. Ninguna agrega horas ni presencias.
+
 # HU-53 — Cobro de cursos
 
 La creación y las respuestas comerciales añaden `modalidadCobro`
@@ -563,7 +598,7 @@ del certificado; una asistencia QR previa se conserva. Detalle y evidencia:
 | Cierre y constancias | Cursos `PRESENCIAL`, `VIRTUAL` e `HIBRIDA`; `GRABADO` → 409 `CURSO_GRABADO` |
 
 Las respuestas de clases añaden `modalidad`. El backend no tiene edición general del curso
-(`PUT /api/cursos/:id` sigue pendiente): la modalidad planificada se fija al crear; la demo
+y la modalidad planificada se fija al crear. La demo
 rechaza con 422 `MODALIDAD_CALCULADA` cambiarla a mano cuando hay sesiones programadas.
 
 ## HU-39 — QR personal y asistencia en la puerta
@@ -718,7 +753,7 @@ si falta se usa `costo`), `modalidadCobro`, `plazoPagoMinutos`, `versionCobro` y
 
 - El backend real guarda `precioGeneral` en `POST /api/cursos` y
   `PATCH /api/cursos/:id/cobro`. El formulario de creación envía ambos importes,
-  incluso cuando coinciden. `PUT /api/cursos/:id` sigue siendo parte de la simulación.
+  incluso cuando coinciden. La edición de importes por `PUT /api/cursos/:id` solo está en la simulación.
   En el catálogo real, `null` indica que la tarifa general está por configurar.
 - `GET /api/cursos/:id` añade `miPrecio` para el agremiado:
   `{ tipo: "COLEGIADO"|"GENERAL", importe, dniParcial: "•••• 5678"|null, enPadron }`.

@@ -38,7 +38,7 @@ async function crear(cambios: object = {}) {
 let retirarPadron: (() => Promise<void>) | undefined;
 before(async () => {
   await migrar(pool); app = await buildApp();
-  for (const [nombre, role] of [['admin', 'admin'], ['docente', 'instructor'], ['alumno', 'agremiado'], ['otro', 'agremiado']]) {
+  for (const [nombre, role] of [['admin', 'admin'], ['docente', 'instructor'], ['ajeno', 'instructor'], ['alumno', 'agremiado'], ['otro', 'agremiado']]) {
     const persona = (await pool.query<{ id: string }>("insert into users(name,email,password_hash,role) values($1,$2,'sin-acceso',$3) returning id::text", [nombre, `${marca}-${nombre}@prueba.local`, role])).rows[0]!;
     usuarios.set(nombre!, { id: persona.id, token: app.jwt.sign({ sub: persona.id }) });
   }
@@ -830,4 +830,124 @@ test('HU-60: el paquete comparte el primer vencimiento y respeta el plazo origin
     if (id === cursos[0]) assert.equal(fechas[0], largo);
     else assert.ok(Date.parse(fechas[0]) > Date.parse(largo));
   }
+});
+
+const pasado = '2020-01-01T00:00:00-05:00';
+const futuro = '2099-01-01T00:00:00-05:00';
+const alumnoId = () => usuarios.get('alumno')!.id;
+const gratuita = { costo: 0, modalidadCobro: 'GRATUITO', plazoPagoMinutos: null };
+
+test('HU-65: cierre automático en Lima, contacto privado y edición sin congelar la primera sesión', async () => {
+  const id = await cursoPromocion(gratuita);
+  const ruta = '/api/cursos/' + id;
+  const detalle = async () => (await llamar('alumno', 'GET', ruta)).json();
+  const editar = (cierreInscripciones: string | null) => llamar('admin', 'PUT', ruta, { cierreInscripciones });
+  assert.equal((await detalle()).cierreInscripciones, null);
+  await pool.query(`insert into classes(curso_id,nombre,instructor_id,fecha,hora_inicio,hora_fin,lugar,estado)
+    select id,'Primera',instructor_id,'2020-01-03','08:30','10:00','Local','PROGRAMADA' from cursos where id=$1
+    union all select id,'Cancelada',instructor_id,date '2019-01-01',time '08:30',time '10:00','Local','CANCELADA' from cursos where id=$1`, [id]);
+  const cerrado = await detalle();
+  assert.equal(cerrado.cierreInscripciones, '2020-01-03T13:30:00.000Z');
+  assert.equal(cerrado.cierreConfigurado, null);
+  assert.equal(cerrado.instructorContacto.correo, marca + '-docente@prueba.local');
+  assert.equal((await llamar('alumno','POST',ruta+'/inscribirme')).json().code, 'INSCRIPCIONES_CERRADAS');
+  assert.equal((await llamar('docente','PUT',ruta,{ cierreInscripciones: futuro })).statusCode, 403);
+  assert.equal((await editar('2028-01-01')).statusCode, 422);
+  assert.equal((await editar(futuro)).statusCode, 200);
+  assert.equal((await detalle()).instructorContacto, undefined);
+  assert.equal((await llamar('alumno','POST',ruta+'/inscribirme')).statusCode, 201);
+  assert.equal((await editar(null)).json().cierreInscripciones, cerrado.cierreInscripciones);
+  assert.equal((await llamar('alumno','POST',ruta+'/inscribirme')).statusCode, 200);
+});
+
+test('HU-65: DNI, autorización, motivo, duplicados, aforo y confirmación de inscripción tardía', async () => {
+  const id = await cursoPromocion({ ...gratuita, cierreInscripciones: pasado });
+  const ruta = '/api/cursos/' + id + '/inscripcion-tardia';
+  const buscar = ruta + '?dni=' + alumnoId().padStart(8,'0');
+  const entrada = { agremiadoId: alumnoId(), motivo: ' Comisión de servicio ' };
+  for (const actor of ['ajeno','alumno']) {
+    assert.equal((await llamar(actor,'GET',buscar)).statusCode, 403);
+    assert.equal((await llamar(actor,'POST',ruta,entrada)).statusCode, 403);
+  }
+  const persona = await llamar('docente','GET',buscar);
+  assert.equal(persona.statusCode, 200, persona.body);
+  assert.equal(persona.json().id, alumnoId());
+  assert.equal(persona.json().habilitado, true);
+  assert.equal(persona.json().dni, undefined);
+  assert.match(persona.headers['cache-control'] as string, /no-store/);
+  assert.equal((await llamar('admin','GET',ruta+'?dni=123')).statusCode, 422);
+  assert.equal((await llamar('admin','GET',ruta+'?dni=99999999')).statusCode, 404);
+  assert.equal((await llamar('docente','POST',ruta,{...entrada,motivo:' '})).statusCode, 422);
+  const altas = await Promise.all([1,2].map(() => llamar('docente','POST',ruta,entrada)));
+  assert.deepEqual(altas.map(r=>r.statusCode).sort(),[201,409]);
+  assert.equal(altas.find(r=>r.statusCode===409)!.json().code,'YA_INSCRITO');
+  const segundo = { ...entrada, agremiadoId: usuarios.get('otro')!.id };
+  assert.equal((await llamar('docente','POST',ruta,segundo)).json().code,'SIN_CUPOS');
+  assert.equal((await llamar('admin','POST',ruta,segundo)).json().estado,'EN_CURSO');
+  const filas = await pool.query(`select a.*,n.id as aviso from "inscripcionesTardias" a
+    join "intentosInscripcion" t on t.id=a."intentoId" join "notificacionesCorreo" n
+    on n."eventoId"=t.id::text and n.tipo='INSCRIPCION_CONFIRMADA' where t."cursoId"=$1 order by a.sobrecupo`,[id]);
+  assert.equal(filas.rowCount,2);
+  assert.deepEqual(filas.rows.map(f=>f.autorId),[usuarios.get('docente')!.id,usuarios.get('admin')!.id]);
+  assert.ok(filas.rows.every(f=>f.fecha && f.motivo==='Comisión de servicio'));
+  assert.deepEqual(filas.rows.map(f=>f.sobrecupo),[false,true]);
+});
+
+test('HU-65: el pago previo respeta el plazo y pertenece al colegiado, incluso con tarifa externa activada', async () => {
+  const id = await cursoPromocion({ cierreInscripciones: futuro });
+  const ruta = '/api/cursos/' + id;
+  const alta = () => llamar('docente','POST',ruta+'/inscripcion-tardia',{agremiadoId:alumnoId(),motivo:'Viaje'});
+  assert.equal((await alta()).json().code,'INSCRIPCIONES_ABIERTAS');
+  await llamar('admin','PUT',ruta,{cierreInscripciones:pasado});
+  const limite = new Date(Date.now()+600000).toISOString();
+  await llamar('admin','PUT',ruta+'/plazo-pago',{limite});
+  const anterior = env.inscripcionExternaHabilitada;
+  try {
+    env.inscripcionExternaHabilitada = true;
+    const respuesta = await alta();
+    assert.equal(respuesta.statusCode,201,respuesta.body);
+    assert.deepEqual(respuesta.json(),{estado:'PENDIENTE_PAGO'});
+    const detalle = (await llamar('alumno','GET',ruta)).json();
+    assert.equal(detalle.miInscripcion.venceEn,limite);
+    assert.equal(detalle.accesoContenido,false);
+    const pago = await llamar('alumno','GET','/api/pagos/'+detalle.miInscripcion.pagoId);
+    assert.equal(pago.json().importeCentimos,15050);
+    const confirmaciones = async () => (await pool.query(`select tipo from "notificacionesCorreo"
+      where "eventoId"=$1 and tipo='INSCRIPCION_CONFIRMADA'`, [detalle.miInscripcion.intentoId])).rowCount;
+    assert.equal(await confirmaciones(),0);
+    const recibo = { referencia:'HU65-'+id, importeCentimos:15050, fechaRecepcion:'2026-01-01' };
+    const cobro = await llamar('admin','POST','/api/pagos/'+detalle.miInscripcion.pagoId+'/efectivo',recibo);
+    assert.equal(cobro.statusCode,200,cobro.body);
+    assert.equal((await llamar('alumno','GET',ruta)).json().estadoInscripcion,'EN_CURSO');
+    assert.equal(await confirmaciones(),1);
+  } finally { env.inscripcionExternaHabilitada = anterior; }
+});
+
+test('HU-65: las faltas anteriores afectan el porcentaje y se justifican con motivo y tope de HU-62', async () => {
+  const id = await cursoPromocion(gratuita);
+  const ruta = '/api/cursos/' + id;
+  const tardia = ruta + '/inscripcion-tardia';
+  const agremiadoId = alumnoId();
+  const clases = await pool.query(`insert into classes(curso_id,nombre,instructor_id,fecha,hora_inicio,hora_fin,lugar)
+    select c.id,'Clase '||dia,c.instructor_id,date '2020-04-01'+dia,'08:00','10:00','Local'
+    from cursos c cross join generate_series(1,3) dia where c.id=$1 returning id`, [id]);
+  assert.equal((await llamar('docente','POST',tardia,{agremiadoId,motivo:'Comisión'})).statusCode,201);
+  const asistencia = async () => (await llamar('alumno','GET',ruta+'/mi-asistencia')).json();
+  assert.equal((await asistencia()).totalSesiones,3);
+  assert.equal((await asistencia()).presentes,0);
+  const buscar = async () => (await llamar('admin','GET',tardia+'?dni='+agremiadoId.padStart(8,'0'))).json();
+  assert.equal((await buscar()).faltasAnteriores.length,3);
+  const justificar = (actor: string, indice: number) => llamar(actor,'POST',tardia+'/justificaciones',
+    { agremiadoId, claseId: clases.rows[indice].id, motivo:'Licencia acreditada' });
+  assert.equal((await justificar('ajeno',0)).statusCode,403);
+  assert.equal((await justificar('docente',0)).json().code,'ASISTENCIA_BLOQUEADA');
+  assert.equal((await justificar('admin',0)).statusCode,201);
+  assert.equal((await justificar('admin',0)).statusCode,409);
+  assert.equal((await justificar('admin',1)).statusCode,201);
+  assert.equal((await buscar()).faltasAnteriores.length,1);
+  assert.equal((await asistencia()).totalSesiones,2);
+  assert.equal((await asistencia()).presentes,0);
+  const requisitos = { porcentaje:80, notaMinima:null, documentos:false, previoId:null, justificacionesMaximas:2 };
+  assert.equal((await llamar('docente','PUT',ruta+'/requisitos/configuracion',requisitos)).statusCode,200);
+  assert.equal((await asistencia()).totalSesiones,1);
 });

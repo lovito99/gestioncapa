@@ -52,7 +52,8 @@ export async function asistenciaCurso(cursoId: string, usuarioId: number) {
     coalesce((select porcentaje from "requisitosCurso" where "cursoId"=$1),80) as "requisitoAsistencia",
     count(a.id)::int as presentes from classes c
     left join attendances a on a.class_id=c.id and a.user_id=$2
-    where c.curso_id=$1 and c.estado='PROGRAMADA'`, [cursoId, usuarioId])).rows[0]!;
+    where c.curso_id=$1 and c.estado='PROGRAMADA'
+      and not exists(select 1 from "faltasExcluidas" f where f."claseId"=c.id and f."usuarioId"=$2)`, [cursoId, usuarioId])).rows[0]!;
   return { ...fila, porcentaje: fila.totalSesiones ? fila.presentes * 100 / fila.totalSesiones : 0,
     cumpleAsistencia: fila.totalSesiones > 0 && fila.presentes * 100 >= fila.totalSesiones * fila.requisitoAsistencia };
 }

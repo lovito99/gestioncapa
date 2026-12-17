@@ -11,6 +11,7 @@ import { avisarInscripcionConfirmada } from "../notificaciones/avisosCorreoRepos
 import { cursoCompletado } from "./requisitosCursoRepository.js";
 
 type NuevoIntento = {
+  tardia?: { autorId: number; motivo: string; sobrecupo: boolean };
   intentoId: string; cursoId: string; usuarioId: number; modalidadCobro: ModalidadCobro; importeCentimos: number;
   versionCobro: number; plazoPagoMinutos: number | null; pendiente: boolean; tipoPrecio: TipoPrecio | null;
 };
@@ -92,7 +93,11 @@ export function transaccionInscripcion(cliente: PoolClient): InscripcionTransacc
     verificaciones: verificaciones(cliente),
     async bloquearCurso(cursoId, usuarioId) {
       // Lee la política después de adquirir el bloqueo, incluso si otra transacción acaba de configurarla.
-      const curso = (await cliente.query<OfertaCurso>('select estado,cupos,"limitePago"<=clock_timestamp() as "pagoCerrado",costo::float8 as costo,"precioGeneral"::float8,"modalidadCobro","plazoPagoMinutos","versionCobro","estadoConvocatoria" from cursos where id=$1 for update', [cursoId])).rows[0];
+      const curso = (await cliente.query<OfertaCurso>(`select estado,cupos,instructor_id::text as "instructorId",
+        "cierreDeInscripciones"(id,"cierreInscripciones")<=clock_timestamp() as "inscripcionesCerradas",
+        "limitePago"<=clock_timestamp() as "pagoCerrado",costo::float8 as costo,"precioGeneral"::float8,
+        "modalidadCobro","plazoPagoMinutos","versionCobro","estadoConvocatoria"
+        from cursos where id=$1 for update`, [cursoId])).rows[0];
       if (!curso) return undefined;
       const previo = (await cliente.query<{ titulo: string }>(`select p.titulo from "previosCurso" r join cursos p on p.id=r."previoId"
         where r."cursoId"=$1 and not ${cursoCompletado('p.id', '$2')}`, [cursoId, usuarioId])).rows[0];
@@ -109,13 +114,20 @@ export function transaccionInscripcion(cliente: PoolClient): InscripcionTransacc
     async contarInscritos(cursoId) {
       return (await cliente.query<{ total: number }>(`select count(*)::int as total from inscripciones_curso where curso_id=$1 and estado<>'CANCELADA'`, [cursoId])).rows[0]!.total;
     },
-    async registrarIntento({ intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro, plazoPagoMinutos, pendiente, tipoPrecio }) {
+    async registrarIntento({ tardia, intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro, plazoPagoMinutos, pendiente, tipoPrecio }) {
       const alta = await cliente.query(`with instante as(select clock_timestamp() as ahora)
       insert into "intentosInscripcion"(id,"cursoId","usuarioId","modalidadCobro","importeCentimos","versionCobro","plazoPagoMinutos","inscritoEn","venceEn",estado,"tipoPrecio")
       select $1,$2,$3,$4,$5,$6,$7,ahora,case when $7::int is not null then least(ahora+make_interval(mins=>$7),c."limitePago") end,$8,$9
-      from instante join cursos c on c.id=$2 where c."limitePago" is null or c."limitePago">ahora`,
-      [intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro, plazoPagoMinutos, pendiente ? "PENDIENTE_PAGO" : "EN_CURSO", tipoPrecio]);
+      from instante join cursos c on c.id=$2 where (c."limitePago" is null or c."limitePago">ahora)
+        and ($10 or coalesce("cierreDeInscripciones"(c.id,c."cierreInscripciones")>ahora,true))`,
+      [intentoId, cursoId, usuarioId, modalidadCobro, importeCentimos, versionCobro, plazoPagoMinutos, pendiente ? "PENDIENTE_PAGO" : "EN_CURSO", tipoPrecio, !!tardia]);
+      if (!alta.rowCount && !tardia) {
+        const cierre = await cliente.query(`select 1 from cursos where id=$1 and "cierreDeInscripciones"(id,"cierreInscripciones")<=clock_timestamp()`, [cursoId]);
+        if (cierre.rowCount) throw new ErrorAplicacion(409, 'INSCRIPCIONES_CERRADAS', 'Inscripciones cerradas: comunícate con el instructor.');
+      }
       if (!alta.rowCount) throw new ErrorAplicacion(409, 'PAGO_CERRADO', 'El plazo de pago del curso terminó.');
+      if (tardia) await cliente.query(`insert into "inscripcionesTardias"("intentoId","autorId",motivo,sobrecupo)
+        values($1,$2,$3,$4)`, [intentoId,tardia.autorId,tardia.motivo,tardia.sobrecupo]);
       await cliente.query(`insert into inscripciones_curso(curso_id,usuario_id,estado,"intentoId") values($1,$2,$3,$4)
       on conflict(curso_id,usuario_id) do update set estado=excluded.estado,"intentoId"=excluded."intentoId",inscrito_en=clock_timestamp(),terminado_en=null`,
       [cursoId, usuarioId, pendiente ? "PENDIENTE_PAGO" : "EN_CURSO", intentoId]);

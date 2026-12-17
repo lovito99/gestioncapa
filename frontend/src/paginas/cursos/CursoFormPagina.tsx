@@ -78,7 +78,7 @@ const valoresDe = (curso?: DetalleCurso): Partial<Formulario> =>
         instructorId: curso.instructorId,
         fechaInicio: curso.fechaInicio ?? '',
         fechaFin: curso.fechaFin ?? '',
-        cierreInscripciones: horaLima(curso.cierreInscripciones),
+        cierreInscripciones: horaLima('cierreConfigurado' in curso ? curso.cierreConfigurado : curso.cierreInscripciones),
         horasLectivas: curso.horasLectivas,
         cupos: curso.cupos,
         tipoCertificado: curso.tipoCertificado,
@@ -224,22 +224,27 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     modulos.some(({ id, titulo }, indice) => id !== modulosGuardados[indice]?.id || titulo.trim() !== modulosGuardados[indice]?.titulo)
   // La clasificación también se puede cambiar en cursos antiguos sin fechas o descripción.
   const cambioClasificacion = Boolean(dirtyFields.categoria || dirtyFields.etiquetas)
+  const soloCierre = curso && dirtyFields.cierreInscripciones && !cambioModulos && Object.keys(dirtyFields).length === 1
   const soloClasificacion = curso && cambioClasificacion && !cambioModulos &&
     Object.keys(dirtyFields).every(campo => campo === 'categoria' || campo === 'etiquetas')
 
   const guardar = useMutation({
     mutationFn: async ({ datos, publicar }: { datos: Formulario; publicar: boolean }) => {
+      const { cierreInscripciones: cierre, ...campos } = datos
+      const cierreInscripciones = cierre ? `${cierre}:00-05:00` : null
+      if (curso && soloCierre) {
+        const actualizado = await cursos.guardarCierre(curso.id, cierreInscripciones)
+        return publicar ? cursos.publicar(curso.id) : actualizado
+      }
       if (curso && soloClasificacion) {
         const actualizado = await cursos.clasificar(curso.id, { categoria: datos.categoria, etiquetas: datos.etiquetas })
         return publicar ? cursos.publicar(curso.id) : actualizado
       }
       // El cobro de un curso existente se guarda en su propia sección («Cobro»)
       const condiciones = curso ? cobroDe(curso) : cobro
-      const { cierreInscripciones: cierre, ...campos } = datos
       const entrada: CursoEntrada = {
         ...campos,
-        // El backend actual rechaza campos desconocidos: solo se envía cuando lo soporta.
-        ...(capacidades.cierreInscripciones && { cierreInscripciones: cierre ? `${cierre}:00-05:00` : null }),
+        ...(capacidades.cierreInscripciones && { cierreInscripciones }),
         // HU-36: la modalidad se calcula por las sesiones; se conserva la planificada
         modalidad: curso?.modalidad ?? modalidadNueva,
         modalidadCobro: condiciones.modalidadCobro || undefined,
@@ -316,7 +321,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     return !limiteInvalido && !mensaje && Object.keys(nuevosCobro).length === 0 && !errorPortada
   }
   const enviar = (publicar: boolean) => {
-    if (soloClasificacion && categoria) return (evento?: FormEvent) => {
+    if (soloCierre || (soloClasificacion && categoria)) return (evento?: FormEvent) => {
       evento?.preventDefault()
       guardar.mutate({ datos: getValues(), publicar })
     }
@@ -448,8 +453,9 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
               <Entrada type="date" estado={estado('fechaFin')} {...register('fechaFin')} />
             </Campo>
           </div>
-          {capacidades.cierreInscripciones && <Campo etiqueta="Inscripciones hasta" ayuda="Si no la defines, se usa el inicio del curso.">
-            <Entrada type="datetime-local" {...register('cierreInscripciones')} />
+          {capacidades.cierreInscripciones && <Campo etiqueta="Inscripciones hasta" error={errors.cierreInscripciones?.message}
+            ayuda="Hora de Lima. Si la dejas vacía, las inscripciones cierran al inicio de la primera sesión programada.">
+            <Entrada type="datetime-local" disabled={cerrado} {...register('cierreInscripciones')} />
           </Campo>}
           <div className="grid gap-4 sm:grid-cols-3">
             <Campo etiqueta="Horas lectivas" obligatorio error={errors.horasLectivas?.message}>

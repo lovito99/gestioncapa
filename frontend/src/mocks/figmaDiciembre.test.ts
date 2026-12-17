@@ -54,6 +54,26 @@ describe('Cierre de inscripciones', () => {
   })
 })
 
+it('HU-65: solo permite justificar una vez las faltas anteriores de la inscripción tardía', async () => {
+  const curso = didactica()
+  const ruta = `/cursos/${curso.id}/inscripcion-tardia`
+  const buscar = () => pedir(ADMIN, 'GET', ruta + '?dni=47890123')
+  const datos = { agremiadoId: OTRO, motivo: 'Comisión de servicio' }
+  try {
+    expect((await pedir(ADMIN, 'POST', ruta, datos)).status).toBe(201)
+    const persona = (await buscar()).datos
+    expect(persona.inscrito).toBe(true)
+    expect(persona.faltasAnteriores).toHaveLength(4)
+    const falta = { ...datos, claseId: persona.faltasAnteriores[0].id }
+    expect((await pedir(curso.instructorId, 'POST', ruta + '/justificaciones', falta)).status).toBe(409)
+    expect((await pedir(ADMIN, 'POST', ruta + '/justificaciones', falta)).status).toBe(201)
+    expect((await pedir(ADMIN, 'POST', ruta + '/justificaciones', falta)).status).toBe(409)
+    expect((await buscar()).datos.faltasAnteriores).toHaveLength(3)
+  } finally {
+    inscripcionesCursosDemo.get(curso.id)?.delete(OTRO)
+  }
+})
+
 describe('Grabaciones', () => {
   it('las ven los inscritos y las gestiona el instructor con enlaces permitidos', async () => {
     const curso = didactica()

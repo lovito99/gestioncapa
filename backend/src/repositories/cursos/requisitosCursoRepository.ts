@@ -9,6 +9,7 @@ const error = (estado: number, codigo: string, mensaje: string) => new ErrorApli
 
 export const politicaRequisitos = (alias: string) => `(select jsonb_build_object('porcentaje', r.porcentaje, 'notaMinima', r."notaMinima",
   'documentos', r.documentos, 'previoId', p."previoId"::text)
+  || case when r."justificacionesMaximas" is null then '{}'::jsonb else jsonb_build_object('justificacionesMaximas',r."justificacionesMaximas") end
   || case when r."plazoTrabajo" is null then '{}'::jsonb else jsonb_build_object('trabajo',
     jsonb_build_object('plazo',r."plazoTrabajo",'notaMinima',r."notaMinimaTrabajo")) end
   from "requisitosCurso" r
@@ -86,11 +87,12 @@ export async function guardarRequisitos(id: string, instructor: number, politica
       }
       if (nuevoPlazo !== null && nuevoPlazo <= Date.now()) throw error(422, 'PLAZO_INVALIDO', 'Elige un plazo de entrega futuro.');
     }
-    await cliente.query(`insert into "requisitosCurso"("cursoId",porcentaje,"notaMinima",documentos,"plazoTrabajo","notaMinimaTrabajo")
-      values($1,$2,$3,$4,$5,$6) on conflict("cursoId") do update set porcentaje=excluded.porcentaje,
+    await cliente.query(`insert into "requisitosCurso"("cursoId",porcentaje,"notaMinima",documentos,"plazoTrabajo","notaMinimaTrabajo","justificacionesMaximas")
+      values($1,$2,$3,$4,$5,$6,$7) on conflict("cursoId") do update set porcentaje=excluded.porcentaje,
       "notaMinima"=excluded."notaMinima",documentos=excluded.documentos,
+      "justificacionesMaximas"=coalesce(excluded."justificacionesMaximas","requisitosCurso"."justificacionesMaximas"),
       "plazoTrabajo"=excluded."plazoTrabajo","notaMinimaTrabajo"=excluded."notaMinimaTrabajo"`,
-    [id, politica.porcentaje, politica.notaMinima, politica.documentos, trabajo?.plazo, trabajo?.notaMinima]);
+    [id, politica.porcentaje, politica.notaMinima, politica.documentos, trabajo?.plazo, trabajo?.notaMinima, politica.justificacionesMaximas]);
     await cliente.query(`update cursos set tipo_certificado=$2,nota_minima=coalesce($3,nota_minima) where id=$1`,
       [id, politica.notaMinima === null ? 'PARTICIPACION' : 'APROBACION', politica.notaMinima]);
     return trabajo ? { ...politica, trabajo } : politica;
@@ -110,6 +112,7 @@ export async function resultadosRequisitos(cliente: Consultor, curso: { id: stri
     cross join lateral (
       select count(*)::int as sesiones,count(a.id)::int as presentes from classes s
       left join attendances a on a.class_id=s.id and a.user_id=persona.id where s.curso_id=c.id and s.estado='PROGRAMADA'
+        and not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=persona.id)
     ) s cross join lateral (
       select count(*) filter(where a.tipo='VIDEO')::int as videos,count(*) filter(where a.tipo='PDF')::int as documentos,
         array(select v.titulo from materiales v left join "avanceContenido" avance on avance."cursoId"=c.id

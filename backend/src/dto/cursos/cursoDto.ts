@@ -22,7 +22,18 @@ export const nuevaCategoria = z.object({ nombre }).strict();
 export const nuevaEtiqueta = z.object({ nombre: etiqueta }).strict();
 export const clasificacionCurso = z.object({ categoria: nombre, etiquetas }).strict();
 
+export const editarCierre = z.strictObject({
+  cierreInscripciones: z.iso.datetime({ offset: true }).nullable(),
+});
+export const buscarPorDni = z.strictObject({ dni: z.string().regex(/^\d{8}$/, 'Ingresa los 8 dígitos del DNI.') });
+export const inscripcionTardia = z.strictObject({
+  agremiadoId: idCurso,
+  motivo: z.string().trim().min(1, 'Escribe el motivo.').max(500).refine(valor => !valor.includes('\0')),
+});
+export const justificarFalta = inscripcionTardia.extend({ claseId: idCurso });
+
 export const esquemaCurso = z.object({
+  cierreInscripciones: editarCierre.shape.cierreInscripciones.optional(),
   limitePago: limitePago.nullable().optional(),
   portada: z.unknown().optional(),
   modalidadCobro: camposCobro.modalidadCobro.nullable().default(null),

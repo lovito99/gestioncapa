@@ -90,9 +90,35 @@ export async function listarCursos(instructorId?: number, catalogo = false) {
     where ($1::bigint is null or c.instructor_id=$1)
     and (not $2::boolean or (c.estado='PUBLICADO' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA'))) order by c.id desc`, [instructorId ?? null, catalogo])).rows.map(conPortada);
 }
+export async function buscarColegiado(cursoId: string, dni: string, instructorId: number | null) {
+  return (await pool.query<{ id: string; nombre: string; inscrito: boolean }>(`select u.id::text,u.name as nombre,
+      exists(select 1 from inscripciones_curso i left join "intentosInscripcion" t on t.id=i."intentoId"
+        where i.curso_id=c.id and i.usuario_id=u.id and i.estado<>'CANCELADA'
+          and (i.estado<>'PENDIENTE_PAGO' or t."venceEn">statement_timestamp()
+            or "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO'))) as inscrito
+    from users u join cursos c on c.id=$1
+    where ($3::bigint is null or c.instructor_id=$3) and c.estado='PUBLICADO'
+      and "cierreDeInscripciones"(c.id,c."cierreInscripciones")<=statement_timestamp()
+      and u.active and u.role='agremiado' and u.dni=$2`, [cursoId, dni, instructorId])).rows[0];
+}
+
+export async function guardarCierre(id: string, cierre: string | null) {
+  const resultado = await pool.query(`update cursos set "cierreInscripciones"=$2 where id=$1 and estado<>'CERRADO'`, [id, cierre]);
+  if (!resultado.rowCount) throw new ErrorAplicacion(409, 'CURSO_CERRADO', 'El curso ya está cerrado.');
+}
+
 export async function obtenerCurso(id: string, usuarioId?: number, ocultarFuentesDeLecciones = false) {
-  const curso = (await pool.query<FilaCurso>(`select ${columnas},exists(select 1 from inscripciones_curso ins where ins.curso_id=c.id and ins.usuario_id=$2) as inscrito,(select ins.estado from inscripciones_curso ins where ins.curso_id=c.id and ins.usuario_id=$2) as "estadoInscripcion" from cursos c join users u on u.id=c.instructor_id where c.id=$1`, [id, usuarioId ?? null])).rows[0];
+  const curso = (await pool.query<FilaCurso>(`select ${columnas},
+    c."cierreInscripciones" as "cierreConfigurado", plazo.cierre as "cierreInscripciones",
+    coalesce(plazo.cierre<=statement_timestamp(),false) as "inscripcionesCerradas",
+    case when $2::bigint is not null and plazo.cierre<=statement_timestamp()
+      then json_build_object('correo',u.email,'celular',u.celular) end as "instructorContacto",
+    ins.usuario_id is not null as inscrito, ins.estado as "estadoInscripcion"
+    from cursos c join users u on u.id=c.instructor_id
+    cross join lateral (select "cierreDeInscripciones"(c.id,c."cierreInscripciones") as cierre) plazo
+    left join inscripciones_curso ins on ins.curso_id=c.id and ins.usuario_id=$2 where c.id=$1`, [id, usuarioId ?? null])).rows[0];
   if (!curso) return null;
+  if (!curso.instructorContacto) delete curso.instructorContacto;
   const modulos = (await pool.query<{ id: string; titulo: string; orden: number }>('select id::text,titulo,orden from modulos_curso where curso_id=$1 order by orden', [id])).rows;
   const materiales = (await pool.query<{ id: string; moduloId: string; titulo: string; tipo: string; url: string | null }>(`
     select a.id::text,a.modulo_id::text as "moduloId",a.titulo,a.tipo,
@@ -157,11 +183,11 @@ export async function crearCurso(datos: NuevoCurso, usuarioId: number, portada?:
     if (!instructor.rowCount) return null;
     const categoria = await reservarCategoria(cliente, datos.categoria, datos.etiquetas === undefined);
     const id = (await cliente.query<{ id: string }>(`insert into cursos
-      (creador_id,instructor_id,titulo,descripcion,horas_lectivas,modalidad,costo,cupos,tipo_certificado,nota_minima,categoria,fecha_inicio,fecha_fin,"modalidadCobro","plazoPagoMinutos","precioGeneral","cupoMinimo","fechaCorte","limitePago")
-      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) returning id::text`,
+      (creador_id,instructor_id,titulo,descripcion,horas_lectivas,modalidad,costo,cupos,tipo_certificado,nota_minima,categoria,fecha_inicio,fecha_fin,"modalidadCobro","plazoPagoMinutos","precioGeneral","cupoMinimo","fechaCorte","limitePago","cierreInscripciones")
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) returning id::text`,
     [usuarioId, datos.instructorId, datos.titulo, datos.descripcion, datos.horasLectivas, datos.modalidad, datos.costo, datos.cupos, datos.tipoCertificado, datos.notaMinima, categoria, datos.fechaInicio, datos.fechaFin,
       datos.modalidadCobro ?? (datos.costo === 0 ? 'GRATUITO' : null), datos.plazoPagoMinutos, datos.precioGeneral ?? (datos.costo === 0 ? 0 : null),
-      datos.cupoMinimo ?? null, datos.fechaCorte ?? null, datos.limitePago ?? null])).rows[0]!.id;
+      datos.cupoMinimo ?? null, datos.fechaCorte ?? null, datos.limitePago ?? null, datos.cierreInscripciones ?? null])).rows[0]!.id;
     for (const [indice, modulo] of datos.modulos.entries()) await cliente.query('insert into modulos_curso(curso_id,titulo,orden) values($1,$2,$3)', [id, modulo.titulo, indice + 1]);
     await asignarEtiquetas(cliente, id, datos.etiquetas ?? []);
     if (portada) await guardarPortada(id, portada, cliente);
