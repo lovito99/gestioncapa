@@ -7,7 +7,7 @@ historias:
   - id: HU-59
     jira: SCRUM-267
     titulo: Datos académicos del docente
-    estado: frontend-pendiente-backend
+    estado: implementada-pendiente-build
     especificacion: hu-59/SPEC.md
     plan: hu-59/plan.md
     seguimiento: hu-59/todo.md

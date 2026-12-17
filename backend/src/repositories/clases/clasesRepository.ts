@@ -194,8 +194,8 @@ export async function cancelarClase(id: number, motivo: string | null, consultor
 }
 
 export async function listarInscritos(claseId: number) {
-  const resultado = await pool.query<{ id: string; nombre: string; email: string }>(
-    `select u.id::text as id, u.name as nombre, u.email
+  const resultado = await pool.query<{ id: string; nombre: string; email: string; gradoAcademico: string | null; especialidad: string | null }>(
+    `select u.id::text as id, u.name as nombre, u.email, u."gradoAcademico", u.especialidad
      from enrollments e
      join users u on u.id = e.user_id
      where e.class_id = $1

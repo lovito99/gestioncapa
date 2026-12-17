@@ -75,6 +75,11 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       return servicio.compartir(request.params.id);
     });
 
+    app.get("/api/cursos/:id/inscritos", async (request: ConId, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      return servicio.inscritos(request.params.id, request.usuario!);
+    });
+
     app.get("/api/cursos/instructores", async () => servicio.instructores());
     app.get("/api/cursos", async (request) => servicio.listar(request.usuario!));
     app.get("/api/catalogo/cursos", async () => servicio.catalogo());

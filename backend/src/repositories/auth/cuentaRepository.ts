@@ -1,24 +1,42 @@
+import type { DatosAcademicos } from "../../entities/auth/usuarioPublico.js";
 import { pool } from "../../shared/database.js";
 import { conTransaccion } from "../../shared/transaccion.js";
 
 export type UsoEnlaceCuenta = "RECUPERACION" | "CORREO";
 type TitularEnlace = { id: string; email: string; versionSesion: number; hash: string | null };
 type Perfil = { nombre: string; dni: string | null; email: string; celular: string | null; tieneContrasena: boolean };
-const columnasPerfil = 'name as nombre,dni,email,celular,(password_hash is not null) as "tieneContrasena"';
+type FilaPerfil = Perfil & { formacion: DatosAcademicos | null };
+const columnasPerfil = `name as nombre,dni,email,celular,(password_hash is not null) as "tieneContrasena",
+  case when role='agremiado' and "gradoAcademico" is not null then jsonb_strip_nulls(jsonb_build_object(
+    'gradoAcademico',"gradoAcademico",'especialidad',especialidad,'tieneTitulo',"tieneTitulo",'numeroTitulo',"numeroTitulo"))
+  end as formacion`;
+
+function perfilDe(fila?: FilaPerfil) {
+  if (!fila) return null;
+  const { formacion, ...perfil } = fila;
+  return { ...perfil, ...formacion };
+}
 
 const vigente = `e.huella=$1 and e.uso=$2 and e."venceEn">clock_timestamp()
   and u.active and u."versionSesion"=e."versionSesion" and lower(u.email)=e."correoActual"`;
 
 export const cuentaRepository = {
   async perfil(id: number, version: number) {
-    return (await pool.query<Perfil>(`select ${columnasPerfil} from users where id=$1 and active and "versionSesion"=$2`,
-      [id, version])).rows[0] ?? null;
+    return perfilDe((await pool.query<FilaPerfil>(`select ${columnasPerfil} from users where id=$1 and active and "versionSesion"=$2`,
+      [id, version])).rows[0]);
+  },
+
+  async editarAcademico(id: number, version: number, datos: DatosAcademicos) {
+    return perfilDe((await pool.query<FilaPerfil>(
+      `update users set "gradoAcademico"=$3,especialidad=$4,"tieneTitulo"=$5,"numeroTitulo"=$6,updated_at=now()
+       where id=$1 and active and role='agremiado' and "versionSesion"=$2 returning ${columnasPerfil}`,
+      [id, version, datos.gradoAcademico, datos.especialidad, datos.tieneTitulo, datos.numeroTitulo ?? null])).rows[0]);
   },
 
   async editarCelular(id: number, version: number, celular: string) {
-    return (await pool.query<Perfil>(
+    return perfilDe((await pool.query<FilaPerfil>(
       `update users set celular=$3,updated_at=now() where id=$1 and active and "versionSesion"=$2 returning ${columnasPerfil}`,
-      [id, version, celular])).rows[0] ?? null;
+      [id, version, celular])).rows[0]);
   },
 
   async correoOcupado(email: string) {

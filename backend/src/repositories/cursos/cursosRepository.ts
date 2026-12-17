@@ -66,6 +66,32 @@ export async function obtenerCurso(id: string, usuarioId?: number, ocultarFuente
   return { ...conPortada(curso),estadoInscripcion,tuvoInscripcion:!!curso.inscrito,inscrito:!!curso.inscrito && estadoInscripcion!=='CANCELADA',miInscripcion,
     sesiones: await listarSesiones(id, usuarioId), modulos: modulos.map(modulo => ({ ...modulo, materiales: materiales.filter(a => a.moduloId === modulo.id) })) };
 }
+type InscritoCurso = {
+  id: string; nombre: string; gradoAcademico: string | null; especialidad: string | null;
+  pago: 'CONFIRMADO' | 'PENDIENTE' | 'EN_REVISION' | 'NO_REQUIERE';
+};
+
+/** Una sola lectura verifica la asignación y obtiene solo los datos de la lista. */
+export async function inscritosCurso(id: string, instructorId: number | null) {
+  return (await pool.query<{ id: string; titulo: string; inscritos: InscritoCurso[] | null }>(`
+    select c.id::text, c.titulo, case when $2::bigint is null or c.instructor_id=$2 then (
+      select coalesce(jsonb_agg(jsonb_build_object(
+        'id', u.id::text, 'nombre', u.name, 'gradoAcademico', u."gradoAcademico", 'especialidad', u.especialidad,
+        'pago', case
+          when p.estado='PAGADO' then 'CONFIRMADO'
+          when exists (select 1 from "operacionesPago" o where o."pagoId"=p.id and o.estado='DECLARADO') then 'EN_REVISION'
+          when p.estado='PENDIENTE' or i.estado='PENDIENTE_PAGO' then 'PENDIENTE'
+          else 'NO_REQUIERE' end
+      ) order by u.name, u.id), '[]'::jsonb)
+      from inscripciones_curso i join users u on u.id=i.usuario_id
+      left join "intentosInscripcion" t on t.id=i."intentoId"
+      left join "obligacionesPago" p on p.id=t."pagoId"
+      where i.curso_id=c.id and i.estado<>'CANCELADA'
+        and (i.estado<>'PENDIENTE_PAGO' or i."intentoId" is null or t."venceEn">now())
+    ) end as inscritos
+    from cursos c where c.id=$1`, [id, instructorId])).rows[0];
+}
+
 export async function obtenerMiInscripcion(cursoId:string,usuarioId:number) {
   return (await pool.query(`select t.id as "intentoId",t."modalidadCobro",coalesce(p."importeCentimos",t."importeCentimos")::float8 as "importeCentimos",t.moneda,t."versionCobro",t."plazoPagoMinutos",t."tipoPrecio",
     t."inscritoEn",t."venceEn",t."pagoId"::text,e.estado as "estadoEntrega",

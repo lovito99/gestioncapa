@@ -186,6 +186,35 @@ de sesión que el login. DNI/correo duplicados devuelven `409 CUENTA_YA_REGISTRA
 los errores por campo usan `422 VALIDACION`. Consulta [el contrato completo](esp/registro.md).
 
 
+## HU-59 · Datos académicos
+
+La migración `0064-datosAcademicos.sql` agrega un bloque opcional a las cuentas existentes.
+Los formularios de alta local y con Google lo exigen. Para mantener la compatibilidad,
+la API admite altas anteriores que omiten el bloque entero. Si se envía algún campo,
+se aplican las mismas reglas que al editar la formación.
+
+| Campo | Regla |
+| --- | --- |
+| `gradoAcademico` | `BACHILLER`, `LICENCIATURA`, `MAESTRIA` o `DOCTORADO` |
+| `especialidad` | Texto de 1 a 100 caracteres tras quitar espacios exteriores |
+| `tieneTitulo` | Booleano |
+| `numeroTitulo` | Texto de 1 a 30 caracteres cuando hay título. Omitir si `tieneTitulo` es falso. Se conservan los ceros iniciales |
+
+- `POST /api/auth/registro` y `POST /api/auth/google/registrar` guardan la formación
+  en la transacción del alta. El contrato de sesión se mantiene.
+- `GET /api/perfil` y `PATCH /api/perfil` incluyen la formación del agremiado cuando
+  está registrada. `PATCH /api/perfil/academico` sustituye el bloque del titular,
+  borra el número anterior al indicar que ya no tiene título y devuelve el perfil
+  actualizado. Requiere `AGREMIADO`. Las entradas inválidas devuelven `422 VALIDACION` con `fields`.
+- `GET /api/cursos/:id/inscritos` devuelve `{ curso: { id, titulo }, inscritos }`
+  al administrador o al instructor asignado. Excluye inscripciones canceladas y
+  reservas vencidas. Cada fila contiene `id`, `nombre`, `gradoAcademico`, `especialidad`
+  y `pago`. El [contrato de inscritos](esp/contratoSprint5Frontend.md#hu-59--datos-académicos-scrum-267)
+  describe los estados de pago y la configuración para servidores anteriores.
+- La lista de inscritos de clase y las filas del reporte de curso para administración
+  incluyen grado y especialidad. Las listas usan `null` si faltan los datos y omiten
+  tanto `tieneTitulo` como `numeroTitulo`.
+
 ## HU-41 · Iniciar sesión con Google
 
 El navegador usa el origen del frontend y el proxy de `/api`.
@@ -201,7 +230,7 @@ Los POST de Google exigen el `Origin` de GestionCapa. Las respuestas usan
 | `POST /vincular` | `{ intento, password }` | Vínculo tras confirmar la contraseña local y sesión HU-02. |
 | `POST /enviar-codigo` | `{ intento }` | 204 cuando se confirma el envío del código. |
 | `POST /verificar-correo` | `{ intento, codigo }` | Siguiente paso después de confirmar el buzón externo. |
-| `POST /registrar` | `{ intento, dni, nombres, apellidos, celular, aceptaPrivacidad }` | Alta y sesión de agremiado. El correo lo fija el servidor. |
+| `POST /registrar` | `intento`, DNI, nombres, apellidos, celular, consentimiento HU-57 y formación HU-59 | Alta y sesión de agremiado. El correo lo fija el servidor. |
 | `POST /cancelar` | `{ intento }` | 204 si se cancela o ya no está disponible. 409 si la confirmación de cuenta ya está en curso. |
 
 - Las respuestas de continuación indican `paso` y `curso`. Los pasos son
@@ -964,8 +993,9 @@ devuelve 404. Véanse las [reglas de cálculo y fechas](esp/sprints/reportes/hu-
 | --- | --- | --- |
 | `POST /api/auth/recuperar` | Público | `email`. Responde 202 con cuerpo vacío. Envía el enlace a una cuenta activa recuperable si el SMTP está disponible. |
 | `POST /api/auth/recuperar/confirmar` | Público | `token`, `password`. Devuelve el ID del titular e invalida las sesiones previas. |
-| `GET /api/perfil` | Autenticado | Nombre, DNI, correo, celular e indicador de contraseña local del titular. |
+| `GET /api/perfil` | Autenticado | Nombre, DNI, correo, celular, indicador de contraseña local y formación registrada del titular. |
 | `PATCH /api/perfil` | Autenticado | `celular` de nueve dígitos que empieza con 9. Devuelve el perfil actualizado. |
+| `PATCH /api/perfil/academico` | AGREMIADO | Sustituye la formación propia de HU-59 y devuelve el perfil actualizado. |
 | `POST /api/perfil/correo` | Autenticado | `email` nuevo y `password` actual si la cuenta tiene contraseña. Responde 202. |
 | `POST /api/perfil/correo/confirmar` | Público | `token` del buzón nuevo. Devuelve el ID del titular e invalida las sesiones previas. |
 

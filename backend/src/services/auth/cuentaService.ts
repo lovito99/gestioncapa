@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { DatosAcademicos } from "../../entities/auth/usuarioPublico.js";
 import type { cuentaRepository } from "../../repositories/auth/cuentaRepository.js";
 import type { AuthService } from "./authService.js";
 import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
@@ -78,6 +79,12 @@ export function crearCuentaService({ repo, auth, claves, limitar, desbloquear, e
       void envio()?.(titular.email, "Cambió tu contraseña de GestionCapa",
         "Se restableció la contraseña de tu cuenta. Si no fuiste tú, comunícate con el CPPP.").catch(fallo);
       return { usuarioId };
+    },
+
+    async editarAcademico(actor: ActorCuenta, datos: DatosAcademicos) {
+      const actualizado = await repo.editarAcademico(actor.id, actor.version, datos);
+      if (!actualizado) throw sesionVencida();
+      return actualizado;
     },
 
     async editarCelular(actor: ActorCuenta, celular: string) {

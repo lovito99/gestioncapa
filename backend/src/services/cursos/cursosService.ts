@@ -78,6 +78,15 @@ export function crearCursosService(deps: CursosServiceDeps) {
   return {
     opcionesCatalogo: clasificacion.opciones,
 
+    async inscritos(id: string, usuario: Actor) {
+      if (usuario.role !== "admin" && usuario.role !== "instructor") throw accesoCursoDenegado();
+      if (!idCurso.safeParse(id).success) throw cursoNoExiste();
+      const fila = await cursos.inscritosCurso(id, usuario.role === "admin" ? null : usuario.id);
+      if (!fila) throw cursoNoExiste();
+      if (!fila.inscritos) throw accesoCursoDenegado();
+      return { curso: { id: fila.id, titulo: fila.titulo }, inscritos: fila.inscritos };
+    },
+
     async crearOpcion(tipo: "categorias" | "etiquetas", entrada: unknown) {
       const { nombre } = (tipo === "categorias" ? nuevaCategoria : nuevaEtiqueta).parse(entrada);
       if (!await clasificacion.crear(tipo, nombre)) throw error(409, "NOMBRE_DUPLICADO", "Ya existe ese nombre.");
