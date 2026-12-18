@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import type { FastifyInstance } from "fastify";
+import { generateKeyPair, SignJWT } from "jose";
 import { buildApp } from "../../src/app.js";
 import { env } from "../../src/config/env.js";
+import { origenGoogle, validarIdentidadGoogle } from "../../src/providers/auth/googleOidc.js";
 import { pool } from "../../src/shared/database.js";
 import { migrar } from "../../src/shared/migraciones.js";
 import { redis } from "../../src/shared/redis.js";
@@ -15,21 +17,36 @@ let app: FastifyInstance;
 let revision: string;
 const marca = randomUUID();
 const correo = `hu57-${marca}@gmail.com`;
+const vinculado = `hu41-${marca}@gmail.com`;
+const cliente = "fixture-legal";
 const origen = new URL(env.FRONTEND_URL).origin;
 const configuracionAnterior = { habilitado: env.googleHabilitado, cliente: env.googleClienteId, secreto: env.googleClienteSecreto };
 const post = (accion: string, payload: object, cookie = '') => app.inject({ method: "POST", url: `/api/auth/google/${accion}`, payload, headers: { origin: origen, cookie } });
 before(async () => {
   assert.equal(env.NODE_ENV, "test");
   await migrar(pool); revision = (await prepararLegalPrueba()).revision;
-  env.googleHabilitado = true; env.googleClienteId = 'fixture-legal'; env.googleClienteSecreto = 'secreto-sintetico-legal-google';
+  env.googleHabilitado = true; env.googleClienteId = cliente; env.googleClienteSecreto = 'secreto-sintetico-legal-google';
+  await pool.query(`with cuenta as (
+    insert into users(name,email,password_hash,role) values ('Docente',$1,'sin-clave','agremiado') returning id
+  ) insert into "identidadesGoogle"(emisor,sujeto,"usuarioId") select $2,$3,id from cuenta`,
+  [vinculado, origenGoogle, marca]);
+  const claves = await generateKeyPair("RS256");
+  const ajenas = await generateKeyPair("RS256");
   app = await buildApp({ googleOidc: {
     autorizar: state => `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`,
-    intercambiar: async codigo => ({ emisor: 'https://accounts.google.com', sujeto: codigo, correo, correoAutoritativo: true })
+    async intercambiar(codigo, nonce) {
+      const nuevo = codigo === "nuevo";
+      const token = await new SignJWT({ email: nuevo ? correo : vinculado, email_verified: true, nonce })
+        .setProtectedHeader({ alg: "RS256" }).setIssuer(origenGoogle).setAudience(cliente)
+        .setSubject(nuevo ? `nuevo-${marca}` : marca).setIssuedAt().setExpirationTime("5m")
+        .sign(codigo === "invalido" ? ajenas.privateKey : claves.privateKey);
+      return validarIdentidadGoogle(token, cliente, nonce, claves.publicKey);
+    }
   } });
 });
 after(async () => {
   try {
-    const ids = (await pool.query('select id from users where email=$1', [correo])).rows.map(p => p.id);
+    const ids = (await pool.query('select id from users where email in ($1,$2)', [correo, vinculado])).rows.map(p => p.id);
     await pool.query('delete from "aceptacionesLegales" where "usuarioId"=any($1::bigint[])', [ids]);
     await pool.query('delete from "auditoriaRegistro" where "usuarioId"=any($1::bigint[])', [ids]);
     await pool.query('delete from users where id=any($1::bigint[])', [ids]);
@@ -40,14 +57,38 @@ after(async () => {
   }
 });
 
-test("B1/B2/B4/B6: Google no crea cuenta sin consentir; revisión obsoleta permite reintentar el mismo intento", async () => {
+async function ingresar(codigo: "valido" | "invalido" | "nuevo") {
   const inicio = await post('iniciar', {});
   assert.equal(inicio.statusCode, 200);
   const intento = inicio.json().intento;
   const cookie = String(inicio.headers['set-cookie']).split(';')[0]!;
-  const callback = await app.inject({ url: `/api/auth/google/callback?${new URLSearchParams({ state: intento, code: marca })}`, headers: { cookie } });
+  const callback = await app.inject({ url: `/api/auth/google/callback?${new URLSearchParams({ state: intento, code: codigo })}`, headers: { cookie } });
   assert.equal(callback.statusCode, 303);
-  assert.equal((await post('continuar', { intento }, cookie)).json().paso, 'registro');
+  return { intento, cookie, respuesta: await post('continuar', { intento }, cookie) };
+}
+
+test("HU-41: el ID token válido de una identidad vinculada inicia una sesión de la cuenta local", async () => {
+  const { respuesta } = await ingresar("valido");
+  assert.equal(respuesta.statusCode, 200);
+  assert.equal(respuesta.json().paso, "sesion");
+  const perfil = await app.inject({ url: "/api/auth/me", headers: { authorization: `Bearer ${respuesta.json().sesion.token}` } });
+  assert.equal(perfil.statusCode, 200);
+  assert.equal(perfil.json().user.email, vinculado);
+  assert.equal(perfil.json().user.role, "agremiado");
+});
+
+test("HU-41: una firma ajena impide el acceso incluso con una identidad vinculada", async () => {
+  const { respuesta } = await ingresar("invalido");
+  assert.equal(respuesta.statusCode, 503);
+  assert.equal(respuesta.json().code, "GOOGLE_NO_DISPONIBLE");
+  assert.equal(respuesta.json().sesion, undefined);
+});
+
+test("HU-41 y B1/B2/B4/B6: correo no registrado requiere alta y consentimiento, con reintento ante revisión obsoleta", async () => {
+  const { intento, cookie, respuesta } = await ingresar("nuevo");
+  assert.equal(respuesta.statusCode, 200);
+  assert.deepEqual(respuesta.json(), { paso: "registro", correo, curso: null });
+  assert.equal((await pool.query("select 1 from users where email=$1", [correo])).rowCount, 0);
   const entrada = { intento, dni: '00005702', nombres: 'Fixture', apellidos: 'Google', celular: '987654321',
     gradoAcademico: 'LICENCIATURA', especialidad: 'Comunicación', tieneTitulo: true, numeroTitulo: '00059-P',
     revisionLegal: revision, aceptaTerminos: true, aceptaPrivacidad: true };
