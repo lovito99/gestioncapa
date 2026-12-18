@@ -4,9 +4,9 @@ import { recorrerGestionAdmin } from '../../ayud/admin'
 import { cuentaReal } from '../../ayud/datos'
 import { entrar } from '../../ayud/sesion'
 
-test('NAV-03: el administrador recorre todas las pantallas de gestión con la API real', async ({ page }) => {
+test('NAV-03: el administrador recorre todas las pantallas de gestión con la API real', async ({ page }, intento) => {
   await entrar(page, cuentaReal)
-  await recorrerGestionAdmin(page, true)
+  await recorrerGestionAdmin(page, intento)
 })
 
 test('VAL-07: el formulario permite reintentar si no pudo cargar los instructores', async ({ page }) => {
