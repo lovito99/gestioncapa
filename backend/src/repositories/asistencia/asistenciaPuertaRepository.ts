@@ -1,3 +1,4 @@
+import { admiteMarcaAutomatica } from "./registroAutomatico.js";
 import type { AgremiadoPuerta, MarcaPuerta, OrigenPuerta, SesionPuerta } from "../../entities/asistencia/asistenciaPuerta.js";
 import { pool, type Consultor } from "../../shared/database.js";
 import { conClaseBloqueada } from "../clases/clasesRepository.js";
@@ -95,8 +96,11 @@ async function marcaAnterior(consultor: Consultor, claseId: number, participante
 async function rectificarMarca(consultor: Consultor, claseId: number, marcaId: string, actorId: number, esAdmin: boolean) {
   const resultado = await consultor.query(
     `with eliminada as (
-       delete from attendances where class_id=$1 and id=$2 and (created_by=$3 or $4::boolean)
-         and origen in ('QR_PUERTA','DNI') returning id,class_id,user_id,origen,timestamp_lima
+       delete from attendances a where class_id=$1 and id=$2 and (created_by=$3 or $4::boolean)
+         and origen in ('QR_PUERTA','DNI')
+         and exists(select 1 from classes s where s.id=a.class_id and ${admiteMarcaAutomatica("s")})
+         and not exists(select 1 from "cambiosAsistencia" d where d."claseId"=a.class_id and d."usuarioId"=a.user_id)
+         returning id,class_id,user_id,origen,timestamp_lima
      )
      insert into "correccionesAsistenciaPuerta" ("marcaId","claseId","participanteId","actorId",origen,"registradaEnLima")
      select id,class_id,user_id,$3,origen,timestamp_lima from eliminada`, [claseId, marcaId, actorId, esAdmin]

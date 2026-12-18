@@ -20,9 +20,10 @@ import { CertificadoHistorialTarjeta } from '../certificados/CertificadoHistoria
 
 type CursoHistorial = Historial['cursos'][number]
 
-const ESTADO_SESION: Record<SesionHistorial['estado'], { texto: string; tono: 'exito' | 'peligro' | 'neutro' }> = {
+const ESTADO_SESION: Record<SesionHistorial['estado'], { texto: string; tono: 'exito' | 'peligro' | 'neutro' | 'advertencia' }> = {
   PRESENTE: { texto: 'Presente', tono: 'exito' },
   AUSENTE: { texto: 'Ausente', tono: 'peligro' },
+  JUSTIFICADA: { texto: 'Justificada', tono: 'advertencia' },
   PENDIENTE: { texto: 'Pendiente', tono: 'neutro' },
   CANCELADA: { texto: 'Cancelada', tono: 'neutro' },
 }
@@ -76,7 +77,7 @@ export function HistorialPagina() {
       <h2 id="horas-acumuladas" className="text-sm font-semibold text-muted">Horas de capacitación acumuladas</h2>
       <p role="status" aria-live="polite" className="font-serif text-[32px] font-bold text-brand">{horas.toLocaleString('es-PE')} {horas === 1 ? 'hora' : 'horas'}</p>
       <p className="text-[13px] text-muted">{horas > 0
-        ? 'Suma de las horas lectivas de tus certificados válidos.'
+        ? 'Suma de las horas lectivas de tus certificados válidos, sin las sesiones justificadas.'
         : anio ? `No tienes horas de certificados válidos emitidos en ${anio}.` : 'Aún no tienes certificados válidos. Las horas se suman cuando obtienes un certificado.'}</p>
       {/* En celular (4.1) el año va dentro de la tarjeta; en escritorio (5.1), a la derecha */}
       {selectorAnio('sm:hidden')}
@@ -163,7 +164,11 @@ export function Avance({ asistencia }: { asistencia: ResumenAsistencia }) {
 
 function Sesiones({ sesiones, conTitulo = false }: { sesiones: SesionHistorial[]; conTitulo?: boolean }) {
   return <ul className="flex flex-col gap-2">{sesiones.map((s, i) => <li key={s.id} className="flex items-center justify-between gap-3 text-sm text-muted">
-    <span className="min-w-0">{conTitulo ? s.titulo : `Sesión ${i + 1}`} · {fechaCorta(s.fecha)}</span>
+    <div className="min-w-0">
+      <p>{conTitulo ? s.titulo : `Sesión ${i + 1}`} · {fechaCorta(s.fecha)}</p>
+      {s.corregida && <p className="text-xs font-medium text-warning">Corregida</p>}
+      {(s.corregida || s.estado === 'JUSTIFICADA') && s.motivo && <p className="text-xs">Motivo: {s.motivo}</p>}
+    </div>
     <Etiqueta tono={ESTADO_SESION[s.estado].tono}>{ESTADO_SESION[s.estado].texto}</Etiqueta>
   </li>)}</ul>
 }

@@ -1,3 +1,4 @@
+import { admiteMarcaAutomatica } from "../asistencia/registroAutomatico.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "../../shared/database.js";
@@ -194,6 +195,7 @@ function transaccion(cliente: PoolClient): ReunionesTransaccion {
       await cliente.query(`insert into attendances (class_id, user_id, created_by, origen)
       select clase.id, $2, $3, 'VIRTUAL' from classes clase left join cursos curso on curso.id = clase.curso_id
       where clase.id = $1 and clase.estado = 'PROGRAMADA' and (curso.id is null or curso.estado <> 'CERRADO')
+        and ${admiteMarcaAutomatica("clase")}
       on conflict (class_id, user_id) do nothing`, [claseId, usuario, registradoPor]);
     }
   };

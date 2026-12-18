@@ -33,7 +33,7 @@ export function crearHistorialService({ repositorio }: { repositorio: HistorialR
         const sesiones = await lectura.sesiones(usuarioId, cursos.map((c) => c.id));
         const certificados = await lectura.certificados(usuarioId);
         return {
-          colegiado, horasAcumuladas: resumirHoras(certificados), generadoEn: new Date().toISOString(),
+          colegiado, horasAcumuladas: resumirHoras(certificados, sesiones), generadoEn: new Date().toISOString(),
           cursos: cursos.map((curso) => {
             const propias = sesiones.filter((s) => s.cursoId === curso.id);
             return { ...curso, sesiones: propias, asistencia: resumirAsistencia(propias), certificados: certificados.filter((c) => c.cursoId === curso.id) };

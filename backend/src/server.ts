@@ -1,3 +1,4 @@
+import { iniciarProcesosAsistencia } from "./jobs/procesosAsistencia.js";
 import { buildApp } from "./app.js";
 import { env } from "./config/env.js";
 import { MigracionError } from "./shared/migraciones.js";
@@ -20,6 +21,7 @@ try {
 
 try {
   iniciarProcesosCobro(app);
+  iniciarProcesosAsistencia(app);
   iniciarProcesosLecciones(app, env.youtubeClaveApi ? consultarYoutube : undefined);
   await app.listen({ host: env.HOST, port: env.PORT });
 } catch (error) {

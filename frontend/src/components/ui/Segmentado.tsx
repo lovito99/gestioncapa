@@ -6,7 +6,7 @@ export type OpcionSegmento<T extends string> = { valor: T; texto: string; activa
 /** Selector en una fila del Figma: un grupo de radios que se ve como botones pegados. */
 export function Segmentado<T extends string>({ etiqueta, valor, opciones, onCambiar, deshabilitado = false }: {
   etiqueta: string
-  valor: T
+  valor: T | null
   opciones: OpcionSegmento<T>[]
   onCambiar: (valor: T) => void
   deshabilitado?: boolean

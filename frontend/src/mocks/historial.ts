@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw'
+import { decisionHistorialDemo } from './asistenciaSesion'
 import { rechazoLegalDemo } from './legal'
 import { asistencias, clases, inscripciones, usuarios } from './datos'
 import { certificados as certificadosEmitidos } from './certificados'
@@ -43,7 +44,8 @@ function historialDe(id: string): Historial {
     const hora = asistencias[c.id]?.[id] ?? null
     const iniciada = new Date(`${c.fecha}T${c.horaInicio}:00-05:00`).getTime() <= Date.now()
     return { id: c.id, cursoId: null, titulo: c.nombre, fecha: c.fecha, horaInicio: c.horaInicio, horaFin: c.horaFin,
-      estado: c.estado === 'CANCELADA' ? 'CANCELADA' : hora ? 'PRESENTE' : iniciada ? 'AUSENTE' : 'PENDIENTE', contabiliza: iniciada && c.estado !== 'CANCELADA', horaRegistro: hora }
+      estado: c.estado === 'CANCELADA' ? 'CANCELADA' : hora ? 'PRESENTE' : iniciada ? 'AUSENTE' : 'PENDIENTE', contabiliza: iniciada && c.estado !== 'CANCELADA', horaRegistro: hora,
+      ...(c.estado !== 'CANCELADA' && decisionHistorialDemo(c.id, id)) }
   })
   const porAnio = new Map<string, number>()
   const formatoAnio = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' })

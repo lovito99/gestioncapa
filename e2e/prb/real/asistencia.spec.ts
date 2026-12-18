@@ -70,6 +70,6 @@ test('VIN-01: flujo completo de asistencia por QR con el backend real', async ({
   await expect(page).toHaveURL(rutas.login)
   await entrar(page, cuentas.coord)
   await page.goto(rutas.asistencia(id))
-  await expect(page.getByRole('heading', { name: 'Asistencia', exact: true })).toBeVisible()
-  await expect(page.getByRole('row').filter({ hasText: cuentas.part.email })).toContainText('Presente')
+  await expect(page.getByRole('heading', { name: 'Asistencia de la sesión', exact: true })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'María Quispe' })).toContainText('Presente')
 })

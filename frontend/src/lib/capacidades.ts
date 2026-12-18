@@ -24,7 +24,7 @@ export const capacidades = {
   sedes: activa(import.meta.env.VITE_SEDES),
   // Figma 14/12 (docs/esp/contratoFigmaDiciembre.md)
   /** Asistencia de la sesión, correcciones, descargas y justificaciones */
-  asistenciaSesion: activa(import.meta.env.VITE_ASISTENCIA_SESION),
+  asistenciaSesion: demo || import.meta.env.VITE_ASISTENCIA_SESION !== 'false',
   /** Enlace de invitado a la sala virtual */
   invitadosSala: activa(import.meta.env.VITE_INVITADOS_SALA),
   /** Inscripción tardía por el instructor */

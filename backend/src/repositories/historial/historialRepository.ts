@@ -54,12 +54,15 @@ function lectura(consultor: Consultor): HistorialLectura {
       return (await consultor.query<SesionHistorial>(`
       select s.id::text,s.curso_id::text as "cursoId",s.nombre as titulo,to_char(s.fecha,'YYYY-MM-DD') as fecha,
         to_char(s.hora_inicio,'HH24:MI') as "horaInicio",to_char(s.hora_fin,'HH24:MI') as "horaFin",
-        (s.estado <> 'CANCELADA' and s.fecha+s.hora_inicio <= (now() at time zone 'America/Lima')) as contabiliza,
-        case when s.estado='CANCELADA' then 'CANCELADA' when a.id is not null then 'PRESENTE'
+        (s.estado <> 'CANCELADA' and s.fecha+s.hora_inicio <= (now() at time zone 'America/Lima')
+          and not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=u.id)) as contabiliza,
+        case when s.estado='CANCELADA' then 'CANCELADA'
+          when a."cambioId" is not null or a.estado='PRESENTE' then a.estado
           when s.fecha+s.hora_inicio > (now() at time zone 'America/Lima') then 'PENDIENTE' else 'AUSENTE' end as estado,
+        coalesce(a.corregida,false) as corregida, a.motivo,
         to_char(a.timestamp_lima,'YYYY-MM-DD"T"HH24:MI:SS"-05:00"') as "horaRegistro"
       from classes s join users u on u.id=$1
-      left join attendances a on a.class_id=s.id and a.user_id=u.id
+      left join "estadoAsistencia" a on a."claseId"=s.id and a."usuarioId"=u.id
       where (s.curso_id=any($2::bigint[]) or exists(select 1 from enrollments e where e.class_id=s.id and e.user_id=u.id))
       order by s.fecha,s.hora_inicio,s.id`, [usuarioId, cursoIds])).rows;
     },

@@ -1,7 +1,7 @@
 import { api } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import type { EstadoCertificado } from './certificados'
-export type SesionHistorial = { id: string; cursoId: string | null; titulo: string; fecha: string; horaInicio: string; horaFin: string; estado: 'PRESENTE' | 'AUSENTE' | 'PENDIENTE' | 'CANCELADA'; contabiliza: boolean; horaRegistro: string | null }
+export type SesionHistorial = { id: string; cursoId: string | null; titulo: string; fecha: string; horaInicio: string; horaFin: string; estado: 'PRESENTE' | 'AUSENTE' | 'JUSTIFICADA' | 'PENDIENTE' | 'CANCELADA'; corregida?: boolean; motivo?: string | null; contabiliza: boolean; horaRegistro: string | null }
 export type ResumenAsistencia = { presentes: number; realizadas: number; porcentaje: number | null }
 export type ColegiadoHistorial = { id: string; nombre: string; dniEnmascarado: string | null }
 export type CertificadoHistorial = {

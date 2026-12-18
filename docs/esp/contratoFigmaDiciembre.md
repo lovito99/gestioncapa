@@ -7,7 +7,7 @@ en `frontend/src/servicios/`. Rutas bajo `/api`; errores `{ code, message, field
 
 | Bloque | Variable | Tipos |
 | --- | --- | --- |
-| Asistencia de la sesión, descargas, reportes y justificaciones | `VITE_ASISTENCIA_SESION` | `asistenciaSesion.ts` |
+| Asistencia de la sesión, descargas, reportes y justificaciones (activa por defecto) | `VITE_ASISTENCIA_SESION` | `asistenciaSesion.ts` |
 | Invitados a la sala virtual | `VITE_INVITADOS_SALA` | `invitados.ts` |
 | Inscripción tardía (activa por defecto) | `VITE_INSCRIPCION_TARDIA` | `inscripcionTardia.ts` |
 | Cierre de inscripciones (activo por defecto) | `VITE_CIERRE_INSCRIPCIONES` | `cursos.ts` |
@@ -15,13 +15,17 @@ en `frontend/src/servicios/`. Rutas bajo `/api`; errores `{ code, message, field
 
 ## Asistencia de la sesión
 
+HU-62 está integrada. Consulta el [contrato en la API](../API.md#hu-62--asistencia-de-la-sesión)
+para los límites de carga, plazos, códigos de error y reglas del historial.
+
 | Método y ruta | Permiso | Cuerpo | Errores propios |
 | --- | --- | --- | --- |
 | `GET /clases/:id/asistencia/sesion` | `ADMIN`, instructor de la clase | — | — |
-| `PUT /clases/:id/asistencia/modo` | Igual | `modo`: `AUTOMATICA` o `MANUAL` | 409 `ASISTENCIA_BLOQUEADA` |
-| `PATCH /clases/:id/asistencia/registros/:participanteId` | Igual | `estado, motivo, tipoJustificacion?, sustento?: { archivo, contenidoBase64 }` | 409 `ASISTENCIA_BLOQUEADA`, 404 `NO_INSCRITO` |
-| `PUT /clases/:id/asistencia/manual` | Igual | `registros: [{ participanteId, estado }]` | 409 `REGISTRO_AUTOMATICO` |
+| `PUT /clases/:id/asistencia/modo` | Igual | `modo` automático o manual y `motivo?` | 409 `ASISTENCIA_BLOQUEADA` |
+| `PATCH /clases/:id/asistencia/registros/:participanteId` | Igual | `estado, motivo, confirmarSinEvidencia?, tipoJustificacion?, sustento?: { archivo, contenidoBase64 }` | 409 `ASISTENCIA_BLOQUEADA`, 404 `NO_INSCRITO` |
+| `PUT /clases/:id/asistencia/manual` | Igual | `registros: [{ participanteId, estado, motivo?, confirmarSinEvidencia?, tipoJustificacion?, sustento? }]` | 409 `REGISTRO_AUTOMATICO` |
 | `GET …/registros/:participanteId/historial` | Igual | — | — |
+| `GET …/registros/:participanteId/sustentos/:cambioId` | Igual | — | 404 `SIN_SUSTENTO` |
 | `GET /clases/:id/asistencia/exportar/:formato` (`pdf`, `xlsx`) | Igual | — | 409 `SIN_REGISTROS` |
 | `GET /cursos/:id/asistencia/planilla/:formato` | `ADMIN`, instructor del curso | — | 409 `SIN_REGISTROS` |
 | `GET /admin/reportes/asistencia-sesiones?filtro=` (`TODAS`, `MANUAL`, `CORREGIDAS`) | `ADMIN` | — | — |
@@ -32,7 +36,7 @@ Reglas que debe cumplir el servidor:
 
 - El instructor corrige hasta 48 horas después del fin de la sesión; luego solo el administrador.
 - Con constancias emitidas ya no se cambia la asistencia.
-- El motivo es obligatorio y el historial (autor, fecha, IP) no se edita ni se borra.
+- El motivo es obligatorio al corregir en automático o fuera del plazo. El historial (autor, fecha, IP) no se edita ni se borra.
 - El sustento es un PDF o imagen de hasta 5 MB.
 - Las justificaciones dentro del tope del curso no cuentan en el porcentaje y no suman horas.
 - Las descargas llevan el DNI enmascarado y marcan con `*` lo corregido o justificado.

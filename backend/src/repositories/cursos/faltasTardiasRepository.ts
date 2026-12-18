@@ -8,7 +8,8 @@ const faltas = `from inscripciones_curso i join "inscripcionesTardias" t on t."i
   join classes s on s.curso_id=i.curso_id and s.estado='PROGRAMADA'
   where i.curso_id=$1 and i.usuario_id=$2 and i.estado='EN_CURSO'
     and (s.fecha+s.hora_inicio) at time zone 'America/Lima' < t.fecha
-    and not exists(select 1 from attendances a where a.class_id=s.id and a.user_id=i.usuario_id)
+    and exists(select 1 from "estadoAsistencia" a where a."claseId"=s.id and a."usuarioId"=i.usuario_id
+      and a.estado='AUSENTE' and a."cambioId" is null)
     and not exists(select 1 from "justificacionesTardias" j where j."intentoId"=i."intentoId" and j."claseId"=s.id)`;
 
 export async function faltasAnteriores(cursoId: string, persona: string) {
@@ -25,10 +26,13 @@ export async function justificar(cursoId: string, autor: { id: number; role: str
       throw new ErrorAplicacion(403, 'SIN_PERMISO', 'Solo el instructor asignado o el administrador puede justificar la falta.');
     }
     if (await requisitosFijos(cliente, cursoId)) throw new ErrorAplicacion(409, 'ASISTENCIA_BLOQUEADA', 'El curso ya fue evaluado.');
-    const falta = (await cliente.query(`select i."intentoId",
-      (s.fecha+s.hora_fin) at time zone 'America/Lima' + interval '48 hours' < clock_timestamp() as vencida
+    const falta = (await cliente.query(`select i."intentoId",s.instructor_id::text as docente,
+      "plazoAsistenciaVencido"(s.fecha,s.hora_fin) as vencida
       ${faltas} and s.id=$3 for update of s,i`, [cursoId, datos.agremiadoId, datos.claseId])).rows[0];
     if (!falta) throw new ErrorAplicacion(409, 'SIN_FALTA', 'No hay una falta anterior pendiente de justificar.');
+    if (autor.role !== 'admin' && falta.docente !== String(autor.id)) {
+      throw new ErrorAplicacion(403, 'SIN_PERMISO', 'Esta sesión no está asignada a ti.');
+    }
     if (autor.role !== 'admin' && falta.vencida) throw new ErrorAplicacion(409, 'ASISTENCIA_BLOQUEADA', 'Pasaron 48 horas. Solo el administrador puede justificar esta falta.');
     await cliente.query(`insert into "justificacionesTardias"("intentoId","claseId","autorId",ip,motivo)
       values($1,$2,$3,$4,$5)`, [falta.intentoId, datos.claseId, autor.id, ip, datos.motivo]);
