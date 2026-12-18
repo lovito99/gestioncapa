@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, PageSizes, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import escribirExcel, { type CellObject, type SheetData } from "write-excel-file/node";
+import escribirExcel, { type CellObject, type Row } from "write-excel-file/node";
 import type { PlanillaAsistencia } from "../../entities/asistencia/planillaAsistencia.js";
 
 function tabla(datos: PlanillaAsistencia, inicio = 0, fin?: number) {
@@ -25,11 +25,11 @@ function excel(datos: PlanillaAsistencia) {
   const { columnas, filas } = tabla(datos);
   const anchos = datos.tipo === "sesion" ? [42, 16, 22, 25, 30] : [42, 16, ...datos.sesiones.map(() => 24), 18];
   const destacado = { fontWeight: "bold", textColor: "#FFFFFF", backgroundColor: "#183A4A" } as const;
-  const linea = (value: string, estilo: CellObject = {}) => [
+  const linea = (value: string, estilo: Omit<CellObject, "value" | "type"> = {}): Row => [
     { value, columnSpan: columnas.length, wrap: true, height: 20 * Math.ceil(value.length / 65), ...estilo },
     ...columnas.slice(1).map(() => null)
   ];
-  const hoja: SheetData = [
+  const hoja: Row[] = [
     linea(datos.curso, { ...destacado, fontSize: 13 }),
     linea(datos.detalle),
     linea(`Descarga (Lima) · ${datos.descarga}`),

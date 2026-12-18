@@ -36,8 +36,16 @@ test("HU-63 · Excel del curso incluye las sesiones en columnas y el porcentaje 
   for (const texto of [curso.detalle, ...curso.sesiones, persona.nombre, persona.dni, "P", "J*", "A"]) {
     assert.ok(xml.includes(`>${texto}<`), texto);
   }
-  assert.match(xml, /<c r="F\d+"[^>]*><v>0\.5<\/v>/);
-  assert.match(xml, /formatCode="0\.00%"/);
+  const celda = xml.match(/<c r="F6"[^>]* s="(\d+)"[^>]*><v>0\.5<\/v>/);
+  assert.ok(celda, "F6 debe contener el porcentaje como número y tener un estilo");
+  const estilos = xml.match(/<cellXfs\b[^>]*>(.*?)<\/cellXfs>/s)?.[1]?.match(/<xf\b[^>]*>/g);
+  const formato = estilos?.[Number(celda[1])]?.match(/numFmtId="(\d+)"/)?.[1];
+  assert.ok(formato, "El estilo de F6 debe definir el formato numérico");
+  // Excel admite 0.00% como formato integrado 10 o como formato personalizado.
+  if (formato !== "10") {
+    const personalizado = xml.match(/<numFmt\b[^>]*>/g)?.find(f => f.includes(`numFmtId="${formato}"`));
+    assert.match(personalizado ?? "", /formatCode="0\.00%"/);
+  }
 });
 
 test("HU-63 · PDF imprimible de sesión y planilla ancha paginada en ambos ejes", async () => {
