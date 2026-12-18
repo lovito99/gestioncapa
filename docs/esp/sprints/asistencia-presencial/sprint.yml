@@ -25,3 +25,10 @@ historias:
     especificacion: hu-62/SPEC.md
     plan: hu-62/plan.md
     seguimiento: hu-62/todo.md
+  - id: HU-63
+    jira: SCRUM-324
+    titulo: Descargar la asistencia de una sesión y del curso
+    estado: verificacion-local
+    especificacion: hu-63/SPEC.md
+    plan: hu-63/plan.md
+    seguimiento: hu-63/todo.md

@@ -13,6 +13,8 @@ import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { cursoTieneAulaDemo, modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { MenuDescarga } from '@/paginas/asistenciaSesion/MenuDescarga'
+import { asistenciaSesion } from '@/servicios/asistenciaSesion'
 import { cursos, type DetalleCurso } from '@/servicios/cursos'
 import { BotonCompartir } from './CompartirCurso'
 import { VerificacionesCurso } from './VerificacionesCurso'
@@ -103,6 +105,9 @@ export function DetalleCursoPagina() {
             </>}
           </FilaDato>
         </dl>
+        {!grabado && capacidades.asistenciaSesion && (usuario?.rol === 'ADMIN' || puedeAgregar) &&
+          <MenuDescarga que="Planilla" nombre={`planilla-${id}`} descargar={formato => asistenciaSesion.descargarPlanilla(id, formato)}
+            sinDatos={sesiones.length === 0 ? 'No hay sesiones programadas para descargar la planilla.' : undefined} />}
         {!grabado && <SesionesDetalle sesiones={sesiones}
           usuarioForo={!modoDemoActivo && curso.accesoContenido && curso.estado !== 'BORRADOR' ? usuario?.id : undefined}
           gestion={(usuario?.rol === 'ADMIN' || puedeAgregar) && curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA'} />}

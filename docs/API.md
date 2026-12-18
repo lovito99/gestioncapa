@@ -694,6 +694,36 @@ ese límite. El excedente cuenta como falta. El historial descuenta de las horas
 del certificado válido los minutos programados de todas las sesiones justificadas
 del curso, con mínimo cero. El documento emitido conserva sus horas lectivas.
 
+## HU-63 — Descargas de asistencia
+
+Aplica `0069-descargasAsistencia.sql` después de HU-62. Las dos rutas aceptan
+`xlsx` y `pdf`. El administrador puede descargar cualquier archivo. Para el
+instructor se comprueba la asignación de la sesión o del curso por separado.
+La delegación de puerta no concede permisos de descarga.
+
+| Ruta GET bajo `/api` | Archivo y contenido |
+| --- | --- |
+| `/clases/:id/asistencia/exportar/:formato` | `asistencia-{id}.{formato}` con inscrito, DNI parcial, estado, hora en Lima y medio |
+| `/cursos/:id/asistencia/planilla/:formato` | `planilla-{id}.{formato}` con una fila por inscrito, una columna por sesión y porcentaje |
+
+En modo automático, las correcciones conservan la hora y el medio de la marca
+original (QR en el aula, QR o DNI en la puerta, sala virtual). Para el pase
+manual o una decisión sin marca previa se informa «Manual» con la hora de la
+decisión. Una ausencia sin registro aparece sin hora ni medio.
+
+La planilla usa las sesiones programadas del curso, incluidas las futuras y
+excluidas las canceladas, igual que los requisitos de asistencia. Indica P, A o J
+y aplica el tope de HU-62 al denominador. Sin sesiones computables se muestra
+0 %. Ambos archivos señalan con `*` las correcciones y justificaciones. Solo
+incluyen los últimos cuatro dígitos del DNI y omiten motivos y sustentos.
+
+El encabezado identifica el curso, la sesión o periodo y la descarga en hora
+de Lima. Antes de enviar el archivo se guarda su nombre, usuario y fecha en
+`descargasAsistencia`. La auditoría acredita la generación en el servidor.
+Con permisos insuficientes se devuelve 403, con formato inválido 422 y sin
+inscritos o sesiones programadas 409 `SIN_REGISTROS`. En esos casos no se
+genera ni se registra un archivo.
+
 ## HU-39 — QR personal y asistencia en la puerta
 
 La puerta la atiende el administrador o el encargado efectivo de la sesión.

@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { correccion, filtroSesiones, formatoPlanilla, idAsistencia, listaManual, modoAsistencia, rutaAsistencia } from "../../dto/asistencia/asistenciaSesionDto.js";
 import type { crearAsistenciaSesionService } from "../../services/asistencia/asistenciaSesionService.js";
+import type { crearPlanillaAsistenciaService } from "../../services/asistencia/planillaAsistenciaService.js";
 
 type Sesion = { Params: { id: string } };
 type Registro = { Params: { id: string; participanteId: string } };
@@ -13,7 +14,7 @@ function descargar(reply: FastifyReply, nombre: string, archivo: { tipo: string;
 }
 
 export function asistenciaSesionController(servicio: ReturnType<typeof crearAsistenciaSesionService>,
-  exportar: (filas: string[][], formato: "pdf" | "xlsx") => Promise<{ tipo: string; contenido: Buffer }>): FastifyPluginAsync {
+  exportar: ReturnType<typeof crearPlanillaAsistenciaService>): FastifyPluginAsync {
   return async app => {
     const registro = rutaAsistencia + "/registros/:participanteId";
     app.addHook("onRequest", async (request, reply) => {
@@ -40,8 +41,8 @@ export function asistenciaSesionController(servicio: ReturnType<typeof crearAsis
     for (const [ruta, curso] of [[rutaAsistencia + "/exportar/:formato", false], ["/api/cursos/:id/asistencia/planilla/:formato", true]] as const) {
       app.get<Descarga>(ruta, async (req, reply) => {
         const formato = formatoPlanilla.parse(req.params.formato);
-        const filas = await servicio.planilla(idAsistencia.parse(req.params.id), req.usuario!, curso);
-        return descargar(reply, "asistencia." + formato, await exportar(filas, formato));
+        const archivo = await exportar(idAsistencia.parse(req.params.id), req.usuario!, curso, formato);
+        return descargar(reply, archivo.nombre, archivo);
       });
     }
   };

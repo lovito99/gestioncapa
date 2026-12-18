@@ -114,18 +114,5 @@ export const asistenciaSesionRepository = {
       left join "faltasExcluidas" f on f."claseId"=c.id and f."usuarioId"=$2
       where curso.id=$1 and "tieneAccesoCurso"(curso.id,$2)
       group by curso.id,r."justificacionesMaximas"`, [id,usuario])).rows[0];
-  },
-  async planilla(id: string, porCurso: boolean, instructor: number | null) {
-    return conTransaccion(pool, async db => {
-      await db.query("set transaction isolation level repeatable read read only");
-      const origen = porCurso ? "cursos" : "classes";
-      const permiso = await db.query(`select 1 from ${origen} where id=$1 and ($2::bigint is null or instructor_id=$2)`, [id,instructor]);
-      if (!permiso.rowCount) return null;
-      return (await db.query<{ sesion: string; fecha: string; nombre: string; dni: string | null; estado: string; corregida: boolean }>(
-        `select c.nombre as sesion,to_char(c.fecha,'DD/MM/YYYY') as fecha,u.name as nombre,u.dni,a.estado,a.corregida
-         from classes c join "estadoAsistencia" a on a."claseId"=c.id join users u on u.id=a."usuarioId"
-         where ${porCurso ? "c.curso_id" : "c.id"}=$1 and c.estado='PROGRAMADA' and ${matriculado}
-         order by c.fecha,c.hora_inicio,c.id,u.name,u.id`, [id])).rows;
-    });
   }
 };

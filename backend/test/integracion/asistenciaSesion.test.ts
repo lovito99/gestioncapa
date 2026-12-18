@@ -9,6 +9,7 @@ import { pool } from "../../src/shared/database.js";
 import { migrar } from "../../src/shared/migraciones.js";
 import { crearPdfTexto } from "../../src/shared/pdf.js";
 import { redis } from "../../src/shared/redis.js";
+import { xmlExcel } from "../archivoExcel.js";
 import { inyectarConLegal } from "../legalFixtures.js";
 import { exigirEntornoAsistencia, marcasDeAsistencia } from "./asistenciaFixtures.js";
 
@@ -31,6 +32,7 @@ before(async () => {
 after(async () => {
   try {
     if (cursos.length) {
+      await pool.query('delete from "descargasAsistencia" where "usuarioId"=any($1::bigint[])', [Object.values(ids)]);
       await pool.query('delete from reuniones where "claseIdentificador" in (select id from classes where curso_id=any($1::bigint[]))', [cursos]);
       await pool.query('delete from "requisitosCurso" where "cursoId"=any($1::bigint[])', [cursos]);
       await pool.query("delete from classes where curso_id=any($1::bigint[])", [cursos]);
@@ -332,4 +334,94 @@ test("HU-62 · el historial no adelanta faltas de sesiones futuras y conserva el
   assert.equal(detalle.sesiones.length, 1);
   assert.equal(detalle.sesiones[0].estado, "PRESENTE");
   assert.equal(detalle.porcentaje, 100);
+});
+
+test("HU-63 · la sesión distingue hora y medio originales, la planilla cruza inscritos y sesiones y se auditan las descargas", async () => {
+  const curso = await crearCurso();
+  const final = await crearSesion(curso, "VIRTUAL", 1);
+  const inicio = await crearSesion(curso, "PRESENCIAL", 3);
+  const intermedia = await crearSesion(curso, "AMBAS", 2);
+  const cancelada = await crearSesion(curso);
+  await pool.query("update classes set estado='CANCELADA',nombre='Omitida',\"motivoCancelacion\"='Reprogramación' where id=$1", [cancelada.clase]);
+  await pool.query("update cursos set titulo='Didáctica HU63' where id=$1", [curso]);
+  await pool.query("update users set dni='78469123',name='=Prueba HU63' where id=$1", [ids.ana]);
+  try {
+    await pool.query(`insert into attendances(class_id,user_id,created_by,origen,timestamp_lima)
+      values ($1,$4,$6,'QR','2026-01-05 08:11:03'),($1,$5,$6,'QR_PUERTA','2026-01-05 08:12:04'),
+      ($2,$5,$6,'DNI','2026-01-06 08:23:05'),($3,$5,$6,'VIRTUAL','2026-01-07 08:34:06')`,
+    [inicio.clase, intermedia.clase, final.clase, ids.ana, ids.bruno, ids.docente]);
+    await pedir("admin", "PATCH", intermedia.ruta + "/registros/" + ids.ana, 200,
+      { estado: "JUSTIFICADA", tipoJustificacion: "PERMISO_PREVIO", motivo: "Motivo privado" });
+    await pedir("docente", "PATCH", final.ruta + "/registros/" + ids.bruno, 200,
+      { estado: "AUSENTE", motivo: "Motivo privado" });
+    for (const [sesion, marcas] of [[inicio, ["QR en el aula", "QR en la puerta", "08:11:03", "08:12:04"]],
+      [intermedia, ["DNI en la puerta", "08:23:05", "Justificada*"]],
+      [final, ["Sala virtual", "08:34:06", "Ausente*"]]] as const) {
+      const respuesta = await pedir("docente", "GET", sesion.ruta + "/exportar/xlsx", 200);
+      assert.equal(respuesta.headers["content-disposition"], `attachment; filename="asistencia-${sesion.clase}.xlsx"`);
+      const xml = xmlExcel(respuesta.rawPayload);
+      for (const dato of [...marcas, "Didáctica HU63", "Sesión HU62", "****9123", "=Prueba HU63"]) assert.ok(xml.includes(dato), dato);
+      assert.doesNotMatch(xml, /78469123|Motivo privado|<f(?:\s|>)/);
+    }
+    const ruta = `/api/cursos/${curso}/asistencia/planilla/`;
+    const planilla = await pedir("admin", "GET", ruta + "xlsx", 200);
+    assert.equal(planilla.headers["content-disposition"], `attachment; filename="planilla-${curso}.xlsx"`);
+    const xml = xmlExcel(planilla.rawPayload);
+    assert.doesNotMatch(xml, /78469123|Motivo privado|Omitida|<f(?:\s|>)/);
+    for (const texto of ["****9123", "Didáctica HU63", "J*", "A*"]) assert.ok(xml.includes(texto), texto);
+    assert.match(xml, /<v>0\.5<\/v>/); // P, J excluida, A
+    const pdf = await pedir("docente", "GET", ruta + "pdf", 200);
+    assert.equal(pdf.headers["content-disposition"], `attachment; filename="planilla-${curso}.pdf"`);
+    const descargas = await pool.query(`select "usuarioId",archivo,fecha from "descargasAsistencia"
+      where archivo=any($1::text[]) order by id`, [[`planilla-${curso}.xlsx`, `planilla-${curso}.pdf`, `asistencia-${inicio.clase}.xlsx`]]);
+    assert.deepEqual(descargas.rows.map(d => d.usuarioId), [ids.docente, ids.admin, ids.docente]);
+    assert.ok(descargas.rows.every(d => d.fecha instanceof Date));
+  } finally {
+    await pool.query("update users set dni=null,name='HU62 ana' where id=$1", [ids.ana]);
+  }
+});
+
+test("HU-63 · permisos por recurso, formatos y vacíos sin archivo ni auditoría de éxito", async () => {
+  const curso = await crearCurso();
+  const sesion = await crearSesion(curso);
+  await pool.query("delete from enrollments where class_id=$1", [sesion.clase]);
+  await pool.query("delete from inscripciones_curso where curso_id=$1", [curso]);
+  for (const base of [sesion.ruta + "/exportar/", `/api/cursos/${curso}/asistencia/planilla/`]) {
+    await pedir("ana", "GET", base + "pdf", 403);
+    await pedir("suplente", "GET", base + "xlsx", 403);
+    await pedir("admin", "GET", base + "csv", 422);
+    const vacia = await pedir("docente", "GET", base + "pdf", 409);
+    assert.equal(vacia.json().code, "SIN_REGISTROS");
+    assert.equal(vacia.headers["content-disposition"], undefined);
+  }
+  const auditoria = await pool.query('select 1 from "descargasAsistencia" where archivo=any($1::text[])',
+    [[`asistencia-${sesion.clase}.pdf`, `planilla-${curso}.pdf`, `asistencia-${sesion.clase}.xlsx`, `planilla-${curso}.xlsx`]]);
+  assert.equal(auditoria.rowCount, 0);
+});
+
+test("HU-63 · la asignación por sesión es independiente del curso y el pase manual respeta el tope configurado", async () => {
+  const curso = await crearCurso();
+  const planilla = `/api/cursos/${curso}/asistencia/planilla/xlsx`;
+  await pedir("admin", "GET", planilla, 409);
+  const { ruta, clase } = await crearSesion(curso, "VIRTUAL");
+  await pool.query("update classes set instructor_id=$1 where id=$2", [ids.suplente, clase]);
+  await pedir("suplente", "PUT", ruta + "/modo", 200, { modo: "MANUAL" });
+  await pedir("suplente", "PUT", ruta + "/manual", 200, {
+    registros: [{ participanteId: ids.ana, estado: "PRESENTE", confirmarSinEvidencia: true }]
+  });
+  await pedir("docente", "GET", ruta + "/exportar/pdf", 403);
+  await pedir("suplente", "GET", planilla, 403);
+  const sesion = xmlExcel((await pedir("suplente", "GET", ruta + "/exportar/xlsx", 200)).rawPayload);
+  assert.match(sesion, />Manual</);
+  assert.match(sesion, />\d\d:\d\d:\d\d</);
+  assert.match(sesion, />Presente</);
+  assert.match(sesion, />Ausente</);
+  const siguiente = await crearSesion(curso, "AMBAS");
+  await pedir("docente", "PATCH", siguiente.ruta + "/registros/" + ids.ana, 200,
+    { estado: "JUSTIFICADA", tipoJustificacion: "PERMISO_PREVIO", motivo: "Permiso" });
+  const descargar = async () => xmlExcel((await pedir("docente", "GET", planilla, 200)).rawPayload);
+  assert.match(await descargar(), /<c r="E6"[^>]*><v>1<\/v>/);
+  await pedir("docente", "PUT", `/api/cursos/${curso}/requisitos/configuracion`, 200,
+    { porcentaje: 80, notaMinima: null, documentos: false, previoId: null, justificacionesMaximas: 0 });
+  assert.match(await descargar(), /<c r="E6"[^>]*><v>0\.5<\/v>/);
 });

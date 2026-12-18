@@ -16,8 +16,12 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (respuesta) => respuesta,
-  (error: AxiosError) => {
+  async (error: AxiosError) => {
     const url = error.config?.url ?? ''
+    // En las descargas Axios también entrega como Blob los errores JSON del servidor.
+    if (error.response?.data instanceof Blob && error.response.data.type.startsWith('application/json')) {
+      error.response.data = await error.response.data.text().then(texto => JSON.parse(texto)).catch(() => undefined)
+    }
     const codigo = (error.response?.data as Partial<ErrorApi> | undefined)?.code
     if (codigo === 'CONSENTIMIENTO_PENDIENTE' || codigo === 'DOCUMENTO_LEGAL_NO_DISPONIBLE') {
       window.dispatchEvent(new Event('gc:consentimiento'))
