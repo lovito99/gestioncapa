@@ -67,7 +67,7 @@ export async function listarClasesDeInstructor(instructorId: number) {
     `${SELECT_CLASE} where c.instructor_id = $1 and c.estado = 'PROGRAMADA' order by c.fecha, c.hora_inicio, c.id`,
     [instructorId]
   );
-  return resultado.rows.map(aClase);
+  return resultado.rows.map(fila => fila.curso_id ? { ...aClase(fila), cursoId: fila.curso_id } : aClase(fila));
 }
 
 export async function obtenerClase(id: number, consultor: Consultor = pool, bloquear = false) {

@@ -26,6 +26,7 @@ const padronColegiados = new Set(Object.values(dniPorUsuario))
 const modalidadCobroDe = (c: Pick<DetalleCurso, 'modalidadCobro' | 'costo'>): ModalidadCobro => c.modalidadCobro ?? (c.costo === 0 ? 'GRATUITO' : 'PREVIO')
 // «Didáctica y evaluación» reproduce el ejemplo del Figma (2.4): 6 inscritos y 4 sesiones ya dictadas
 export const inscripcionesCursosDemo = new Map<string, Set<string>>(cursosSimulados.map(c => [c.id, new Set(c.titulo.includes('Seguridad y primeros') ? ['p-1','p-7'] : c.titulo.includes('Didáctica') ? ['p-1','p-2','p-3','p-4','p-5','p-6'] : c.titulo.includes('cupos agotados') ? ['p-7'] : [])]))
+export const cierresDemo = new Map<string, Date>()
 export const fechasInscripcionDemo = new Map<string, Map<string, Date>>()
 
 const diaRelativo = (dias: number) => new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10)
@@ -753,6 +754,7 @@ export const handlersCursos = [
       emitidos++
     }
     curso.estado = 'CERRADO'
+    cierresDemo.set(curso.id, new Date())
     return HttpResponse.json({ emitidos })
   }),
   http.get(`${API}/cursos/:id/certificados`, ({ request, params }) => {

@@ -10,3 +10,9 @@ historias:
     especificacion: hu-64/SPEC.md
     plan: hu-64/plan.md
     seguimiento: hu-64/todo.md
+  - id: HU-66
+    jira: SCRUM-336
+    titulo: Grabaciones de las sesiones
+    especificacion: hu-66/SPEC.md
+    plan: hu-66/plan.md
+    seguimiento: hu-66/todo.md
