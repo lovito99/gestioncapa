@@ -67,7 +67,10 @@ test('HU-60: fecha límite, cupo liberado, pago cerrado y reapertura', async ({ 
   await page.getByLabel('Fecha límite de pago').fill(fecha!)
   await page.getByLabel('Hora límite').fill(hora!)
   await page.getByRole('button', { name: 'Guardar plazo' }).click()
-  await expect(page.getByText('Plazo de pago guardado.')).toBeVisible()
+  const avisoGuardado = page.getByRole('listitem').filter({ hasText: 'Plazo de pago guardado.' })
+  await expect(avisoGuardado).toBeVisible()
+  // En móvil el aviso cubre el botón de cierre de sesión.
+  await avisoGuardado.getByRole('button').click()
   await salir()
 
   await completarAcceso(page, cuentas.part)
@@ -79,6 +82,8 @@ test('HU-60: fecha límite, cupo liberado, pago cerrado y reapertura', async ({ 
   await dialogo.getByRole('checkbox').check()
   await dialogo.getByRole('button', { name: /Confirmar/ }).click()
   await expect(page).toHaveURL(/\/pagar$/)
+  // La ruta cambia antes de que se cargue el pago y se programe la consulta al vencer.
+  await expect(page.getByRole('region', { name: 'Resumen del pago' })).toContainText('Tienes hasta el')
   await page.clock.fastForward('03:00')
   await expect(page.getByText('El plazo para pagar terminó')).toBeVisible()
   await irPorMenu(page, 'Catálogo')
