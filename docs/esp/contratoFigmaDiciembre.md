@@ -17,6 +17,10 @@ en `frontend/src/servicios/`. Rutas bajo `/api`; errores `{ code, message, field
 
 HU-62 está integrada. Consulta el [contrato en la API](../API.md#hu-62--asistencia-de-la-sesión)
 para los límites de carga, plazos, códigos de error y reglas del historial.
+Las [descargas de HU-63](../API.md#hu-63--descargas-de-asistencia) están
+disponibles en «Asistencia de la sesión» y en la ficha del curso. La API real
+genera Excel y PDF. La simulación ofrece PDF e informa que Excel requiere
+el servidor real.
 
 | Método y ruta | Permiso | Cuerpo | Errores propios |
 | --- | --- | --- | --- |
@@ -71,7 +75,7 @@ Reglas que debe cumplir el servidor:
 
 - La [API real de HU-65](../API.md#hu-65--cierre-de-inscripciones-e-inscripción-tardía) permite guardar el cierre por separado. El detalle distingue el valor explícito `cierreConfigurado` del efectivo `cierreInscripciones` y devuelve `inscripcionesCerradas`.
 - En pago previo se genera la orden del colegiado respetando HU-60.
-- En la API real se pueden justificar las faltas anteriores al alta tardía desde la búsqueda por DNI. Las demás pantallas de HU-62 siguen en simulación.
+- En la API real se pueden justificar las faltas anteriores al alta tardía desde la búsqueda por DNI.
 - Sin fecha explícita se toma la primera sesión programada. Sin sesiones el plazo queda abierto.
 - `instructorContacto` (`correo, celular`) solo se envía cuando las inscripciones cerraron.
 

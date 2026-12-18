@@ -3,7 +3,6 @@ import type { ContextoSesion, DecisionAsistencia, RegistroSesion, Sustento } fro
 import type { OperacionesSesion, asistenciaSesionRepository } from "../../repositories/asistencia/asistenciaSesionRepository.js";
 import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import { tipoDocumento } from "../../shared/tipoDocumento.js";
-import { ocultarDni } from "../historial/historialCalculos.js";
 
 type Actor = { role: string; id: number };
 const sinPermiso = () => new ErrorAplicacion(403, "SIN_PERMISO", "No tienes permiso para consultar esta asistencia.");
@@ -122,13 +121,6 @@ export function crearAsistenciaSesionService(repo: typeof asistenciaSesionReposi
       const detalle = await repo.detalle(id,actor.id);
       if (!detalle) throw noInscrito();
       return detalle;
-    },
-    async planilla(id: string, actor: Actor, curso: boolean) {
-      const filas = await repo.planilla(id, curso, actor.role === "admin" ? null : actor.id);
-      if (!filas) throw sinPermiso();
-      if (!filas.length) throw new ErrorAplicacion(409, "SIN_REGISTROS", "Todavía no hay registros de asistencia.");
-      return filas.map(f => [f.fecha, f.sesion, f.nombre, ocultarDni(f.dni) ?? "Sin DNI",
-        f.estado + (f.corregida || f.estado === "JUSTIFICADA" ? "*" : "")]);
     }
   };
 }

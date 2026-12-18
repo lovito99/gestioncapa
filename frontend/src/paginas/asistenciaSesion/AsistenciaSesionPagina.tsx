@@ -249,14 +249,15 @@ function AsistenciaClase({ id, rutaClases }: { id: string; rutaClases: string })
       <EnlaceVolver to={rutaClases === '/instructor/clases' ? rutaClases : `${rutaClases}/${id}`}>
         {rutaClases === '/instructor/clases' ? 'Volver a mis clases' : 'Volver al detalle de la clase'}
       </EnlaceVolver>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <header className="flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-start">
+        <div className="min-w-0">
           <h1 className="font-serif text-2xl font-bold text-ink">Asistencia de la sesión</h1>
           {clase.data && <p className="text-sm text-muted">
             {clase.data.curso ? `${clase.data.curso.titulo} · ` : ''}{clase.data.nombre} · {fechaConAnio(clase.data.fecha)}, {rangoHorario(clase.data.horaInicio, clase.data.horaFin)}
           </p>}
         </div>
-        {registros.length > 0 && <MenuDescarga nombre={`asistencia-${id}`} que="Asistencia" descargar={formato => asistenciaSesion.descargarSesion(id, formato)} />}
+        <MenuDescarga nombre={`asistencia-${id}`} que="Asistencia" descargar={formato => asistenciaSesion.descargarSesion(id, formato)}
+          sinDatos={registros.length === 0 ? 'No hay inscritos en esta sesión para descargar la asistencia.' : undefined} />
       </header>
 
       <section className="flex flex-col gap-2 rounded-xl border border-line bg-white px-4 py-3.5">

@@ -1,8 +1,8 @@
 import { setupServer } from 'msw/node'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { porcentajeConJustificaciones, reiniciarAsistenciaSesion } from './asistenciaSesion'
-import { asistencias } from './datos'
-import { cursosSimulados } from './cursos'
+import { asistencias, clases } from './datos'
+import { cursosSimulados, sesionesDeCurso } from './cursos'
 import { handlers } from './handlers'
 
 const servidor = setupServer(...handlers)
@@ -24,6 +24,8 @@ async function pedir(usuario: string, metodo: string, ruta: string, cuerpo?: obj
 }
 type Fila = { participante: { id: string }; estado: string; corregida: boolean; medio: string | null }
 const fila = (datos: { registros: Fila[] }, id: string) => datos.registros.find(r => r.participante.id === id)!
+// El PDF de la simulación guarda el texto en cadenas hexadecimales.
+const hex = (texto: string) => Array.from(texto, letra => letra.charCodeAt(0).toString(16)).join('')
 
 describe('Asistencia de la sesión', () => {
   it('solo la ven el administrador y el instructor de la clase', async () => {
@@ -87,9 +89,44 @@ describe('Asistencia de la sesión', () => {
     const datosHistorial = (await pedir(COLEGIADA, 'GET', '/colegiados/p-1/historial')).datos
     expect(datosHistorial.sesionesIndependientes).toContainEqual(expect.objectContaining({ id: 'c-1', motivo: 'Viaje', estado: 'JUSTIFICADA' }))
   })
-  it('descarga en PDF y avisa que Excel necesita el servidor real', async () => {
-    expect((await pedir(INSTRUCTOR, 'GET', '/clases/c-1/asistencia/exportar/pdf')).datos).toContain('%PDF')
+  it('HU-63 descarga el PDF con DNI enmascarado, hora, medio y marcas y reserva Excel al servidor real', async () => {
+    await pedir(INSTRUCTOR, 'PATCH', '/clases/c-1/asistencia/registros/p-1', { estado: 'AUSENTE', motivo: 'Salió temprano' })
+    await pedir(INSTRUCTOR, 'PATCH', '/clases/c-1/asistencia/registros/p-3', {
+      estado: 'JUSTIFICADA', motivo: 'Viaje', tipoJustificacion: 'PERMISO_PREVIO',
+    })
+    const { datos } = await pedir(INSTRUCTOR, 'GET', '/clases/c-1/asistencia/exportar/pdf')
+    expect(datos).toContain('%PDF')
+    for (const campo of ['****4567 | Ausente* | 10:02:00 | QR en el aula', 'Justificada*', 'Manual', 'Descarga']) expect(datos).toContain(hex(campo))
+    expect(datos).not.toContain(hex('41234567'))
     expect((await pedir(INSTRUCTOR, 'GET', '/clases/c-1/asistencia/exportar/xlsx')).status).toBe(503)
+  })
+  it('HU-63 incluye sesiones futuras en la planilla sin cambiar el historial del colegiado', async () => {
+    const curso = cursosSimulados.find(c => c.titulo.includes('Didáctica'))!
+    clases.push({ ...clases[0]!, id: 'futura', cursoId: curso.id, nombre: 'Próxima clase', fecha: '2099-01-01' })
+    try {
+      const { datos } = await pedir(ADMIN, 'GET', `/cursos/${curso.id}/asistencia/planilla/pdf`)
+      expect(datos).toContain(hex('S5: Próxima clase'))
+      expect(datos).toContain(hex('****4567 | P | P | P | P | A | 80%'))
+      const historial = await pedir(COLEGIADA, 'GET', `/cursos/${curso.id}/mi-asistencia/detalle`)
+      expect(historial.datos.porcentaje).toBe(100)
+    } finally {
+      clases.pop()
+    }
+  })
+  it('HU-63 rechaza ambos formatos sin inscritos y restringe la planilla al docente asignado y al administrador', async () => {
+    const vacio = cursosSimulados.find(c => c.modalidad !== 'GRABADO' && !sesionesDeCurso(c.id).length)!
+    for (const formato of ['pdf', 'xlsx']) {
+      expect(await pedir(ADMIN, 'GET', `/clases/c-2/asistencia/exportar/${formato}`))
+        .toMatchObject({ status: 409, datos: { code: 'SIN_REGISTROS' } })
+      expect(await pedir(ADMIN, 'GET', `/cursos/${vacio.id}/asistencia/planilla/${formato}`))
+        .toMatchObject({ status: 409, datos: { code: 'SIN_REGISTROS' } })
+    }
+    const curso = cursosSimulados.find(c => c.titulo.includes('Didáctica'))!
+    const ruta = `/cursos/${curso.id}/asistencia/planilla/pdf`
+    expect((await pedir(ADMIN, 'GET', ruta)).datos).toContain('%PDF')
+    expect((await pedir(curso.instructorId, 'GET', ruta)).datos).toContain('%PDF')
+    expect((await pedir(curso.instructorId === 'i-1' ? 'i-2' : 'i-1', 'GET', ruta)).status).toBe(403)
+    expect((await pedir(COLEGIADA, 'GET', ruta)).status).toBe(403)
   })
   it('el agremiado ve su asistencia a las sesiones de ejemplo', async () => {
     const curso = cursosSimulados.find(c => c.titulo.includes('Didáctica'))!.id

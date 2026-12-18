@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
+import { toast } from 'sonner'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { api } from '@/lib/api'
 import { asistenciaSesion, type AsistenciaSesion } from '@/servicios/asistenciaSesion'
 import { AsistenciaSesionPagina } from './AsistenciaSesionPagina'
+import { MenuDescarga } from './MenuDescarga'
 import { ReporteSesiones } from './ReporteSesiones'
 
 vi.mock('@/auth/useAuth', () => ({ useAuth: () => ({ usuario: { rol: 'ADMIN' } }) }))
@@ -36,6 +40,45 @@ async function mostrar(pantalla: ReactNode, clave: string[], datos: unknown) {
 const boton = (texto: string) => [...document.querySelectorAll('button')].find(b => b.textContent === texto)!
 const pulsar = (selector: string) => act(() => document.querySelector<HTMLElement>(selector)!.click())
 const guardarDialogo = () => act(() => document.querySelector('form')!.requestSubmit())
+
+it('HU-63 avisa sin pedir un archivo para la sesión sin inscritos', async () => {
+  const aviso = vi.spyOn(toast, 'info')
+  const descargar = vi.spyOn(asistenciaSesion, 'descargarSesion')
+  await mostrar(<AsistenciaSesionPagina />, ['clases', '', 'asistenciaSesion'], { ...inicial, registros: [] })
+  act(() => boton('Descargar').click())
+  expect(aviso).toHaveBeenCalledWith(expect.stringContaining('inscritos'))
+  expect(descargar).not.toHaveBeenCalled()
+})
+
+it.each([['xlsx', 'Excel (.xlsx)'], ['pdf', 'PDF']])('HU-63 guarda la planilla en %s', async (formato, etiqueta) => {
+  const descargar = vi.fn().mockResolvedValue(new Blob(['datos']))
+  const guardar = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  await mostrar(<MenuDescarga que="Planilla" nombre="planilla-123" descargar={descargar} />, [], {})
+  expect(document.querySelector('summary')?.textContent).toBe('Descargar planilla')
+  pulsar('summary')
+  await act(async () => boton(`Planilla en ${etiqueta}`).click())
+  expect(descargar).toHaveBeenCalledWith(formato)
+  expect(guardar.mock.contexts[0]).toMatchObject({ download: `planilla-123.${formato}` })
+})
+
+it('HU-63 muestra el mensaje del 409 recibido como blob sin guardar la respuesta', async () => {
+  const aviso = vi.spyOn(toast, 'info')
+  const guardar = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+  const mensaje = 'No hay inscritos en este curso.'
+  const adaptador = api.defaults.adapter
+  onTestFinished(() => { api.defaults.adapter = adaptador })
+  api.defaults.adapter = async config => {
+    const data = new Blob([JSON.stringify({ code: 'SIN_REGISTROS', message: mensaje })], { type: 'application/json' })
+    throw new AxiosError('Conflict', 'ERR_BAD_REQUEST', config, undefined, {
+      status: 409, statusText: 'Conflict', headers: new AxiosHeaders(), config, data,
+    })
+  }
+  await mostrar(<MenuDescarga que="Planilla" nombre="planilla-123" descargar={formato => asistenciaSesion.descargarPlanilla('123', formato)} />, [], {})
+  pulsar('summary')
+  await act(async () => boton('Planilla en PDF').click())
+  expect(aviso).toHaveBeenCalledWith(mensaje)
+  expect(guardar).not.toHaveBeenCalled()
+})
 
 it('HU-62 requiere motivo en la ventana y confirmación para corregir a presente sin evidencia', async () => {
   const guardar = vi.spyOn(asistenciaSesion, 'corregir').mockResolvedValue(inicial)

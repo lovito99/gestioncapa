@@ -1,10 +1,12 @@
 import { aIsoLima } from '@/lib/plazoPago'
+import { ETIQUETA_ESTADO, ETIQUETA_MEDIO } from '@/servicios/asistenciaSesion'
 import { http, HttpResponse } from 'msw'
 import { z } from 'zod'
 import type {
   CambioAsistencia, DetalleAsistenciaCurso, EntradaHistorial, EstadoSesion, MedioRegistro, ModoRegistro, RegistroSesion, SesionReporte,
 } from '@/servicios/asistenciaSesion'
 import { certificadoDe } from './certificados'
+import { dniPorUsuario, metodoEnPuerta } from './asistenciaPuerta'
 import { API, fallo, nombreDe, sesionDe } from './comun'
 import { cursosSimulados, estadoInscripcionDemo, fechasInscripcionDemo, inscripcionesCursosDemo, presenteEnSesionDemo, sesionesDeCurso } from './cursos'
 import { asistencias, clases, inscripciones, participantes } from './datos'
@@ -99,7 +101,7 @@ function anotar(sesion: Sesion, id: string, entrada: Omit<EntradaHistorial, 'fec
 function aplicar(claseId: string, id: string, estado: EstadoSesion, autor: string, motivo: string | null, medio: MedioRegistro | null, sustento?: CambioAsistencia['sustento']) {
   const sesion = sesionDeClase(claseId), registro = sesion.registros.get(id)!
   if (!sesion.historial.has(id))
-    sesion.historial.set(id, [{ fecha: registro.conexion?.entrada ?? new Date().toISOString(), autor: 'Sistema', anterior: null, nuevo: registro.estado, motivo: null, ip: null }])
+    sesion.historial.set(id, [{ fecha: asistencias[claseId]?.[id] ?? new Date().toISOString(), autor: 'Sistema', anterior: null, nuevo: registro.estado, motivo: null, ip: null }])
   const sustentoId = sustento ? String(sustentos.size + 1) : null
   if (sustentoId && sustento) sustentos.set(sustentoId, sustento)
   anotar(sesion, id, { autor, anterior: registro.estado, nuevo: estado, motivo, sustentoId })
@@ -131,12 +133,30 @@ function sinConfirmar(registro: RegistroSesion, entrada: Pick<CambioAsistencia, 
 }
 const faltaConfirmacion = () => fallo(409, 'CONFIRMACION_REQUERIDA', 'Confirma la presencia sin QR ni conexión.')
 
-const letra: Record<EstadoSesion, string> = { PRESENTE: 'P', AUSENTE: 'A', JUSTIFICADA: 'J' }
+const dni = (id: string) => /^\d{8}$/.test(dniPorUsuario[id] ?? '') ? `****${dniPorUsuario[id]!.slice(-4)}` : 'Sin DNI'
+const marcaCambio = (r: Pick<RegistroSesion, 'estado' | 'corregida'>) => r.corregida || r.estado === 'JUSTIFICADA' ? '*' : ''
+const sinRegistros = () => fallo(409, 'SIN_REGISTROS', 'No hay datos de asistencia para descargar.')
 
-function archivo(formato: string, titulo: string, lineas: string[]) {
+function evidenciaDescarga(claseId: string, sesion: Sesion, registro: RegistroSesion) {
+  const persona = registro.participante.id
+  const cambios = sesion.historial.get(persona)
+  if (sesion.modo === 'AUTOMATICA' && registro.tieneEvidencia) {
+    const fecha = cambios?.[0]?.fecha ?? asistencias[claseId]?.[persona]
+    if (fecha) {
+      const puerta = metodoEnPuerta(claseId, persona, fecha)
+      const medio = puerta ? `${puerta} en la puerta` : registro.conexion ? ETIQUETA_MEDIO.SALA_VIRTUAL : ETIQUETA_MEDIO.QR
+      return { fecha, medio }
+    }
+  }
+  return { fecha: cambios?.at(-1)?.fecha, medio: registro.registrado ? ETIQUETA_MEDIO.MANUAL : '-' }
+}
+
+function archivo(formato: string, titulo: string, encabezado: string[], lineas: string[]) {
+  if (!lineas.length) return sinRegistros()
   if (formato !== 'pdf') return fallo(503, 'NO_DISPONIBLE_EN_DEMO', 'La descarga en Excel está disponible al usar el servidor real.')
-  if (!lineas.length) return fallo(409, 'SIN_REGISTROS', 'Todavía no hay asistencia registrada para descargar.')
-  return new HttpResponse(pdfTextoDemo(titulo, lineas), { headers: { 'Content-Type': 'application/pdf' } })
+  const fecha = new Date().toLocaleDateString('es-PE', { timeZone: 'America/Lima' })
+  const pdf = pdfTextoDemo(titulo, [`Descarga: ${fecha}`, ...encabezado, ...lineas, '', '* Corregida o justificada'])
+  return new HttpResponse(pdf, { headers: { 'Content-Type': 'application/pdf' } })
 }
 
 /** Porcentaje del curso sin contar las justificaciones que entran en el tope. */
@@ -153,13 +173,13 @@ export function decisionHistorialDemo(claseId: string, usuarioId: string) {
   return { estado: registro.estado, corregida: registro.corregida, motivo: sesion?.historial.get(usuarioId)?.at(-1)?.motivo }
 }
 
-function detalleCurso(cursoId: string, usuarioId: string): DetalleAsistenciaCurso | null {
+function detalleCurso(cursoId: string, usuarioId: string, destino: 'historial' | 'planilla' = 'historial'): DetalleAsistenciaCurso | null {
   const curso = cursosSimulados.find(c => c.id === cursoId)
   if (!curso || !inscripcionesCursosDemo.get(cursoId)?.has(usuarioId)) return null
   const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })
-  const dictadas = sesionesDeCurso(cursoId).filter(s => s.estado === 'PROGRAMADA' && s.fecha <= hoy)
+  const programadas = sesionesDeCurso(cursoId).filter(s => s.estado === 'PROGRAMADA' && (destino === 'planilla' || s.fecha <= hoy))
   const tope = topesJustificacion.get(cursoId) ?? 1
-  const filas = dictadas.map(s => {
+  const filas = programadas.map(s => {
     const registro = sesiones.get(s.id)?.registros.get(usuarioId)
     const marcado = Boolean(asistencias[s.id]?.[usuarioId]) || presenteEnSesionDemo(cursoId, s.id, usuarioId)
     const estado = registro?.estado ?? (marcado ? 'PRESENTE' : 'AUSENTE')
@@ -269,9 +289,17 @@ export const handlersAsistenciaSesion = [
   http.get(`${API}/clases/:id/asistencia/exportar/:formato`, ({ request, params }) => {
     const id = String(params.id), auth = acceso(request, id)
     if (auth.error) return auth.error
-    const registros = [...sesionDeClase(id).registros.values()]
-    return archivo(String(params.formato), `Asistencia de la sesion - ${auth.clase.nombre}`,
-      registros.map(r => `${letra[r.estado]}${r.corregida ? '*' : ' '}  ${r.participante.nombre}`))
+    const sesion = sesionDeClase(id)
+    const filas = (inscripciones[id] ?? []).map(persona => {
+      const r = sesion.registros.get(persona)!
+      const { fecha, medio } = evidenciaDescarga(id, sesion, r)
+      const hora = fecha ? new Date(fecha).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour12: false }) : '-'
+      return [r.participante.nombre, dni(persona), ETIQUETA_ESTADO[r.estado] + marcaCambio(r), hora, medio].join(' | ')
+    })
+    return archivo(String(params.formato), 'Asistencia de la sesión', [
+      auth.clase.curso?.titulo ?? 'Sesión independiente', `${auth.clase.nombre} - ${auth.clase.fecha}`,
+      'Inscrito | DNI | Estado | Hora | Medio',
+    ], filas)
   }),
   http.get(`${API}/cursos/:id/asistencia/planilla/:formato`, ({ request, params }) => {
     const auth = sesionDe(request, ['ADMIN', 'INSTRUCTOR']); if (auth.error) return auth.error
@@ -279,12 +307,17 @@ export const handlersAsistenciaSesion = [
     if (!curso) return fallo(404, 'CURSO_NO_EXISTE', 'El curso no existe.')
     if (auth.usuario.rol === 'INSTRUCTOR' && curso.instructorId !== auth.usuario.id)
       return fallo(403, 'SIN_PERMISO', 'No tienes permiso para realizar esta acción.')
-    const lineas = [...(inscripcionesCursosDemo.get(curso.id) ?? [])].map(id => {
-      const detalle = detalleCurso(curso.id, id)!
-      const marcas = detalle.sesiones.map(s => letra[s.estado] + (s.corregida ? '*' : ''))
-      return `${nombreParticipante(id)}  ${marcas.join(' ')}  ${detalle.porcentaje}%`
-    })
-    return archivo(String(params.formato), `Planilla de asistencia - ${curso.titulo}`, lineas)
+    const filas = [...(inscripcionesCursosDemo.get(curso.id) ?? [])].map(id => ({ id, detalle: detalleCurso(curso.id, id, 'planilla')! }))
+    const sesiones = filas[0]?.detalle.sesiones
+    if (!sesiones?.length) return sinRegistros()
+    return archivo(String(params.formato), 'Planilla de asistencia', [
+      curso.titulo, `Periodo: ${sesiones[0]!.fecha} al ${sesiones.at(-1)!.fecha}`,
+      ...sesiones.map((s, i) => `S${i + 1}: ${s.nombre} - ${s.fecha}`),
+      ['Inscrito', 'DNI', ...Array.from(sesiones.keys(), i => `S${i + 1}`), '%'].join(' | '),
+    ], filas.map(({ id, detalle }) => {
+      const marcas = detalle.sesiones.map(s => s.estado.charAt(0) + marcaCambio(s))
+      return [nombreParticipante(id), dni(id), ...marcas, `${detalle.porcentaje}%`].join(' | ')
+    }))
   }),
   http.get(`${API}/admin/reportes/asistencia-sesiones`, ({ request }) => {
     const auth = sesionDe(request, ['ADMIN']); if (auth.error) return auth.error
