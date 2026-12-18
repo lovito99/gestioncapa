@@ -591,7 +591,7 @@ repetido conserva los datos originales y rechaza cambios en importe/fecha.
 Operación, configuración, retención y publicación manual:
 [Pago por transferencia y efectivo](esp/pagosTransferenciaEfectivo.md).
 
-## HU-26 — Sesiones virtuales seguras
+## HU-26 y HU-64 — Sesiones virtuales seguras
 
 Las rutas de reuniones existentes se describen en [reuniones.md](reuniones.md).
 Cambios y rutas nuevas:
@@ -600,13 +600,24 @@ Cambios y rutas nuevas:
 | --- | --- | --- |
 | POST /api/reuniones | ADMIN o INSTRUCTOR asignado a la sesión | 201. Otro instructor o colegiado: 403. La pantalla queda restringida por defecto y el mínimo de asistencia en 70 % |
 | PATCH /api/reuniones/:id/politicas | ADMIN o INSTRUCTOR asignado | `{camaraPermitida,microfonoPermitido,pantallaPermitida,manoPermitida,porcentajeMinimo:1..100,grabacionPrevista}` estricto; 200 con la reunión. 409 si está cancelada o finalizada, o si cambia `grabacionPrevista` después de iniciar. Deja de responder 422 a las restricciones |
-| POST /api/reuniones/:id/credencial | Instructor, ADMIN o inscrito con acceso | Cuerpo opcional `{aceptaGrabacion?:boolean}`. El token del colegiado lleva `context.user.lobby=true` (sala de espera). Con grabación prevista, 422 `AVISO_GRABACION_PENDIENTE` hasta aceptar; la aceptación se registra con fecha |
-| POST /api/reuniones/:id/participantes/:usuario/retirar | ADMIN o INSTRUCTOR asignado | 200 `{accesoRevocado:true}`; registra `retiradoEn`. La sala del moderador cierra las conexiones activas |
+| POST /api/reuniones/:id/credencial | Instructor, ADMIN o inscrito con acceso | Cuerpo opcional `{aceptaGrabacion?:boolean}`. El inscrito lleva `context.user.lobby=true` solo en modo `TODOS`. Los anfitriones entran directamente. Con grabación prevista, 422 `AVISO_GRABACION_PENDIENTE` hasta aceptar; la aceptación se registra con fecha |
+| POST /api/reuniones/:id/participantes/:usuario/retirar | ADMIN o INSTRUCTOR asignado | 200 `{accesoRevocado:true}` para una cuenta inscrita o un identificador `invitado-<uuid>` de esta reunión. La sala del moderador cierra las conexiones activas |
 | POST /api/reuniones/:id/finalizar | ADMIN o INSTRUCTOR asignado | Fija `finalizadaEn`, cierra conexiones abiertas y registra la asistencia virtual en la misma transacción |
 | GET /api/reuniones/:id/asistencia | ADMIN o INSTRUCTOR asignado | 409 antes de finalizar. 200 `{porcentajeMinimo,iniciadaEn,finalizadaEn,resultados:[{usuarioIdentificador,nombre,segundosConectados,porcentaje,cuenta,expulsado}]}` |
+| PUT /api/reuniones/:id/sala-espera | ADMIN o instructor asignado | Reunión programada o iniciada. Recibe y devuelve `{modo}` con `INVITADOS` o `TODOS`. 422 con un modo inválido |
+| POST /api/reuniones/:id/invitaciones | ADMIN o instructor asignado | 201 `{codigo}` para un único canje. 409 con la sala cerrada |
+| GET /api/publico/invitaciones/:codigo | Público | `{titulo,sesion,inicioProgramado,grabacionPrevista}`. Consultar el enlace no lo consume |
+| POST /api/publico/invitaciones/:codigo/credencial | Público | `{nombre,aceptaGrabacion?}`, nombre de 3 a 120 caracteres. Devuelve la credencial de sala más `identificador` y `politicas`. 409 antes de iniciar, 422 si falta aceptar una grabación prevista |
+| POST /api/jitsi/events/acceso | Prosody con el mismo Bearer de eventos | `{sala,id,conexion}` tras verificar el JWT. 200 `{espera:boolean}` o 403 al perder acceso, cambiar la conexión del invitado o cerrar la sala |
 | POST /api/jitsi/events/occupant/joined, /occupant/left, /room/created, /room/destroyed | Prosody (`event_sync`), sin sesión de usuario | `Authorization: Bearer <jitsiEventosSecreto>`; 401 si no coincide, 503 sin secreto configurado, 422 con cuerpo inválido. Cuerpo máximo 16 KiB. Idempotente por reunión y `occupant_jid`; ignora salas desconocidas o no iniciadas |
 
-`GET /api/reuniones/:id` añade `manoPermitida`, `porcentajeMinimo`,
+Las dos rutas públicas comparten un límite de 60 solicitudes por minuto por IP.
+Los enlaces desconocidos, usados, cancelados o finalizados responden 404
+`INVITACION_NO_VALIDA`. El canje devuelve un JWT con `lobby=true` y
+`moderator=false`. Los eventos de `invitado-<uuid>` se aceptan sin registrar
+tiempo ni generar asistencia o constancias.
+
+`GET /api/reuniones/:id` añade `salaEspera` (por defecto `INVITADOS`), `manoPermitida`, `porcentajeMinimo`,
 `grabacionPrevista`, `iniciadaEn` y `finalizadaEn`. Una asistencia virtual que alcanza
 el mínimo se guarda en `attendances` con `origen='VIRTUAL'` y cuenta para el 80 %
 del certificado; una asistencia QR previa se conserva. Detalle y evidencia:
@@ -803,8 +814,7 @@ La sala (`/reuniones/:identificador`) usa las rutas de HU-26 ya existentes. Camb
 | `POST /api/reuniones/:id/credencial` | Para quien no está inscrito o no tiene acceso, responder `403` (o `404` si la reunión no existe): el frontend muestra «No puedes entrar a esta sala» |
 | `PATCH /api/reuniones/:id/politicas` | El interruptor «Levantar la mano» del panel de permisos lo usa en plena sesión con `manoPermitida`; debe aceptarse con la reunión `iniciada` |
 
-Lo resuelve el frontend con Jitsi, sin backend: admitir y rechazar desde la sala de espera,
-«Admitir a todos» (solo inscritos vigentes), silenciar a una persona o a todos, «Dar la palabra»
+La sala usa Jitsi para admitir o rechazar solicitudes. Al rechazar un invitado también revoca su acceso en la API. Ofrece «Admitir inscritos» solo para inscritos vigentes, silenciar a una persona o a todos, «Dar la palabra»
 (moderación de audio), y los permisos de pantalla, micrófono y cámara en la llamada.
 Al ser retirado (`KICKED`) o no admitido, el colegiado ve su pantalla final.
 

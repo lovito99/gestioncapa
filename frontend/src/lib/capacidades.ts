@@ -26,7 +26,7 @@ export const capacidades = {
   /** Asistencia de la sesión, correcciones, descargas y justificaciones */
   asistenciaSesion: demo || import.meta.env.VITE_ASISTENCIA_SESION !== 'false',
   /** Enlace de invitado a la sala virtual */
-  invitadosSala: activa(import.meta.env.VITE_INVITADOS_SALA),
+  invitadosSala: demo || import.meta.env.VITE_INVITADOS_SALA !== 'false',
   /** Inscripción tardía por el instructor */
   inscripcionTardia: demo || import.meta.env.VITE_INSCRIPCION_TARDIA !== 'false',
   /** «Inscripciones hasta» y aviso de inscripciones cerradas */

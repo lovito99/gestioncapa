@@ -15,7 +15,7 @@ const prefijo = `hu26${Date.now()}`;
 const usuarios = new Map<string, { identificador: string; token: string }>();
 const anterior = { ...env };
 const secretoEventos = 'secretoEventosDePruebaDistintoDelResto1234';
-const llamar = (nombre: string | null, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) => inyectarConLegal(aplicacion, {
+const llamar = (nombre: string | null, method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, payload?: object) => inyectarConLegal(aplicacion, {
   method, url, headers: nombre ? { authorization: `Bearer ${usuarios.get(nombre)!.token}` } : {}, ...(payload ? { payload } : {}) });
 const evento = (tipo: string, cuerpo: object, secreto = secretoEventos) => inyectarConLegal(aplicacion, {
   method: 'POST', url: `/api/jitsi/events/${tipo}`, headers: secreto ? { authorization: `Bearer ${secreto}` } : {}, payload: cuerpo });
@@ -65,7 +65,7 @@ test('HU-26: el instructor asignado crea la reunión de su sesión y no la de ot
   assert.equal((await llamar('inscrito', 'POST', '/api/reuniones', { claseIdentificador, titulo: 'No', inicioProgramado: '2032-01-01T10:00:00-05:00', finProgramado: '2032-01-01T11:00:00-05:00' })).statusCode, 403);
 });
 
-test('HU26-01/02/03: sin sesión 401, no inscrito 403; el colegiado recibe la marca de sala de espera', async () => {
+test('HU26-01/02/03: sin sesión 401, no inscrito 403; el colegiado entra directamente por defecto', async () => {
   const reunion = await crearReunion();
   assert.equal((await llamar('docente', 'POST', `/api/reuniones/${reunion.identificador}/iniciar`)).statusCode, 200);
   assert.equal((await llamar(null, 'POST', `/api/reuniones/${reunion.identificador}/credencial`)).statusCode, 401);
@@ -73,7 +73,7 @@ test('HU26-01/02/03: sin sesión 401, no inscrito 403; el colegiado recibe la ma
   const credencial = await llamar('inscrito', 'POST', `/api/reuniones/${reunion.identificador}/credencial`);
   assert.equal(credencial.statusCode, 200, credencial.body);
   const usuario = JSON.parse(Buffer.from(credencial.json().token.split('.')[1], 'base64url').toString()).context.user;
-  assert.equal(usuario.lobby, true);
+  assert.equal(usuario.lobby, undefined);
   assert.equal(usuario.moderator, false);
   const anfitrion = JSON.parse(Buffer.from((await llamar('docente', 'POST', `/api/reuniones/${reunion.identificador}/credencial`)).json().token.split('.')[1], 'base64url').toString()).context.user;
   assert.equal(anfitrion.lobby, undefined);
@@ -200,4 +200,98 @@ test('HU26-12/13/14/15: los eventos de Prosody calculan la asistencia virtual al
   assert.equal((await llamar('docente', 'POST', `/api/reuniones/${reunion.identificador}/finalizar`)).statusCode, 200);
   assert.deepEqual((await llamar('docente', 'GET', `/api/reuniones/${reunion.identificador}/asistencia`)).json(), resultado);
   assert.equal((await llamar('inscrito', 'GET', `/api/reuniones/${reunion.identificador}/asistencia`)).statusCode, 403);
+});
+
+test('HU-64: solo los anfitriones configuran la espera y entran directamente incluso con TODOS', async () => {
+  const reunion = await crearReunion();
+  const ruta = `/api/reuniones/${reunion.identificador}`;
+  assert.equal((await llamar('inscrito', 'GET', ruta)).json().salaEspera, 'INVITADOS');
+  for (const persona of ['inscrito', 'otroDocente']) {
+    assert.equal((await llamar(persona, 'PUT', ruta + '/sala-espera', { modo: 'TODOS' })).statusCode, 403);
+    assert.equal((await llamar(persona, 'POST', ruta + '/invitaciones')).statusCode, 403);
+  }
+  assert.equal((await llamar('docente', 'PUT', ruta + '/sala-espera', { modo: 'NADIE' })).statusCode, 422);
+  assert.deepEqual((await llamar('docente', 'PUT', ruta + '/sala-espera', { modo: 'TODOS' })).json(), { modo: 'TODOS' });
+  assert.equal((await llamar('docente', 'POST', ruta + '/iniciar')).json().salaEspera, 'TODOS');
+  for (const persona of ['docente', 'gestor', 'inscrito']) {
+    const { token } = (await llamar(persona, 'POST', ruta + '/credencial')).json();
+    const { moderator, lobby } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).context.user;
+    assert.equal(moderator, persona !== 'inscrito');
+    assert.equal(lobby, persona === 'inscrito' ? true : undefined);
+  }
+});
+
+test('HU-64: solo se canjea una vez, requiere aviso, siempre espera, no registra asistencia y caduca', async () => {
+  const reunion = await crearReunion();
+  const ruta = `/api/reuniones/${reunion.identificador}`;
+  const invitar = async () => {
+    const respuesta = await llamar('docente', 'POST', ruta + '/invitaciones');
+    assert.equal(respuesta.statusCode, 201);
+    assert.equal(respuesta.headers['cache-control'], 'no-store');
+    return '/api/publico/invitaciones/' + respuesta.json().codigo;
+  };
+  const enlace = await invitar();
+  const otro = await invitar();
+  assert.notEqual(enlace, otro);
+  assert.equal((await llamar(null, 'GET', enlace)).json().titulo, 'Sesión segura');
+  const canjear = (datos: object) => llamar(null, 'POST', enlace + '/credencial', datos);
+  const datos = { nombre: 'Ana Pérez', aceptaGrabacion: true };
+  assert.equal((await canjear(datos)).statusCode, 409);
+  await llamar('docente', 'PATCH', ruta + '/politicas', { ...politicasBase, grabacionPrevista: true });
+  await llamar('docente', 'POST', ruta + '/iniciar');
+  assert.equal((await canjear({ ...datos, moderador: true })).statusCode, 422);
+  assert.equal((await canjear({ nombre: datos.nombre })).json().code, 'AVISO_GRABACION_PENDIENTE');
+  const intentos = await Promise.all([canjear(datos), canjear(datos)]);
+  assert.deepEqual(intentos.map(r => r.statusCode).sort(), [200, 404]);
+  const { identificador, token, politicas } = intentos.find(r => r.statusCode === 200)!.json();
+  assert.match(identificador, /^invitado-/);
+  assert.equal(politicas.grabacionPrevista, true);
+  const persona = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).context.user;
+  assert.equal(persona.id, identificador);
+  assert.equal(persona.moderator, false);
+  assert.equal(persona.lobby, true);
+  assert.equal((await llamar(null, 'GET', enlace)).json().code, 'INVITACION_NO_VALIDA');
+  const ahora = Math.floor(Date.now() / 1000);
+  const cuerpo = { room_name: reunion.nombreSala, occupant: { id: identificador, occupant_jid: 'g@localhost/a', joined_at: ahora, left_at: ahora + 1 } };
+  for (const accion of ['joined', 'left']) assert.equal((await evento('occupant/' + accion, cuerpo)).statusCode, 200);
+  assert.equal((await pool.query('select 1 from "conexionesReunion" where "reunionIdentificador"=$1', [reunion.identificador])).rowCount, 0);
+  const acceder = (id: string, conexion = 'conexión1') => evento('acceso', { sala: reunion.nombreSala, id, conexion });
+  assert.deepEqual((await acceder(identificador)).json(), { espera: true });
+  assert.equal((await acceder(identificador, 'conexión2')).statusCode, 403);
+  assert.equal((await evento('acceso', { sala: reunion.nombreSala, id: identificador, conexion: 'conexión1' }, '')).statusCode, 401);
+  const distinta = await crearReunion();
+  assert.equal((await llamar('docente', 'POST', `/api/reuniones/${distinta.identificador}/participantes/${identificador}/retirar`)).statusCode, 404);
+  assert.equal((await acceder(identificador)).statusCode, 200, 'la admisión reutiliza la conexión');
+  assert.equal((await llamar('docente', 'POST', ruta + '/participantes/' + identificador + '/retirar')).statusCode, 200);
+  assert.equal((await acceder(identificador)).statusCode, 403);
+  const cuenta = usuarios.get('inscrito')!.identificador;
+  assert.equal((await acceder(usuarios.get('ajeno')!.identificador)).statusCode, 403);
+  await llamar('inscrito', 'POST', ruta + '/credencial', { aceptaGrabacion: true });
+  assert.deepEqual((await acceder(cuenta)).json(), { espera: false });
+  await llamar('docente', 'POST', ruta + '/participantes/' + cuenta + '/retirar');
+  assert.equal((await acceder(cuenta)).statusCode, 403);
+  await llamar('docente', 'POST', ruta + '/finalizar');
+  assert.equal((await acceder(usuarios.get('gestor')!.identificador)).statusCode, 403);
+  assert.equal((await llamar(null, 'GET', otro)).statusCode, 404);
+  assert.equal((await llamar(null, 'POST', otro + '/credencial', datos)).statusCode, 404);
+  assert.equal((await llamar('docente', 'POST', ruta + '/invitaciones')).statusCode, 409);
+});
+
+test('HU-64: un fallo de Jitsi conserva el enlace y cancelar la sesión lo invalida', async () => {
+  const reunion = await crearReunion();
+  const ruta = `/api/reuniones/${reunion.identificador}`;
+  const { codigo } = (await llamar('gestor', 'POST', ruta + '/invitaciones')).json();
+  const enlace = '/api/publico/invitaciones/' + codigo;
+  await llamar('docente', 'POST', ruta + '/iniciar');
+  const habilitado = env.jitsiHabilitado;
+  try {
+    env.jitsiHabilitado = false;
+    assert.equal((await llamar(null, 'POST', enlace + '/credencial', { nombre: 'Ana Pérez' })).statusCode, 503);
+  } finally {
+    env.jitsiHabilitado = habilitado;
+  }
+  assert.equal((await llamar(null, 'GET', enlace)).statusCode, 200);
+  await llamar('docente', 'POST', ruta + '/cancelar');
+  assert.equal((await llamar(null, 'GET', enlace)).json().code, 'INVITACION_NO_VALIDA');
+  assert.equal((await llamar('docente', 'PUT', ruta + '/sala-espera', { modo: 'INVITADOS' })).statusCode, 409);
 });

@@ -193,7 +193,7 @@ function Formulario({ curso, sesion, numero, encargados, cargandoEncargados }: {
 
           {virtual && <>
             <Separador titulo="Sala virtual" />
-            <Aviso titulo="La sala se crea automáticamente">Solo entran los inscritos con su sesión iniciada en la plataforma, después de pasar por la sala de espera.</Aviso>
+            <Aviso titulo="La sala se crea automáticamente">Los inscritos entran directamente por defecto. En Configurar sala puedes elegir quién espera y generar enlaces de invitado.</Aviso>
             <div className="flex flex-col gap-3.5">
               <Interruptor titulo="Grabar la sesión" ayuda="Se avisará a los participantes antes de iniciar (Ley 29733)."
                 activo={v.sala.grabacionPrevista} onCambiar={valor => ponerSala('grabacionPrevista', valor)} />

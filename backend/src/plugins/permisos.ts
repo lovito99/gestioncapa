@@ -146,8 +146,12 @@ export const permisos: Permiso[] = [
   // HU-26: el instructor crea la reunión de las sesiones que dicta; la ruta comprueba la asignación.
   { metodo: "POST", ruta: "/api/reuniones", acceso: ["ADMIN", "INSTRUCTOR"], critica: true },
   { metodo: "GET", ruta: "/api/reuniones/:identificador/asistencia", acceso: ["ADMIN", "INSTRUCTOR"] },
+  { metodo: "POST", ruta: "/api/reuniones/:identificador/invitaciones", acceso: ["ADMIN", "INSTRUCTOR"], critica: true },
+  { metodo: "PUT", ruta: "/api/reuniones/:identificador/sala-espera", acceso: ["ADMIN", "INSTRUCTOR"], critica: true },
+  { metodo: "GET", ruta: "/api/publico/invitaciones/:codigo", acceso: "publico" },
+  { metodo: "POST", ruta: "/api/publico/invitaciones/:codigo/credencial", acceso: "publico", critica: true },
   // Webhook de Prosody: sin sesión de usuario, autenticado con jitsiEventosSecreto en la ruta.
-  ...["occupant/joined", "occupant/left", "room/created", "room/destroyed"].map(evento => ({ metodo: "POST" as const, ruta: `/api/jitsi/events/${evento}`, acceso: "publico" as const, critica: true })),
+  ...["acceso", "occupant/joined", "occupant/left", "room/created", "room/destroyed"].map(evento => ({ metodo: "POST" as const, ruta: `/api/jitsi/events/${evento}`, acceso: "publico" as const, critica: true })),
   { metodo: "GET", ruta: "/api/reuniones/:identificador", acceso: "autenticado" },
   { metodo: "PATCH", ruta: "/api/reuniones/:identificador", acceso: ["ADMIN", "INSTRUCTOR"], critica: true },
   ...["iniciar", "cancelar", "finalizar", "credencial"].map(accion => ({ metodo: "POST" as const, ruta: `/api/reuniones/:identificador/${accion}`, acceso: (accion === "credencial" ? "autenticado" : ["ADMIN", "INSTRUCTOR"]) as Permiso["acceso"], critica: true })),

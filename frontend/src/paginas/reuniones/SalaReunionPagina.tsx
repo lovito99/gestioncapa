@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { clasificarParticipantes } from '@/servicios/presenciaReunion'
 import { moderacionInicial, mediosModerados, type EstadoModeracion } from '@/servicios/moderacionSala'
+import { esInvitado, solicitudesVisibles } from '@/servicios/invitados'
 import { reuniones } from '@/servicios/reuniones'
 import { conectarSala, type EstadoSala, type MensajeSala, type ParticipanteSala, type PoliticasSala, type SolicitudEspera } from '@/servicios/salaJitsi'
 import { PanelSalaEspera } from './salaSegura'
@@ -43,7 +44,7 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
   const [preguntaGrabacion, cambiarPreguntaGrabacion] = useState(false)
   const [deseo, cambiarDeseo] = useState({ audio: false, video: false })
   const [enEspera, cambiarEnEspera] = useState(false)
-  const [fin, cambiarFin] = useState<'retirado' | 'rechazado' | 'sinAcceso' | null>(null)
+  const [fin, cambiarFin] = useState<'retirado' | 'rechazado' | 'sinAcceso' | 'sustituida' | null>(null)
   const [solicitudes, cambiarSolicitudes] = useState<SolicitudEspera[]>([])
   const [aviso, cambiarAviso] = useState('')
   const [estado, cambiarEstado] = useState('')
@@ -98,7 +99,7 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
         mensaje: mensaje => { if (!cancelada) cambiarMensajes(anteriores => anteriores.some(anterior => anterior.identificador === mensaje.identificador) ? anteriores : [...anteriores.slice(-199), mensaje]) },
         espera: valor => { if (!cancelada) cambiarEnEspera(valor) },
         solicitudesEspera: valor => { if (!cancelada) cambiarSolicitudes(valor) },
-        fin: motivo => { if (!cancelada) cambiarFin(motivo) },
+        fin: motivo => { if (!cancelada) { cambiarFin(motivo); cambiarHabilitarMedios(null) } },
         infraccion: ({ usuarioIdentificador }) => {
           if (cancelada) return
           cambiarAviso('Se expulsó a una persona por compartir pantalla sin autorización.')
@@ -169,6 +170,11 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
     const vigentes = new Set((inscritos.data ?? []).filter(persona => persona.rol === 'participante' && persona.estado === 'autorizado').map(persona => String(persona.identificador)))
     usarSala().admitirInscritos(vigentes)
   })
+  const rechazar = (id: string) => ejecutar(async () => {
+    const persona = solicitudes.find(solicitud => solicitud.identificador === id)?.usuarioIdentificador
+    if (persona && esInvitado(persona)) await reuniones.retirar(identificador, persona)
+    usarSala().rechazar(id)
+  })
   const expulsar = (motivo: string) => {
     const persona = porExpulsar
     if (!persona?.usuarioIdentificador) return
@@ -181,7 +187,9 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
   }
   const finalizar = () => void ejecutar(async () => { await reuniones.cambiarEstado(identificador, 'finalizar'); navegar('/reuniones') })
   const abrirPanel = (valor: Pestana) => { cambiarPestana(valor); cambiarPanelVisible(!(panelVisible && pestana === valor)) }
-  const conectados = inscritos.data ? `${participantes.length} conectados de ${inscritos.data.filter(persona => persona.rol === 'participante').length} inscritos` : `${participantes.length} conectados`
+  const modo = reunion.data?.salaEspera ?? 'TODOS'
+  const pendientes = solicitudesVisibles(modo, solicitudes)
+  const conectados = `${participantes.length} conectados`
 
   return <main className="salaVentana bg-visor text-white">
     {!medios.conectada && <VestibuloSala reunion={reunion.data} nombre={usuario?.nombre ?? ''} moderador={!esColegiado} esperando={enEspera}
@@ -194,9 +202,12 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3">
       <div className="min-w-0 flex-1 basis-56">
         <h1 className="truncate font-sans text-sm font-semibold sm:text-base">{reunion.data?.titulo ?? 'Sala virtual'}</h1>
-        <p className="text-xs text-white/70">Sala virtual del CPPP · solo inscritos</p>
+        <p className="text-xs text-white/70">Sala virtual del CPPP</p>
       </div>
       <div className="flex shrink-0 items-center gap-2 text-xs">
+        {moderador && pendientes.length > 0 && (!panelVisible || pestana !== 'participantes') &&
+          <button type="button" aria-live="polite" onClick={() => abrirPanel('participantes')}
+            className="rounded-lg bg-warning-soft px-3 py-2 font-semibold text-warning">{pendientes.length} en espera</button>}
         {grabacionPrevista && <span className="inline-flex items-center gap-1.5 rounded-full bg-danger-strong/30 px-2.5 py-1 font-semibold text-danger-on-dark"><span className="size-2 rounded-full bg-danger-strong" aria-hidden />REC</span>}
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1"><Users className="size-3.5" aria-hidden />{conectados}</span>
       </div>
@@ -219,10 +230,11 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
         </div>
         <div role="tabpanel" id="panel-sala" aria-labelledby={`pestana-${pestana}`} className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-3 pb-3">
           {pestana === 'participantes' && <>
-            {moderador && capacidades.invitadosSala && reunion.data && <ControlInvitados reunionId={identificador} modoInicial={reunion.data.salaEspera ?? 'TODOS'} />}
-            {moderador && solicitudes.length > 0 && <PanelSalaEspera solicitudes={solicitudes} inscritos={inscritos.data ?? []} ocupado={ocupado}
+            {moderador && capacidades.invitadosSala && reunion.data && <ControlInvitados reunionId={identificador} modo={modo}
+              alDarAccesoDirecto={() => void admitirInscritos()} />}
+            {moderador && pendientes.length > 0 && <PanelSalaEspera solicitudes={pendientes} inscritos={inscritos.data ?? []} ocupado={ocupado}
               alAdmitir={id => void ejecutar(() => usarSala().admitir(id))}
-              alRechazar={id => void ejecutar(() => usarSala().rechazar(id))}
+              alRechazar={id => void rechazar(id)}
               alAdmitirInscritos={() => void admitirInscritos()} />}
             <h2 className="text-xs font-medium text-muted">En la sala</h2>
             {!participantes.length && <p className="text-sm text-muted">Esperando conexión…</p>}
@@ -234,7 +246,7 @@ function ContenidoSalaReunion({ identificador }: { identificador: string }) {
                   <Avatar nombre={persona.nombre} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm leading-5">{persona.nombre}{persona.local ? ' (tú)' : ''}</p>
-                    <p className="text-xs leading-4 text-muted">{(persona.local ? moderador : persona.moderador) ? 'Instructor · Anfitrión' : 'Colegiado'}</p>
+                    <p className="text-xs leading-4 text-muted">{(persona.local ? moderador : persona.moderador) ? 'Anfitrión' : esInvitado(persona.usuarioIdentificador) ? 'Invitado' : 'Colegiado'}</p>
                   </div>
                   {persona.manoLevantada && <Hand className="size-4 text-gold-ink" aria-label={`Mano levantada${persona.turnoMano ? `, turno ${persona.turnoMano}` : ''}`} />}
                   {persona.microfonoActivo ? <Mic className="size-4 text-success" aria-label="Micrófono activo" /> : <MicOff className="size-4 text-muted" aria-label="Micrófono apagado" />}

@@ -16,7 +16,7 @@ test("HU-26: combina los módulos de Prosody sin duplicarlos ni perder los exist
 
 test("HU-26: el entorno exige JWT, sala de espera y desactiva la grabación en el servidor", () => {
   const resultado = configuracion.entornoSalaSegura("XMPP_DOMAIN=meet.cppp.pe\n#ENABLE_LOBBY=1\nXMPP_MUC_MODULES=token_affiliation\nENABLE_GUESTS=1\n");
-  for (const linea of ["ENABLE_LOBBY=1", "ENABLE_GUESTS=0", "JWT_ALLOW_EMPTY=0", "ENABLE_RECORDING=0", "XMPP_MUC_MODULES=token_affiliation,token_lobby_ondemand", "XMPP_MODULES=presence_identity,persistent_lobby", "XMPP_DOMAIN=meet.cppp.pe"]) {
+  for (const linea of ["ENABLE_LOBBY=1", "ENABLE_GUESTS=0", "JWT_ALLOW_EMPTY=0", "ENABLE_RECORDING=0", "XMPP_MUC_MODULES=token_affiliation,token_lobby_ondemand,gestioncapa", "XMPP_MODULES=presence_identity,persistent_lobby", "XMPP_DOMAIN=meet.cppp.pe"]) {
     assert.match(resultado, new RegExp(`^${linea}$`, "m"), linea);
   }
   assert.equal(resultado.match(/^ENABLE_LOBBY=/gm)?.length, 1);

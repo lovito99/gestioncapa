@@ -26,7 +26,7 @@ export type ObservadoresSala = {
   /** Moderador: solicitudes de la sala de espera con la identidad del JWT. */
   solicitudesEspera?: (solicitudes: SolicitudEspera[]) => void
   /** Colegiado: el instructor lo retiró (KICKED) o no lo admitió desde la sala de espera (S3 9.1). */
-  fin?: (motivo: 'retirado' | 'rechazado') => void
+  fin?: (motivo: 'retirado' | 'rechazado' | 'sustituida') => void
   /** Moderador: el vigilante expulsó a alguien por compartir pantalla sin autorización. */
   infraccion?: (infraccion: { participanteIdentificador: string; usuarioIdentificador?: string }) => void
 }
@@ -322,11 +322,14 @@ export async function conectarSala(credencial: CredencialReunion, contenedor: HT
       }
       desconectada()
     })
-    conferencia.on(eventos.KICKED, () => {
+    conferencia.on(eventos.KICKED, (...[, motivo]: [unknown, string?]) => {
       expulsado = true
       conectada = false
       publicarEstado()
-      if (!cerrada) { informar('El instructor te retiró de la sesión.'); observadores.fin?.('retirado') }
+      if (cerrada) return
+      const sustituida = motivo === 'Otra conexión de tu cuenta'
+      informar(sustituida ? 'Tu cuenta entró desde otro dispositivo.' : 'El instructor te retiró de la sesión.')
+      observadores.fin?.(sustituida ? 'sustituida' : 'retirado')
     })
     conferencia.on(eventos.LOBBY_USER_JOINED, (identificador: string, nombre?: string) => { solicitudes.set(identificador, { identificador, nombre: nombre || 'Participante' }); publicarSolicitudes() })
     conferencia.on(eventos.LOBBY_USER_UPDATED, (identificador: string, datos?: { name?: string }) => {

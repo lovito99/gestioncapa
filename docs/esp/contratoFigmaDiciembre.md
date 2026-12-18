@@ -7,7 +7,7 @@ en `frontend/src/servicios/`. Rutas bajo `/api`; errores `{ code, message, field
 
 | Bloque | Variable | Tipos |
 | --- | --- | --- |
-| Asistencia de la sesión, descargas, reportes y justificaciones (activa por defecto) | `VITE_ASISTENCIA_SESION` | `asistenciaSesion.ts` |
+| Asistencia de la sesión, descargas, reportes y justificaciones | `VITE_ASISTENCIA_SESION` | `asistenciaSesion.ts` |
 | Invitados a la sala virtual | `VITE_INVITADOS_SALA` | `invitados.ts` |
 | Inscripción tardía (activa por defecto) | `VITE_INSCRIPCION_TARDIA` | `inscripcionTardia.ts` |
 | Cierre de inscripciones (activo por defecto) | `VITE_CIERRE_INSCRIPCIONES` | `cursos.ts` |
@@ -49,14 +49,14 @@ Reglas que debe cumplir el servidor:
 | `PUT /reuniones/:id/sala-espera` | Anfitrión | `modo`: `INVITADOS` o `TODOS` | — |
 | `GET /reuniones/:id` agrega `salaEspera` | Como hoy | — | — |
 | `GET /publico/invitaciones/:codigo` | Público | — | 404 `INVITACION_NO_VALIDA` |
-| `POST /publico/invitaciones/:codigo/credencial` | Público | `nombre` | 404 `INVITACION_NO_VALIDA` |
+| `POST /publico/invitaciones/:codigo/credencial` | Público | `nombre`, `aceptaGrabacion` si corresponde | 404 `INVITACION_NO_VALIDA` |
 
 - El enlace es para una sola persona y vence al finalizar la sesión.
 - La credencial agrega `identificador`, que **debe empezar por `invitado-`**, y `politicas`.
   La sala de espera usa ese prefijo para permitir que el anfitrión lo admita.
 - El invitado siempre espera; no registra asistencia ni recibe constancia.
 - Con `INVITADOS`, el servidor de video debe dejar entrar directo a los inscritos.
-- Conviene limitar los intentos en las dos rutas públicas.
+- El límite compartido es de 60 solicitudes por IP y minuto. Ver [API](../API.md) y [preparación de Prosody](../reuniones.md).
 
 ## Inscripción tardía y cierre de inscripciones
 

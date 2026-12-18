@@ -10,7 +10,8 @@ export type Reunion = {
   camaraPermitida: boolean;
   microfonoPermitido: boolean;
   pantallaPermitida: boolean;
-  /** En desuso desde HU-26: la sala de espera siempre está activa. */
+  salaEspera: "INVITADOS" | "TODOS";
+  /** Campo histórico en desuso desde HU-26. */
   salaEsperaHabilitada: boolean;
   manoPermitida: boolean;
   porcentajeMinimo: number;
