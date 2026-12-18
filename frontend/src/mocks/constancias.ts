@@ -6,10 +6,6 @@ import { certificados } from './certificados'
 
 /** HU-61 · Contrato simulado de `POST /publico/constancias/consulta`. */
 const API = import.meta.env.VITE_API_URL ?? '/api'
-/** Tras estos intentos sin resultado en la ventana, las consultas se bloquean un rato. */
-export const LIMITE_FALLOS = 5
-const VENTANA_MS = 60000
-let fallos: number[] = []
 
 const esquema = z.strictObject({ dni: z.string().regex(/^\d{8}$/), primerApellido: z.string().trim().min(1).max(60) })
 const normalizar = (texto: string) => texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase()
@@ -23,23 +19,28 @@ function buscar(dni: string) {
   return { apellido: lista[0]?.nombre.split(' ').at(-2) ?? '', lista }
 }
 
-export const handlersConstancias = [
-  http.post(`${API}/publico/constancias/consulta`, async ({ request }) => {
+export function crearConsultaConstancias() {
+  let finVentana = 0
+  let consultas = 0
+  return http.post(`${API}/publico/constancias/consulta`, async ({ request }) => {
     await delay(250)
+    const ahora = Date.now()
+    if (ahora >= finVentana) {
+      finVentana = ahora + 60000
+      consultas = 0
+    }
+    if (++consultas > 5) {
+      return HttpResponse.json({ code: 'DEMASIADAS_CONSULTAS', message: 'Espera un momento e inténtalo de nuevo.' },
+        { status: 429, headers: { 'Retry-After': String(Math.ceil((finVentana - ahora) / 1000)) } })
+    }
     const datos = esquema.safeParse(await request.json())
     if (!datos.success) {
       return HttpResponse.json({ code: 'VALIDACION', message: 'Revisa los datos.',
         fields: Object.fromEntries(datos.error.issues.map((i) => [String(i.path[0] ?? 'dni'), 'Revisa este dato.'])) }, { status: 422 })
     }
-    fallos = fallos.filter((momento) => Date.now() - momento < VENTANA_MS)
-    if (fallos.length >= LIMITE_FALLOS) {
-      return HttpResponse.json({ code: 'DEMASIADAS_CONSULTAS', message: 'Espera unos minutos e inténtalo de nuevo.' },
-        { status: 429, headers: { 'Retry-After': '60' } })
-    }
     const { apellido, lista } = buscar(datos.data.dni)
     // La misma respuesta si el DNI no existe o el apellido no coincide: no revela quién está registrado
     if (!lista.length || normalizar(apellido) !== normalizar(datos.data.primerApellido)) {
-      fallos.push(Date.now())
       return HttpResponse.json({ code: 'CONSTANCIAS_NO_ENCONTRADAS', message: 'No encontramos constancias con esos datos.' }, { status: 404 })
     }
     return HttpResponse.json<ResultadoConstancias>({
@@ -47,5 +48,7 @@ export const handlersConstancias = [
       dniEnmascarado: `****${datos.data.dni.slice(-4)}`,
       constancias: lista.map(({ codigo, curso, horasLectivas, emitidoEn, estado }) => ({ codigo, curso, horasLectivas, emitidoEn, estado })),
     })
-  }),
-]
+  })
+}
+
+export const handlersConstancias = [crearConsultaConstancias()]

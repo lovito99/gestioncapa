@@ -27,6 +27,19 @@ export type CertificadosServiceDeps = {
 const error = (status: number, code: string, message: string) => new ErrorAplicacion(status, code, message);
 const nuevoCodigo = () => `CPPP-${randomBytes(16).toString('hex').toUpperCase()}`;
 
+function normalizarApellido(texto: string) {
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function primerApellidoDe(persona: { nombre: string; apellidos: string | null }) {
+  // Tratar las partículas habituales como parte del apellido, también en cuentas sin desglose.
+  const conApellidos = Boolean(persona.apellidos?.trim());
+  const texto = normalizarApellido(conApellidos ? persona.apellidos! : persona.nombre);
+  const partes = texto.match(/(?:de (?:la |los |las )?|del |san |santa )?\S+/g) ?? [];
+  if (conApellidos) return partes[0];
+  return partes.length === 2 ? partes[1] : partes.at(-2);
+}
+
 /** HU-36: la asistencia en aula (QR) y en la sala virtual (HU-26) cuentan igual para el 80 %. */
 export function validarAlcance(curso: CursoEmision, evaluacionOficial = false) {
   if (curso.estadoConvocatoria === 'CANCELADA' || curso.estadoConvocatoria === 'POSTERGADA') {
@@ -291,6 +304,14 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
         if (await repositorio.tieneCertificado(cliente, id, usuarioId)) throw error(409, 'CERTIFICADO_EXISTENTE', 'Ya existe un certificado para este colegiado.');
         return emitirSegunCobro(cliente, curso, usuarioId, actor, { motivo });
       });
+    },
+
+    async consultarPorDni(dni: string, primerApellido: string) {
+      const titular = await repositorio.constanciasPorDni(dni);
+      if (!titular || primerApellidoDe(titular) !== normalizarApellido(primerApellido)) {
+        throw error(404, 'CONSTANCIAS_NO_ENCONTRADAS', 'No encontramos constancias con esos datos.');
+      }
+      return { nombre: titular.nombre, dniEnmascarado: ocultarDni(dni), constancias: titular.constancias };
     },
 
     /** Verificación pública: datos mínimos de vigencia. */

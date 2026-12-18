@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { anulacionEntrada, cierreEntrada, codigoCertificado, correccionEntrada, evaluacionInscripcionEntrada, excepcionEntrada, programaEntrada } from '../../dto/certificados/certificadoDto.js';
+import { anulacionEntrada, cierreEntrada, codigoCertificado, consultaConstancias, correccionEntrada, evaluacionInscripcionEntrada, excepcionEntrada, programaEntrada } from '../../dto/certificados/certificadoDto.js';
 import { idCurso } from '../../dto/cursos/cursoDto.js';
 import type { CertificadosService } from '../../services/certificados/certificadosService.js';
 import { ErrorAplicacion } from '../../shared/errorAplicacion.js';
@@ -18,7 +18,7 @@ function codigoDe(request: ConCodigo, publico = false) {
   return resultado.data;
 }
 
-export function certificadosController(servicio: CertificadosService): FastifyPluginAsync {
+export function certificadosController(servicio: CertificadosService, limitarConsulta: (ip: string) => Promise<number>): FastifyPluginAsync {
   return async (app) => {
     app.addHook('onRequest', async (request, reply) => { reply.header('Cache-Control', 'no-store'); });
 
@@ -50,6 +50,16 @@ export function certificadosController(servicio: CertificadosService): FastifyPl
       return reply.code(201).send(programa);
     });
     app.get('/api/mis-programas/certificados', async request => servicio.programasPropios(request.usuario!.id));
+
+    app.post('/api/publico/constancias/consulta', { bodyLimit: 1024 }, async (request, reply) => {
+      const espera = await limitarConsulta(request.ip);
+      if (espera > 0) {
+        reply.header('Retry-After', String(espera));
+        throw new ErrorAplicacion(429, 'DEMASIADAS_CONSULTAS', 'Espera un momento e inténtalo de nuevo.');
+      }
+      const { dni, primerApellido } = consultaConstancias.parse(request.body);
+      return servicio.consultarPorDni(dni, primerApellido);
+    });
 
     app.get('/api/certificados/:codigo', async (request: ConCodigo) => servicio.verificar(codigoDe(request, true)));
 

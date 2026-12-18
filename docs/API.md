@@ -344,6 +344,34 @@ pública tienen backend persistente. Véase [HU-20](esp/certificados.md).
 La consulta pública del código excluye DNI, nota y motivos. El documento completo
 y el archivo exigen titular o administrador de su organización.
 
+### HU-61 · Consulta pública de constancias por DNI
+
+`POST /api/publico/constancias/consulta` recibe un cuerpo JSON con `dni`
+(cadena de ocho dígitos, conserva ceros iniciales) y `primerApellido`
+(de 1 a 60 caracteres). No requiere sesión. Enviar los datos solo en el
+cuerpo. La respuesta lleva `Cache-Control: no-store`.
+
+El servidor compara el primer apellido completo sin distinguir mayúsculas,
+tildes ni espacios repetidos. Agrupa las partículas habituales como «de la» y
+«del». Si la cuenta carece del campo de apellidos, usa la penúltima parte
+del nombre completo o la última cuando solo hay dos partes. Esta convención
+puede fallar con nombres antiguos ambiguos. Sigue disponible la consulta por código.
+
+Con coincidencia, devuelve `nombre`, `dniEnmascarado` (solo cuatro dígitos
+visibles) y las `constancias` de cursos emitidas, de la más reciente a la
+más antigua. Cada fila contiene `codigo`, `curso`, `horasLectivas`, `emitidoEn`
+y `estado`. Se conservan los datos de emisión o, para documentos históricos
+sin instantánea, los del curso. El detalle usa `GET /api/certificados/:codigo`
+y conserva los estados `VALIDO`, `ANULADO` y `REEMPLAZADO`.
+
+| HTTP | Resultado |
+|---|---|
+| 404 | `CONSTANCIAS_NO_ENCONTRADAS` para DNI desconocido, apellido incorrecto o ausencia de constancias. |
+| 422 | `VALIDACION` con los campos incorrectos. |
+| 429 | `DEMASIADAS_CONSULTAS` con `Retry-After` en segundos. Redis limita a cinco peticiones por IP en 60 segundos desde la primera, incluidos aciertos y errores. El límite es independiente de la consulta por código. |
+
+Ver [ejemplo de petición y respuesta](esp/contratoSprint5Frontend.md#hu-61--constancias-por-dni-scrum-279).
+
 ### HU-34 · Horas acumuladas
 
 El historial devuelve `horasAcumuladas: { total, porAnio: [{ anio, horas }] }` y

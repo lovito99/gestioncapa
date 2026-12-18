@@ -22,16 +22,18 @@ const fechaNumerica = (iso: string) =>
 export function ConsultaPorDni() {
   const [dni, cambiarDni] = useState('')
   const [apellido, cambiarApellido] = useState('')
-  const [errores, cambiarErrores] = useState<{ dni?: string; primerApellido?: string }>({})
+  const [erroresLocales, cambiarErrores] = useState<{ dni?: string; primerApellido?: string }>({})
   const consulta = useMutation({
     mutationFn: constancias.consultar,
-    onError: (error) => { if (esApiError(error)) cambiarErrores(error.fields) },
+    gcTime: 0,
   })
+  const errores = esApiError(consulta.error) ? consulta.error.fields : erroresLocales
 
   /** Al editar los datos se quita el resultado anterior: nunca queda junto a otra persona. */
   const editar = (cambiar: (valor: string) => void) => (valor: string) => {
     cambiar(valor)
-    if (!consulta.isPending) consulta.reset()
+    cambiarErrores({})
+    consulta.reset()
   }
 
   function consultar(evento: FormEvent) {
@@ -64,7 +66,7 @@ export function ConsultaPorDni() {
           esApiError(consulta.error, 'CONSTANCIAS_NO_ENCONTRADAS') ? (
             <Aviso tipo="error" titulo="No encontramos constancias con esos datos">Revisa el DNI y el primer apellido.</Aviso>
           ) : esApiError(consulta.error, 'DEMASIADAS_CONSULTAS') ? (
-            <Aviso tipo="advertencia" titulo="Demasiadas consultas">Espera unos minutos e inténtalo de nuevo.</Aviso>
+            <Aviso tipo="advertencia" titulo="Demasiadas consultas">Espera un minuto e inténtalo de nuevo.</Aviso>
           ) : (
             <Aviso tipo="error" titulo="No pudimos consultar">{mensajeDeError(consulta.error, 'Intenta de nuevo.')}</Aviso>
           )

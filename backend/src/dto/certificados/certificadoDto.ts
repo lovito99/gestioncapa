@@ -2,6 +2,11 @@ import { idCurso } from '../cursos/cursoDto.js';
 import { z } from 'zod';
 import { textoObligatorio } from '../../shared/validacion.js';
 
+export const consultaConstancias = z.strictObject({
+  dni: z.string({ error: 'Ingresa el DNI.' }).regex(/^\d{8}$/, 'El DNI debe tener 8 números.'),
+  primerApellido: textoObligatorio('Escribe tu primer apellido.').pipe(z.string().max(60, 'Ingresa hasta 60 caracteres.'))
+});
+
 export const motivoCertificado = textoObligatorio('Ingresa el motivo.').pipe(z.string().max(1000, 'El motivo debe tener como máximo 1000 caracteres.'));
 export const cierreEntrada = z.object({ excepciones: z.array(z.object({ agremiadoId: z.string().regex(/^[1-9]\d{0,14}$/), motivo: motivoCertificado }).strict()).max(500).default([]) }).strict();
 const agremiadoId = z.string().regex(/^[1-9]\d{0,14}$/, 'Selecciona un colegiado válido.');

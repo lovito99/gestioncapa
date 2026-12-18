@@ -21,7 +21,7 @@ historias:
   - id: HU-61
     jira: SCRUM-279
     titulo: Consulta de constancias por DNI
-    estado: frontend-pendiente-backend
+    estado: implementada-pendiente-build
     especificacion: hu-61/SPEC.md
     plan: hu-61/plan.md
     seguimiento: hu-61/todo.md
