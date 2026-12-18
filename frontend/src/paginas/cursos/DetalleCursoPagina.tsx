@@ -13,6 +13,7 @@ import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { cursoTieneAulaDemo, modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { useGrabaciones } from '@/paginas/grabaciones/useGrabaciones'
 import { MenuDescarga } from '@/paginas/asistenciaSesion/MenuDescarga'
 import { asistenciaSesion } from '@/servicios/asistenciaSesion'
 import { cursos, type DetalleCurso } from '@/servicios/cursos'
@@ -59,6 +60,12 @@ export function DetalleCursoPagina() {
     else toast.success('Inscripción confirmada. Ya puedes ver el curso.')
   }, onError: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['requisitosCurso', id] }), cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
   const publicar = useMutation({ mutationFn: () => cursos.publicar(id), onSuccess: async () => { await Promise.all([cache.invalidateQueries({ queryKey: ['curso', id] }), cache.invalidateQueries({ queryKey: ['cursos'] })]) } })
+  const ficha = consulta.data
+  const verGrabaciones = capacidades.grabaciones && !!ficha && ficha.modalidad !== 'GRABADO' && ficha.estado !== 'BORRADOR'
+    && ficha.estadoConvocatoria !== 'CANCELADA' && ficha.estadoConvocatoria !== 'POSTERGADA'
+    && (usuario?.rol === 'ADMIN' || usuario?.rol === 'INSTRUCTOR' || (ficha.inscrito === true && ficha.accesoContenido !== false
+      && (ficha.estadoInscripcion === 'EN_CURSO' || ficha.estadoInscripcion === 'TERMINADO')))
+  const videos = useGrabaciones(id, verGrabaciones && usuario?.rol === 'AGREMIADO')
   if (consulta.isPending) return <Cargando texto="Cargando curso…" />
   // Curso ajeno (instructor no asignado, borrador): la ficha pública sí está disponible.
   if (esApiError(consulta.error, 'SIN_PERMISO')) return <Navigate to={`/capacitaciones/${id}`} replace />
@@ -108,7 +115,12 @@ export function DetalleCursoPagina() {
         {!grabado && capacidades.asistenciaSesion && (usuario?.rol === 'ADMIN' || puedeAgregar) &&
           <MenuDescarga que="Planilla" nombre={`planilla-${id}`} descargar={formato => asistenciaSesion.descargarPlanilla(id, formato)}
             sinDatos={sesiones.length === 0 ? 'No hay sesiones programadas para descargar la planilla.' : undefined} />}
+        {verGrabaciones && <Link to={`/cursos/${id}/grabaciones`}
+          className="inline-flex min-h-10 w-fit items-center rounded-lg border border-brand px-4 text-sm font-semibold text-brand hover:bg-brand-soft">
+          Grabaciones
+        </Link>}
         {!grabado && <SesionesDetalle sesiones={sesiones}
+          grabaciones={verGrabaciones && agremiado && videos.isSuccess && videos.data.disponibles ? videos.data.grabaciones : []}
           usuarioForo={!modoDemoActivo && curso.accesoContenido && curso.estado !== 'BORRADOR' ? usuario?.id : undefined}
           gestion={(usuario?.rol === 'ADMIN' || puedeAgregar) && curso.estado !== 'CERRADO' && curso.estadoConvocatoria !== 'CANCELADA'} />}
         {!modoDemoActivo && !suspendido && curso.requisitosConfigurados && (puedeAgregar || (agremiado && inscripcionVigente && curso.accesoContenido !== false)) &&
@@ -160,8 +172,6 @@ export function DetalleCursoPagina() {
     </Aviso>}
     {agremiado && curso.miInscripcion?.pagoId && curso.estadoInscripcion !== 'PENDIENTE_PAGO' && <PagoCurso pagoId={curso.miInscripcion.pagoId} />}
     {/* La asistencia, los requisitos y el material son para quien gestiona el curso o ya está inscrito */}
-    {capacidades.grabaciones && !grabado && (gestion || (curso.inscrito && curso.accesoContenido !== false)) &&
-      <Link to={`/cursos/${id}/grabaciones`} className="w-fit text-sm font-semibold text-brand underline">Ver grabaciones de las sesiones</Link>}
     {capacidades.inscripcionTardia && (puedeAgregar || usuario?.rol === 'ADMIN') && curso.inscripcionesCerradas && curso.estado === 'PUBLICADO' &&
       <Link to={`/${usuario?.rol === 'ADMIN' ? 'admin' : 'instructor'}/cursos/${id}/inscripcion-tardia`} className="w-fit text-sm font-semibold text-brand underline">Inscripción tardía</Link>}
     {!grabado && (gestion || curso.inscrito) && <SesionesCurso curso={curso} administrador={usuario?.rol === 'ADMIN' && curso.estado !== 'CERRADO'} participante={agremiado} sinLista />}

@@ -8,6 +8,7 @@ export const titulosAviso = {
   conciliacion: 'Pago en conciliación',
   inscripcionClase: 'Inscripción en clase',
   sesionModificada: 'Cambio de sesión',
+  grabacion: 'Grabación disponible',
   sesionCancelada: 'Sesión cancelada',
   certificado: 'Certificado disponible',
   correccion: 'Certificado corregido',
@@ -34,6 +35,8 @@ export const avisos = {
 /** Solo se navega a rutas del cliente, nunca a una URL recibida con el aviso. */
 export function destinoAviso({ tipo, claseId, cursoId }: Aviso) {
   switch (tipo) {
+    case 'grabacion':
+      return `/cursos/${cursoId}/grabaciones`
     case 'inscripcionClase':
     case 'sesionModificada':
     case 'sesionCancelada':

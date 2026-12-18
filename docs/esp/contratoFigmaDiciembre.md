@@ -11,7 +11,7 @@ en `frontend/src/servicios/`. Rutas bajo `/api`; errores `{ code, message, field
 | Invitados a la sala virtual | `VITE_INVITADOS_SALA` | `invitados.ts` |
 | Inscripción tardía (activa por defecto) | `VITE_INSCRIPCION_TARDIA` | `inscripcionTardia.ts` |
 | Cierre de inscripciones (activo por defecto) | `VITE_CIERRE_INSCRIPCIONES` | `cursos.ts` |
-| Grabaciones | `VITE_GRABACIONES` | `grabaciones.ts` |
+| Grabaciones (activas por defecto) | `VITE_GRABACIONES` | `grabaciones.ts` |
 
 ## Asistencia de la sesión
 
@@ -81,11 +81,14 @@ Reglas que debe cumplir el servidor:
 
 ## Grabaciones
 
+HU-66 está integrada. El [contrato de la API](../API.md#hu-66--grabaciones-de-las-sesiones)
+detalla el plazo, la autorización y la verificación de los proveedores.
+
 | Método y ruta | Permiso | Cuerpo | Errores propios |
 | --- | --- | --- | --- |
 | `GET /cursos/:id/grabaciones` | Inscritos con acceso, instructor, `ADMIN` | — | 403 `NO_INSCRITO` |
-| `PUT /cursos/:id/sesiones/:sesionId/grabacion` | Instructor, `ADMIN` | `url` | 422 `ENLACE_NO_VALIDO` |
-| `DELETE /cursos/:id/sesiones/:sesionId/grabacion` | Igual | — | — |
+| `PUT /cursos/:id/sesiones/:sesionId/grabacion` | Instructor asignado, `ADMIN` | `url` | 409 por plazo, 422 `ENLACE_NO_VALIDO`, 503 `YOUTUBE_NO_DISPONIBLE` |
+| `DELETE /cursos/:id/sesiones/:sesionId/grabacion` | Igual | — | 409 por plazo |
 
 - Solo se aceptan enlaces `https` de YouTube o Google Drive.
 - Dejan de estar disponibles 3 meses después del cierre del curso.

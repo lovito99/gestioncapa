@@ -3,15 +3,16 @@ import type { ConsultarYoutube } from '../providers/lecciones/youtubeProvider.js
 import { actualizarMetadatos, purgarMetadatosVencidos, videosPorVerificar } from '../repositories/lecciones/leccionesRepository.js';
 
 export async function procesarLeccionesYoutube(consultar?: ConsultarYoutube) {
-  const vencidas = await purgarMetadatosVencidos();
+  const vencidas = await purgarMetadatosVencidos() + await purgarMetadatosVencidos('grabacion');
   let verificadas = 0;
-  if (consultar) {
+  if (!consultar) return { vencidas, verificadas };
+  for (const fuente of ['leccion', 'grabacion'] as const) {
     for (let lote = 0; lote < 10; lote++) {
-      const pendientes = await videosPorVerificar();
+      const pendientes = await videosPorVerificar(fuente);
       if (!pendientes.length) break;
       const ids = pendientes.map(video => video.id);
-      const duraciones = await consultar(ids);
-      verificadas += await actualizarMetadatos(ids, ids.map(id => duraciones.get(id) ?? null), pendientes[0]!.consultadaEn);
+      const duraciones = await consultar(ids, fuente);
+      verificadas += await actualizarMetadatos(ids, ids.map(id => duraciones.get(id) ?? null), pendientes[0]!.consultadaEn, fuente);
       if (pendientes.length < 50) break;
     }
   }
@@ -23,8 +24,8 @@ export function iniciarProcesosLecciones(app: FastifyInstance, consultar?: Consu
   function revisar() {
     if (pendiente) return;
     pendiente = procesarLeccionesYoutube(consultar).then(resultado => {
-      if (resultado.vencidas || resultado.verificadas) app.log.info(resultado, 'Se revisó la vigencia de las lecciones.');
-    }).catch(() => app.log.warn('La revisión de metadatos de lecciones no se completó. Se reintentará.'))
+      if (resultado.vencidas || resultado.verificadas) app.log.info(resultado, 'Se revisó la vigencia de los videos de YouTube.');
+    }).catch(() => app.log.warn('La revisión de metadatos de YouTube no se completó. Se reintentará.'))
       .finally(() => { pendiente = null; });
   }
   const intervalo = setInterval(revisar, 60 * 60 * 1000);

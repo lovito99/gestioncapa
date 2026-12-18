@@ -1,7 +1,9 @@
+import { VerGrabacion } from '@/paginas/grabaciones/VerGrabacion'
+import type { Grabacion } from '@/servicios/grabaciones'
 import { ForoSesion } from './sesiones/ForoSesion'
 import { AccionesSesion } from '@/paginas/cursos/sesiones/AccionesSesion'
 import { MapPin, Video } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { fechaConAnio, hora12 } from '@/lib/formato'
 import type { SesionCurso } from '@/servicios/cursos'
 import { EtiquetaModalidadSesion } from './piezasCurso'
@@ -12,7 +14,9 @@ export type SesionPublica = Pick<SesionCurso, 'id' | 'nombre' | 'fecha' | 'horaI
 const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SET', 'OCT', 'NOV', 'DIC']
 
 /** S3 4.1 · Sesiones con su fecha, horario, modalidad y lugar. */
-export function SesionesDetalle({ sesiones, gestion = false, usuarioForo }: { sesiones: SesionPublica[]; gestion?: boolean; usuarioForo?: string }) {
+export function SesionesDetalle({ sesiones, gestion = false, usuarioForo, grabaciones }: { sesiones: SesionPublica[]; grabaciones?: Grabacion[]; gestion?: boolean; usuarioForo?: string }) {
+  const { id = '' } = useParams()
+  const porSesion = new Map(grabaciones?.map(g => [g.sesionId, g]))
   const virtuales = sesiones.filter(s => s.modalidad === 'VIRTUAL').length
   const presenciales = sesiones.filter(s => s.modalidad === 'PRESENCIAL').length
   const ambas = sesiones.length - virtuales - presenciales
@@ -25,6 +29,7 @@ export function SesionesDetalle({ sesiones, gestion = false, usuarioForo }: { se
     {sesiones.length === 0 ? <p className="border-t border-line pt-3 text-sm leading-5 text-muted">Aún no hay sesiones programadas.</p> :
       <ol>{sesiones.map((s, i) => {
         const [anio, mes, dia] = s.fecha.split('-').map(Number) as [number, number, number]
+        const grabacion = porSesion.get(s.id)
         const semana = fechaConAnio(s.fecha).split(' ')[0]
         const lugar = s.modalidad === 'VIRTUAL' ? 'Sala virtual del CPPP' : s.modalidad === 'AMBAS' ? `${s.lugar} y sala virtual` : s.lugar
         return <li key={s.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line py-3">
@@ -43,6 +48,7 @@ export function SesionesDetalle({ sesiones, gestion = false, usuarioForo }: { se
               {s.modalidad === 'VIRTUAL' ? <Video className="mt-px size-3.5 shrink-0" aria-hidden /> : <MapPin className="mt-px size-3.5 shrink-0" aria-hidden />}
               {lugar}
             </p>
+            {grabacion?.url && <VerGrabacion cursoId={id} grabacion={grabacion} enSesion />}
             {gestion && <AccionesSesion sesion={s} />}
             {s.modalidad !== 'PRESENCIAL' && s.reunion?.estado === 'iniciada' && <Link to={`/reuniones/${s.reunion.identificador}`} className="mt-1 inline-flex h-10 items-center self-start rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-ink">Entrar a la sala</Link>}
           </div>

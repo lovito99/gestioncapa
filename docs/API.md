@@ -39,7 +39,7 @@ y agremiado (`AGREMIADO`). HU-35 convierte coordinadores a administradores sin c
 | GET | `/clases/:id/inscritos` | administrador | `200 [{id, nombre, email}]` | 404 |
 | POST | `/clases/:id/inscritos` `{email}` | administrador | `201 Participante` | 422 `VALIDACION` (`fields.email`), 404 `PARTICIPANTE_NO_EXISTE`, 409 `YA_INSCRITO` (con `details.participanteId` y `details.inscritoEn`), 409 `CLASE_CANCELADA` |
 | GET | `/clases/:id/asistencia` | administrador | `200 {inscritos, presentes, ausentes, registros: [{participante, estado: "PRESENTE"/"AUSENTE", horaRegistro}]}` | 404 |
-| GET | `/instructor/clases` | instructor | `200 Clase[]`: solo sus clases en estado `PROGRAMADA` | 401 |
+| GET | `/instructor/clases` | instructor | `200 Clase[]` con sus clases en estado `PROGRAMADA` y `cursoId` si están vinculadas a un curso | 401 |
 | GET | `/clases/:id/qr` | administrador o instructor de esa clase | `200 {token, expiraEn, servidorAhora, duracionSegundos}` | 403 `SIN_PERMISO` (clase ajena), 404, 409 `CLASE_CANCELADA` |
 | GET | `/participante/clases` | participante | `200 ClaseParticipante[]`: solo las clases en las que está inscrito | 401, 403 |
 | POST | `/asistencia/marcar` `{token, claseId?}` | participante | `201 {clase: {id, nombre}, horaRegistro}` | ver tabla de abajo |
@@ -623,6 +623,51 @@ el mínimo se guarda en `attendances` con `origen='VIRTUAL'` y cuenta para el 80
 del certificado; una asistencia QR previa se conserva. Detalle y evidencia:
 [sesiones virtuales seguras](esp/sesionesVirtuales.md).
 
+## HU-66 — Grabaciones de las sesiones
+
+Aplica `0070-grabacionesSesion.sql`. La interfaz está activa por defecto.
+`VITE_GRABACIONES=false` permite mantener un servidor anterior. La clave de
+servidor `youtubeClaveApi` de HU-37 habilita la comprobación de YouTube.
+Los enlaces de Drive no requieren esa clave.
+
+| Ruta bajo `/api` | Resultado |
+| --- | --- |
+| GET `/cursos/:id/grabaciones` | Curso, `puedeGestionar`, `disponibles`, `disponiblesHasta` (fecha de Lima), `venceEn` (instante ISO) y `grabaciones` |
+| PUT `/cursos/:id/sesiones/:sesionId/grabacion` | Recibe `{url}` y devuelve la fila guardada. Una grabación por sesión |
+| DELETE `/cursos/:id/sesiones/:sesionId/grabacion` | Retira el enlace y responde 204 |
+
+Se admiten cursos publicados o cerrados con sesiones presenciales, virtuales
+o híbridas. El administrador y el instructor asignado gestionan las sesiones
+al finalizar el horario en Lima. Se omiten las canceladas. El colegiado
+necesita inscripción confirmada con acceso al contenido. Las respuestas son
+privadas y usan `no-store`. No se genera asistencia ni progreso por reproducir.
+
+Cada fila incluye `sesionId`, `sesion` («Sesión N · Tema» en orden de fecha,
+hora e identificador), `fecha`, `puedeGestionar`, `url` y `duracionMinutos`.
+Sin publicación el enlace y la duración son nulos. Tres meses calendario
+después de `cerradoEn`, el listado devuelve `disponibles: false`, el límite
+y una lista vacía. El plazo controla la visibilidad en la plataforma.
+Los permisos del archivo externo se administran en su proveedor.
+
+- YouTube admite enlaces HTTPS individuales de `youtu.be` o `/watch?v=…`.
+  Se comprueba el video antes de guardar y se redondea su duración al minuto
+  superior. Las grabaciones admiten videos públicos o no listados insertables
+  siguiendo las demás comprobaciones de HU-37. Las lecciones siguen requiriendo
+  videos no listados. El proceso de revisión diaria actualiza la duración
+  y deja de servir al colegiado los videos no disponibles o sin verificación
+  vigente en los últimos 30 días.
+- Drive admite enlaces HTTPS de archivo de `drive.google.com` en
+  `/file/d/{id}`, `/view` o `/preview` como sufijos y `/open?id={id}`.
+  Se valida el formato y se recuerda restringir el acceso. La duración es
+  nula y la aplicación no solicita acceso al archivo privado.
+- Se devuelve 403 sin permiso, 404 si la sesión no pertenece al curso,
+  409 antes del fin o al vencer el plazo, 422 `ENLACE_NO_VALIDO` ante
+  enlaces o videos inválidos y 503 `YOUTUBE_NO_DISPONIBLE` si falla la consulta.
+  Un fallo mantiene intacta la grabación previa.
+- `cambiosGrabacion` registra curso, sesión, autor, fecha y acción sin enlaces.
+  La publicación crea un aviso por inscripción confirmada en la misma
+  transacción. Repetir el enlace, reemplazarlo o retirarlo no duplica el aviso.
+
 ## HU-36 — Modalidad por sesión y cursos híbridos
 
 | Método/ruta | Cambio |
@@ -937,6 +982,7 @@ La lectura y los identificadores que no correspondan son nulos.
 |---|---|
 | `inscripcion` | Curso confirmado |
 | `inscripcionClase`, `sesionModificada`, `sesionCancelada` | Detalle de la clase |
+| `grabacion` | Apartado Grabaciones del curso, sin URL externa en el aviso |
 | `reserva`, `pago`, `rechazo` | Pago del curso |
 | `conciliacion` | Estado del curso, sin dar por confirmada la inscripción |
 | `certificado`, `correccion` | Mis certificados |

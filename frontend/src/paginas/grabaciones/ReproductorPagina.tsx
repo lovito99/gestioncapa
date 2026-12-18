@@ -1,16 +1,16 @@
-import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { Aviso } from '@/components/ui/Aviso'
 import { EnlaceVolver } from '@/components/ui/EnlaceVolver'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { mensajeDeError } from '@/lib/api'
-import { analizarEnlace, grabaciones } from '@/servicios/grabaciones'
+import { analizarEnlace } from '@/servicios/grabaciones'
+import { useGrabaciones } from './useGrabaciones'
 import { detalleGrabacion } from './formatoGrabacion'
 
 /** Figma 14/12 · Reproductor de una grabación de YouTube. */
 export function ReproductorPagina() {
   const { id = '', sesionId = '' } = useParams()
-  const consulta = useQuery({ queryKey: ['grabaciones', id], queryFn: () => grabaciones.listar(id) })
+  const consulta = useGrabaciones(id)
   const grabacion = consulta.data?.grabaciones.find(g => g.sesionId === sesionId)
   const video = grabacion?.url ? analizarEnlace(grabacion.url)?.video : null
 
@@ -27,7 +27,7 @@ export function ReproductorPagina() {
           </header>
           <iframe title={`Grabación de ${grabacion.sesion}`} src={`https://www.youtube-nocookie.com/embed/${video}`}
             allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
-            className="aspect-video w-full rounded-xl bg-visor" />
+            className="aspect-video min-h-50 w-full rounded-xl bg-visor" />
           <p className="text-xs text-muted">Ver la grabación no cuenta como asistencia a la sesión.</p>
         </>}
     </div>

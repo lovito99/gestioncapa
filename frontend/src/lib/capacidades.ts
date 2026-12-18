@@ -32,5 +32,5 @@ export const capacidades = {
   /** «Inscripciones hasta» y aviso de inscripciones cerradas */
   cierreInscripciones: demo || import.meta.env.VITE_CIERRE_INSCRIPCIONES !== 'false',
   /** Grabaciones de las sesiones */
-  grabaciones: activa(import.meta.env.VITE_GRABACIONES),
+  grabaciones: demo || import.meta.env.VITE_GRABACIONES !== 'false',
 }
