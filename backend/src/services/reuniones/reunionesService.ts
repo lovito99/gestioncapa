@@ -1,8 +1,9 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { UsuarioAutenticado } from "../../plugins/autorizacion.js";
 import { ErrorAplicacion, errorDeEstado } from "../../shared/errorAplicacion.js";
 import type { DatosReunionDto, EdicionReunionDto, PoliticasReunionDto } from "../../dto/reuniones/reunionDto.js";
 import type { AccesoReunion, EstadoReunion, Reunion } from "../../entities/reuniones/reunion.js";
-import type { ConfiguracionJitsi } from "../../providers/jitsi/credencialJitsi.js";
+import type { ConfiguracionJitsi, IdentidadJitsi } from "../../providers/jitsi/credencialJitsi.js";
 import type { ReunionesRepository, ReunionesTransaccion } from "../../repositories/reuniones/reunionesRepository.js";
 import { calcularAsistenciaVirtual } from "./asistenciaVirtual.js";
 
@@ -10,7 +11,7 @@ type Actor = Pick<UsuarioAutenticado, "id" | "name" | "email">;
 
 export type ReunionesServiceDeps = {
   repositorio: ReunionesRepository;
-  emitirCredencial: (configuracion: ConfiguracionJitsi, usuario: { identificador: string; nombre: string; correo: string; moderador?: boolean }, nombreSala: string) => Promise<string>;
+  emitirCredencial: (configuracion: ConfiguracionJitsi, usuario: IdentidadJitsi, nombreSala: string) => Promise<string>;
   /** Se lee en cada solicitud: Jitsi puede habilitarse o configurarse sin reiniciar (pruebas). */
   configuracion: {
     jitsiHabilitado: boolean;
@@ -62,7 +63,54 @@ export function crearReunionesService({ repositorio, emitirCredencial, configura
     });
   }
 
+  async function credencialSala(reunion: Reunion, persona: IdentidadJitsi) {
+    if (!configuracion.jitsiHabilitado) throw errorDeEstado(503);
+    const token = await emitirCredencial({ jitsiDominio: configuracion.jitsiDominio!, jitsiAplicacion: configuracion.jitsiAplicacion!, jitsiSecreto: configuracion.jitsiSecreto! },
+      persona, reunion.nombreSala);
+    return { token, dominio: configuracion.jitsiDominio, direccionServidor: configuracion.jitsiDireccion ?? `https://${configuracion.jitsiDominio}`,
+      nombreSala: reunion.nombreSala, nombre: persona.nombre, duracionSegundos: 300 };
+  }
+
+  const huella = (codigo: string) => createHash("sha256").update(codigo).digest("hex");
+  async function invitacionVigente(tx: ReunionesTransaccion, codigo: string) {
+    const reunion = await tx.buscarInvitacion(huella(codigo));
+    if (!reunion) throw new ErrorAplicacion(404, "INVITACION_NO_VALIDA", "El enlace no es válido o ya venció. Pide uno nuevo al instructor.");
+    return reunion;
+  }
+
   return {
+    cambiarEspera: (id: string, modo: Reunion["salaEspera"], usuario: Actor) => conReunion(id, usuario, true, async (tx, reunion) => {
+      if (reunion.estado !== "programada" && reunion.estado !== "iniciada") throw errorDeEstado(409);
+      await tx.cambiarEspera(id, modo);
+      return { modo };
+    }),
+
+    invitar: (id: string, usuario: Actor) => conReunion(id, usuario, true, async (tx, reunion, acceso) => {
+      comprobarApertura(acceso);
+      if (reunion.estado !== "programada" && reunion.estado !== "iniciada") throw errorDeEstado(409);
+      const codigo = randomBytes(32).toString("base64url");
+      await tx.crearInvitacion(id, huella(codigo));
+      return { codigo };
+    }),
+
+    consultarInvitacion: (codigo: string) => repositorio.enTransaccion(async tx => {
+      const { titulo, sesion, inicioProgramado, grabacionPrevista } = await invitacionVigente(tx, codigo);
+      return { titulo, sesion, inicioProgramado, grabacionPrevista };
+    }),
+
+    credencialInvitado: (codigo: string, nombre: string, aceptaGrabacion?: boolean) => repositorio.enTransaccion(async tx => {
+      const reunion = await invitacionVigente(tx, codigo);
+      if (reunion.estado !== "iniciada") throw new ErrorAplicacion(409, "SESION_NO_INICIADA", "El instructor todavía no inició la sesión.");
+      const { invitacion, camaraPermitida, microfonoPermitido, pantallaPermitida, manoPermitida, porcentajeMinimo, grabacionPrevista } = reunion;
+      if (grabacionPrevista && !aceptaGrabacion) {
+        throw new ErrorAplicacion(422, "AVISO_GRABACION_PENDIENTE", "Esta sesión se grabará. Acepta el aviso para entrar.");
+      }
+      const identificador = `invitado-${invitacion}`;
+      const credencial = await credencialSala(reunion, { identificador, nombre, moderador: false, espera: true });
+      await tx.consumirInvitacion(invitacion, grabacionPrevista);
+      return { ...credencial, identificador, politicas: { camaraPermitida, microfonoPermitido, pantallaPermitida, manoPermitida, porcentajeMinimo, grabacionPrevista } };
+    }),
+
     listar: (usuario: Actor) => repositorio.listar(usuario.id),
 
     crear(datos: DatosReunionDto, usuario: Actor) {
@@ -106,7 +154,11 @@ export function crearReunionesService({ repositorio, emitirCredencial, configura
     participantes: (identificador: string, usuario: Actor) => conReunion(identificador, usuario, true, (tx, reunion) => tx.participantes(reunion)),
 
     /** Revoca credenciales futuras; el moderador expulsa las conexiones activas desde la sala. */
-    retirarParticipante: (identificador: string, usuarioId: number, usuario: Actor) => conReunion(identificador, usuario, true, async (tx, reunion) => {
+    retirarParticipante: (identificador: string, usuarioId: number | string, usuario: Actor) => conReunion(identificador, usuario, true, async (tx, reunion) => {
+      if (typeof usuarioId === "string") {
+        if (!(await tx.retirarInvitado(identificador, usuarioId.slice("invitado-".length)))) throw errorDeEstado(404);
+        return { accesoRevocado: true };
+      }
       if (!(await tx.esParticipanteRetirable(reunion.claseIdentificador, usuarioId))) throw errorDeEstado(404);
       await tx.retirarParticipante(reunion.identificador, usuarioId);
       return { accesoRevocado: true };
@@ -122,7 +174,6 @@ export function crearReunionesService({ repositorio, emitirCredencial, configura
       // El anfitrión cierra el acceso al finalizar; el horario previsto puede superarse.
       comprobarApertura(acceso);
       if (reunion.estado !== "iniciada") throw errorDeEstado(409);
-      if (!configuracion.jitsiHabilitado) throw errorDeEstado(503);
       const moderador = acceso.gestion || acceso.instructor;
       if (reunion.grabacionPrevista && !moderador) {
         // Ley 29733: el aviso se acepta antes de entrar y queda registrado con fecha.
@@ -132,10 +183,8 @@ export function crearReunionesService({ repositorio, emitirCredencial, configura
         }
         if (!aceptado) await tx.aceptarAvisoGrabacion(reunion.identificador, usuario.id);
       }
-      const token = await emitirCredencial({ jitsiDominio: configuracion.jitsiDominio!, jitsiAplicacion: configuracion.jitsiAplicacion!, jitsiSecreto: configuracion.jitsiSecreto! },
-        { identificador: String(usuario.id), nombre: usuario.name, correo: usuario.email, moderador }, reunion.nombreSala);
-      return { token, dominio: configuracion.jitsiDominio, direccionServidor: configuracion.jitsiDireccion ?? `https://${configuracion.jitsiDominio}`,
-        nombreSala: reunion.nombreSala, nombre: usuario.name, duracionSegundos: 300 };
+      return credencialSala(reunion, { identificador: String(usuario.id), nombre: usuario.name, correo: usuario.email,
+        moderador, espera: !moderador && reunion.salaEspera === "TODOS" });
     })
   };
 }

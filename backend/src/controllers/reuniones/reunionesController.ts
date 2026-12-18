@@ -1,5 +1,5 @@
-import type { FastifyPluginAsync, FastifyRequest } from "fastify";
-import { datosReunion, editarReunion, identificadorReunion, idParticipante, politicasReunion, solicitudCredencial } from "../../dto/reuniones/reunionDto.js";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
+import { datosReunion, editarReunion, identificadorReunion, idParticipante, modoEspera, solicitudInvitado, politicasReunion, solicitudCredencial } from "../../dto/reuniones/reunionDto.js";
 import type { DestinoReunion, ReunionesService } from "../../services/reuniones/reunionesService.js";
 
 type SolicitudReunion = FastifyRequest<{ Params: { identificador: string; usuarioIdentificador?: string } }>;
@@ -7,8 +7,32 @@ const rutaBase = "/api/reuniones";
 const acciones: Record<string, DestinoReunion> = { iniciar: "iniciada", cancelar: "cancelada", finalizar: "finalizada" };
 const reunionDe = (solicitud: SolicitudReunion) => identificadorReunion.parse(solicitud.params.identificador);
 
-export function reunionesController(servicio: ReunionesService): FastifyPluginAsync {
+export function reunionesController(servicio: ReunionesService, limitar: (ip: string) => Promise<number>): FastifyPluginAsync {
   return async (app) => {
+    const invitacion = "/api/publico/invitaciones/:codigo";
+    const publico = {
+      bodyLimit: 2048,
+      preHandler: async (solicitud: FastifyRequest, respuesta: FastifyReply) => {
+        respuesta.header("Cache-Control", "no-store");
+        const espera = await limitar(solicitud.ip);
+        if (espera) return respuesta.header("Retry-After", String(espera)).code(429).send({
+          code: "LIMITE_PETICIONES", message: "Demasiados intentos. Vuelve a intentarlo en un momento."
+        });
+      }
+    };
+    app.get<{ Params: { codigo: string } }>(invitacion, publico, solicitud => servicio.consultarInvitacion(solicitud.params.codigo));
+    app.post<{ Params: { codigo: string } }>(`${invitacion}/credencial`, publico, async solicitud => {
+      const { nombre, aceptaGrabacion } = solicitudInvitado.parse(solicitud.body);
+      return servicio.credencialInvitado(solicitud.params.codigo, nombre, aceptaGrabacion);
+    });
+
+    app.post(`${rutaBase}/:identificador/invitaciones`, async (solicitud: SolicitudReunion, respuesta) => {
+      respuesta.header("Cache-Control", "no-store");
+      return respuesta.code(201).send(await servicio.invitar(reunionDe(solicitud), solicitud.usuario!));
+    });
+    app.put(`${rutaBase}/:identificador/sala-espera`, async (solicitud: SolicitudReunion) =>
+      servicio.cambiarEspera(reunionDe(solicitud), modoEspera.parse(solicitud.body).modo, solicitud.usuario!));
+
     app.get(rutaBase, (solicitud) => servicio.listar(solicitud.usuario!));
 
     app.post(rutaBase, async (solicitud, respuesta) => {

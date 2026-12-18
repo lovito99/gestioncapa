@@ -3,12 +3,12 @@
 /** Variables de docker-jitsi-meet que exige la sala segura. Las listas se combinan con las existentes. */
 export const modulosSalaSegura = {
   XMPP_MODULES: ['presence_identity', 'persistent_lobby'],
-  XMPP_MUC_MODULES: ['token_affiliation', 'token_lobby_ondemand'],
+  XMPP_MUC_MODULES: ['token_affiliation', 'token_lobby_ondemand', 'gestioncapa'],
 };
 export const valoresSalaSegura = {
   ENABLE_AUTH: '1', AUTH_TYPE: 'jwt', ENABLE_GUESTS: '0', JWT_ALLOW_EMPTY: '0',
   ENABLE_AV_MODERATION: '1', ENABLE_MODERATOR_CHECKS: '1', JICOFO_ENABLE_AUTH: '0', ENABLE_AUTO_OWNER: '0',
-  // Sala de espera obligatoria para colegiados; sin grabación ni transmisión en el servidor.
+  // Sala de espera según la política de la reunión; sin grabación ni transmisión en el servidor.
   ENABLE_LOBBY: '1', ENABLE_RECORDING: '0', ENABLE_LIVESTREAMING: '0', DISABLE_LOCAL_RECORDING: '1',
 };
 

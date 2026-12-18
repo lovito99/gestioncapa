@@ -1,4 +1,4 @@
-# HU-26: sesiones virtuales seguras
+# HU-26 y HU-64 · Sesiones virtuales seguras
 
 Criterios en [SPEC.md](../../SPEC.md) (sección HU-26); API en [API.md](../API.md);
 operación de Jitsi en [reuniones.md](../reuniones.md); licencias en
@@ -8,14 +8,26 @@ operación de Jitsi en [reuniones.md](../reuniones.md); licencias en
 
 | Necesidad | Mecanismo | Quién lo aplica |
 |---|---|---|
-| Solo entran inscritos con sesión | Credencial Jitsi de 5 min emitida por el backend tras comprobar inscripción, acceso al curso y retiro; Jitsi exige JWT (`ENABLE_GUESTS=0`, `JWT_ALLOW_EMPTY=0`) | Backend y Prosody |
-| Sala de espera | Token del colegiado con `lobby: true` y `token_lobby_ondemand`; el moderador admite desde Personas | Prosody |
+| Acceso con cuenta | Credencial Jitsi de 5 min emitida por el backend tras comprobar inscripción, acceso al curso y retiro; Jitsi exige JWT (`ENABLE_GUESTS=0`, `JWT_ALLOW_EMPTY=0`) | Backend y Prosody |
+| Sala de espera | Por defecto solo esperan los invitados. En `TODOS` también esperan los inscritos. El moderador admite desde Participantes | Prosody |
 | Identidad confiable en la espera | `presence_identity` expone el `id` del JWT; el panel no confía en el nombre elegido | Prosody, mostrado por la sala |
 | Políticas del instructor | Guardadas en `reuniones`; al conectar, la sala del moderador activa la moderación de micrófono, cámara o pantalla | Backend y sala del moderador |
 | Nadie comparte pantalla sin permiso | Moderación `desktop` (botón deshabilitado) **y** vigilante: ante una pantalla no autorizada, el moderador la silencia, expulsa a la persona y revoca su acceso | Sala del moderador, Prosody y backend |
-| Expulsión sin reingreso | Expulsión de todas las conexiones de la cuenta, `retirado` en backend (403 a credenciales nuevas) y reingreso con un token anterior retenido en la espera como «Expulsado» | Sala del moderador, Prosody y backend |
+| Expulsión sin reingreso | Retiro de cuenta o invitación y comprobación en cada ingreso, incluso con JWT previo | Sala del moderador, Prosody y backend |
 | Asistencia virtual | `event_sync` envía entradas y salidas de la sala principal con el `id` del JWT; al finalizar se une el tiempo de todas las conexiones y se compara con el mínimo | Prosody y backend |
 | Aviso de grabación (Ley 29733) | Si `grabacionPrevista`, no hay credencial hasta aceptar el aviso; la aceptación queda con fecha. El servidor no graba | Backend y sala |
+
+## HU-64 · Control de ingreso
+
+La [historia](sprints/sala-virtual/hu-64/SPEC.md) actualiza el acceso de HU-26.
+El código aleatorio se guarda como huella SHA-256 y se consume al emitir
+la credencial dentro de una transacción. La visita queda vinculada a la
+primera sesión XMPP, incluida la transición de la espera a la sala. Para
+volver tras salir necesita otro enlace. No se crea una cuenta académica.
+Prosody sustituye la conexión anterior de cada cuenta en la misma sala.
+Ver [instalación y comprobación](../reuniones.md).
+
+Las pruebas de noviembre que siguen documentan el comportamiento anterior.
 
 ## Espiga técnica (T26-01), 16/11/2026, Jitsi local `stable-11248-2`
 
@@ -49,18 +61,17 @@ fuera del repositorio. Resultados:
 - Reingreso con el token anterior: aparece «Expulsado de esta sesión», sin botón Admitir, y no se une.
 - Al finalizar: la colegiada que permaneció tuvo 89,76 % (cuenta, `attendances.origen='VIRTUAL'`); los expulsados no cuentan.
 
-## Riesgos residuales y límites
+## Riesgos residuales y límites actuales
 
 - **Exposición del vigilante**: una pantalla no autorizada puede verse durante
   aproximadamente medio segundo antes de la expulsión. Si ningún moderador está
-  conectado, el vigilante no actúa; por eso la sala de espera impide admitir a nadie sin moderador.
+  conectado, el vigilante no actúa. Con ingreso directo, el instructor debe permanecer conectado para moderar.
 - **Mano levantada**: su restricción es solo de interfaz; un cliente manipulado
   puede publicarla, pero no obtiene permisos por ello.
 - **Salidas tardías**: si alguien cierra el navegador, Prosody detecta la salida al
   expirar la conexión (hasta ~1 min). Finalizar cierra las conexiones abiertas con
   la hora de cierre, lo que puede sumar ese margen.
-- **Token vigente tras expulsar**: hasta 5 min puede reconectarse, pero queda en la
-  espera marcado como expulsado; el instructor no debe admitirlo.
+- **Despliegue**. El control de JWT previos y de conexiones simultáneas requiere el módulo de HU-64 en Prosody.
 - **Escala**: no se probó con ~1000 personas. La transmisión masiva (modo visitantes)
   y la sesión «ambas» de HU-36 quedan fuera de esta historia.
 - **Producción**: falta el despliegue en el servidor del CPPP con HTTPS, TURN/UDP 10000

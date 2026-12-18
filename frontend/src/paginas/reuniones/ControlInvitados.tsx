@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Copy } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
@@ -9,14 +9,21 @@ import { mensajeDeError } from '@/lib/api'
 import { enlaceInvitado, invitados, type ModoEspera } from '@/servicios/invitados'
 
 /** Figma 14/12 · El anfitrión decide quién espera y genera enlaces de invitado. */
-export function ControlInvitados({ reunionId, modoInicial }: { reunionId: string; modoInicial: ModoEspera }) {
-  const [modo, cambiarModo] = useState(modoInicial)
+export function ControlInvitados({ reunionId, modo, alDarAccesoDirecto }: {
+  reunionId: string; modo: ModoEspera; alDarAccesoDirecto?: () => void
+}) {
+  const cliente = useQueryClient()
   const [enlace, cambiarEnlace] = useState<string | null>(null)
   const cerrar = useCallback(() => cambiarEnlace(null), [])
   const avisar = (error: unknown) => { toast.error(mensajeDeError(error, 'No pudimos completar la acción. Inténtalo otra vez.')) }
-  const espera = useMutation({ mutationFn: (valor: ModoEspera) => invitados.cambiarEspera(reunionId, valor), onSuccess: datos => cambiarModo(datos.modo), onError: avisar })
+  const espera = useMutation({ mutationFn: (valor: ModoEspera) => invitados.cambiarEspera(reunionId, valor), onSuccess: async datos => {
+    // Al pasar desde TODOS, los inscritos que ya esperaban también necesitan la orden de admisión.
+    if (datos.modo === 'INVITADOS') alDarAccesoDirecto?.()
+    await Promise.all([cliente.invalidateQueries({ queryKey: ['reunion', reunionId] }), cliente.invalidateQueries({ queryKey: ['reuniones'] })])
+  }, onError: avisar })
   const generar = useMutation({ mutationFn: () => invitados.generar(reunionId), onSuccess: ({ codigo }) => cambiarEnlace(enlaceInvitado(codigo)), onError: avisar })
   const copiar = () => {
+    if (!navigator.clipboard) { toast.error('Selecciona el enlace y cópialo.'); return }
     void navigator.clipboard.writeText(enlace!).then(() => toast.success('Enlace copiado.'), () => toast.error('No se pudo copiar. Selecciona el enlace y cópialo.'))
   }
 

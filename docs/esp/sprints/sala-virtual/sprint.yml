@@ -1,0 +1,12 @@
+id: sala-virtual
+nombre: Sala virtual
+numero: null
+estado: verificacion-local
+instrucciones: AGENTS.md
+historias:
+  - id: HU-64
+    jira: SCRUM-328
+    titulo: Ingreso directo de inscritos e invitados con sala de espera
+    especificacion: hu-64/SPEC.md
+    plan: hu-64/plan.md
+    seguimiento: hu-64/todo.md

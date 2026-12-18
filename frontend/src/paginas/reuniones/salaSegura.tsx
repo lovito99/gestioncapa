@@ -30,7 +30,7 @@ export function ConfiguracionReunion({ valor, estado, ocupado, alGuardar }: { va
       <input name="porcentajeMinimo" type="number" min={1} max={100} required defaultValue={valor.porcentajeMinimo} className={estiloCampo} /></label>
     <label className="flex items-center gap-2 text-sm"><input name="manoPermitida" type="checkbox" defaultChecked={valor.manoPermitida} />Levantar la mano</label>
     <label className="flex items-center gap-2 text-sm"><input name="grabacionPrevista" type="checkbox" defaultChecked={valor.grabacionPrevista} disabled={!programada} />La sesión se grabará (se avisará a los colegiados)</label>
-    <p className="text-xs text-muted sm:col-span-2">Los colegiados entran siempre por la sala de espera. Si alguien comparte pantalla sin autorización, la sala lo silencia y lo expulsa.
+    <p className="text-xs text-muted sm:col-span-2">Si alguien comparte pantalla sin autorización, la sala lo silencia y lo expulsa.
       {!programada && ' El aviso de grabación solo se decide antes de iniciar.'}</p>
     <button disabled={ocupado} className={`${estiloBoton} sm:col-span-2`}>Guardar configuración</button>
   </form>
@@ -52,18 +52,18 @@ export function AsistenciaReunionTabla({ datos }: { datos: AsistenciaReunion }) 
   </section>
 }
 
-/** HU-26 · S3 9.3: el moderador admite solo a quien la identidad del JWT señala como inscrito vigente. */
 export function PanelSalaEspera({ solicitudes, inscritos, ocupado, alAdmitir, alRechazar, alAdmitirInscritos }: {
   solicitudes: SolicitudEspera[]; inscritos: ParticipanteAutorizado[]; ocupado: boolean
   alAdmitir: (identificador: string) => void; alRechazar: (identificador: string) => void; alAdmitirInscritos: () => void
 }) {
-  const persona = (solicitud: SolicitudEspera) => inscritos.find(inscrito => inscrito.identificador === solicitud.usuarioIdentificador)
+  if (!solicitudes.length) return null
+  const persona = (solicitud: SolicitudEspera) => inscritos.find(inscrito => String(inscrito.identificador) === solicitud.usuarioIdentificador)
   const admisibles = solicitudes.filter(solicitud => persona(solicitud)?.estado === 'autorizado').length
   return <section aria-label="Sala de espera" aria-live="polite" className="flex flex-col gap-2 rounded-lg bg-warning-soft p-3">
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="flex items-center gap-1.5 text-sm font-semibold text-warning"><Clock className="size-4" aria-hidden />Sala de espera ({solicitudes.length})</h2>
-      <button type="button" disabled={ocupado || admisibles === 0} onClick={alAdmitirInscritos}
-        className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-brand ring-1 ring-brand ring-inset hover:bg-brand-soft disabled:opacity-50">Admitir a todos</button>
+      {admisibles > 0 && <button type="button" disabled={ocupado} onClick={alAdmitirInscritos}
+        className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-brand ring-1 ring-brand ring-inset hover:bg-brand-soft disabled:opacity-50">Admitir inscritos</button>}
     </div>
     <ul className="flex flex-col gap-2">{solicitudes.map(solicitud => {
       const inscrito = persona(solicitud)
@@ -71,12 +71,12 @@ export function PanelSalaEspera({ solicitudes, inscritos, ocupado, alAdmitir, al
       // El invitado entra con un enlace que generó el anfitrión: se puede admitir sin estar inscrito.
       const invitado = capacidades.invitadosSala && esInvitado(solicitud.usuarioIdentificador)
       const admisible = invitado || (inscrito && !retirado)
-      const nombre = inscrito?.nombre ?? (invitado ? `${solicitud.nombre} (invitado)` : solicitud.nombre)
+      const nombre = inscrito?.nombre ?? solicitud.nombre
       const detalle = invitado ? 'Con enlace de invitado' : !solicitud.usuarioIdentificador ? 'Identidad no verificada' : retirado ? 'Expulsado de esta sesión' : inscrito ? 'Inscrito' : 'No inscrito: no puede entrar'
       return <li key={solicitud.identificador} className="flex items-center gap-2">
         <Avatar nombre={nombre} oscuro />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm leading-5 text-ink">{nombre}</p>
+          <p className="text-sm leading-5 wrap-anywhere text-ink">{nombre}</p>
           <p className={`text-xs leading-4 ${admisible ? 'text-success' : 'text-danger'}`}>{detalle}</p>
         </div>
         {admisible && <button type="button" disabled={ocupado} onClick={() => alAdmitir(solicitud.identificador)}

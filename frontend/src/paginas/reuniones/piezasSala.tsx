@@ -54,11 +54,11 @@ export function VestibuloSala({ reunion, nombre, moderador, esperando, conectand
           </section>
           <section aria-label="Datos de la sesión" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-6">
             {moderador
-              ? <Aviso titulo="Eres el anfitrión">Los colegiados esperarán en la sala de espera hasta que los admitas.</Aviso>
+              ? <Aviso titulo="Eres el anfitrión">{directo ? 'Los inscritos entran directamente. Solo debes admitir a los invitados.' : 'Los inscritos y los invitados esperarán tu admisión.'}</Aviso>
               : directo && !esperando
-              ? <Aviso tipo="exito" titulo="Estás inscrito: entras directo">Entrarás con el micrófono apagado. Puedes activarlo dentro de la sala.</Aviso>
+              ? <Aviso tipo="exito" titulo="Estás inscrito: entras directo">No necesitas esperar la admisión del instructor.</Aviso>
               : <Aviso tipo="advertencia" titulo={esperando ? 'Esperando que el instructor te admita' : conectando ? 'Entrando a la sala de espera…' : 'Listo para entrar'}>
-                {esperando ? 'Entrarás automáticamente. No cierres esta ventana.' : 'Solo entran los inscritos, después de que el instructor los admite.'}
+                {esperando ? 'Entrarás automáticamente. No cierres esta ventana.' : 'El instructor debe admitir tu solicitud.'}
               </Aviso>}
             <h1 className="font-sans text-base leading-6 font-semibold text-ink">{reunion?.titulo ?? 'Sesión virtual'}</h1>
             {reunion && <dl className="flex flex-col gap-2.5 text-sm leading-5">
@@ -68,7 +68,7 @@ export function VestibuloSala({ reunion, nombre, moderador, esperando, conectand
             {reunion?.grabacionPrevista && <Aviso titulo="Esta sesión se grabará">La grabación se usa solo para el curso. Al entrar aceptas que se registre tu participación (Ley 29733).</Aviso>}
             {reunion && !moderador && <Aviso titulo="Para que cuente tu asistencia">Mantente conectado al menos el {reunion.porcentajeMinimo} % de la sesión. Tu tiempo se registra solo.</Aviso>}
             {alEntrar && <Boton onClick={alEntrar} cargando={conectando} disabled={!reunion} className="h-12 w-full text-base sm:h-10 sm:text-sm">{moderador || directo ? 'Entrar a la sala' : 'Entrar a la sala de espera'}</Boton>}
-            <button type="button" onClick={volver} className="text-sm font-semibold text-brand hover:underline">{esperando || conectando ? 'Salir de la sala de espera' : 'Volver'}</button>
+            <button type="button" onClick={volver} className="text-sm font-semibold text-brand hover:underline">{esperando ? 'Salir de la sala de espera' : 'Volver'}</button>
           </section>
         </div>
       </main>
@@ -101,11 +101,11 @@ export function DialogoGrabacion({ abierto, alNoEntrar, alEntrar }: { abierto: b
 }
 
 /** S3 9.1 · Pantallas finales: retirado por el instructor, no admitido o sin acceso a la sala. */
-export function PantallaFinSala({ motivo }: { motivo: 'retirado' | 'rechazado' | 'sinAcceso' | 'cancelada' }) {
+export function PantallaFinSala({ motivo }: { motivo: 'retirado' | 'rechazado' | 'sinAcceso' | 'cancelada' | 'sustituida' }) {
   const volver = useVolver()
   const navegar = useNavigate()
   const sinAcceso = motivo === 'sinAcceso'
-  const titulo = { cancelada: 'La sala virtual está cancelada', retirado: 'El instructor te retiró de esta sesión', rechazado: 'El instructor no te admitió en esta sesión', sinAcceso: 'No puedes entrar a esta sala' }[motivo]
+  const titulo = { sustituida: 'Tu cuenta entró desde otro dispositivo', cancelada: 'La sala virtual está cancelada', retirado: 'El instructor te retiró de esta sesión', rechazado: 'El instructor no te admitió en esta sesión', sinAcceso: 'No puedes entrar a esta sala' }[motivo]
   return <div className="fixed inset-0 z-50 overflow-auto">
     <PaginaPublica>
       <main className="mx-auto flex w-full max-w-150 flex-col gap-6 px-4 pt-6 pb-16 sm:pt-10">
@@ -115,8 +115,10 @@ export function PantallaFinSala({ motivo }: { motivo: 'retirado' | 'rechazado' |
           <h1 className="font-serif text-2xl leading-8 font-bold text-ink sm:text-[28px] sm:leading-9">{titulo}</h1>
           <p className="text-sm leading-5 text-muted">{motivo === 'cancelada'
             ? 'Ya no se puede entrar. Consulta el horario actualizado en el curso.'
+            : motivo === 'sustituida'
+            ? 'La sesión continúa en el último dispositivo que conectaste.'
             : sinAcceso
-            ? 'Solo los inscritos en el curso pueden entrar, y únicamente desde la plataforma con su sesión iniciada. El enlace copiado no funciona fuera de ella.'
+            ? 'Entra con tu cuenta inscrita o pide al instructor un enlace de invitado.'
             : 'No podrás volver a entrar a la sesión de hoy. Si crees que fue un error, comunícate con coordinación del CPPP.'}</p>
           <div className="flex w-full flex-col gap-3">
             {sinAcceso ? <>
@@ -161,7 +163,7 @@ export function PanelPermisos({ valor, disponible, ocupado, alCambiar, alCerrar 
     <Interruptor titulo="Activar su micrófono" ayuda="Si está apagado, das la palabra tú." activo={valor.microfono} disabled={!disponible || ocupado} onCambiar={activo => alCambiar('microfono', activo)} />
     <Interruptor titulo="Activar su cámara" activo={valor.camara} disabled={!disponible || ocupado} onCambiar={activo => alCambiar('camara', activo)} />
     <Interruptor titulo="Levantar la mano" activo={valor.mano} disabled={ocupado} onCambiar={activo => alCambiar('mano', activo)} />
-    <Interruptor titulo="Sala de espera" ayuda="Siempre activa: tú admites a cada persona." activo disabled onCambiar={() => {}} />
+    <Interruptor titulo="Sala de espera" ayuda="Los invitados siempre esperan. Configura la espera de inscritos en Participantes." activo disabled onCambiar={() => {}} />
     <Aviso titulo={disponible ? 'Los cambios se aplican al instante' : 'Moderación no disponible'}>
       {disponible ? 'El servidor también bloquea lo que desactives.' : 'El servidor de videoconferencia no permite moderar micrófono, cámara ni pantalla.'}
     </Aviso>
