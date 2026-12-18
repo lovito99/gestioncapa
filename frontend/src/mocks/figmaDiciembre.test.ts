@@ -25,6 +25,7 @@ describe('Invitados a la sala', () => {
     expect((await pedir('', 'GET', ruta)).status).toBe(200)
     expect((await pedir('', 'POST', `${ruta}/credencial`, { nombre: ' ' })).status).toBe(422)
     expect((await pedir('', 'POST', `${ruta}/credencial`, { nombre: 'Rosa Salas' })).datos.identificador).toMatch(/^invitado-/)
+    expect((await pedir('', 'POST', `${ruta}/credencial`, { nombre: 'Otra persona' })).status).toBe(404)
     expect((await pedir('', 'GET', '/publico/invitaciones/nadie')).status).toBe(404)
   })
 })

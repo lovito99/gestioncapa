@@ -31,10 +31,11 @@ export const handlersInvitados = [
     codigos.has(String(params.codigo)) ? HttpResponse.json(invitacion) : noExiste()),
   http.post(`${API}/publico/invitaciones/:codigo/credencial`, async ({ request, params }) => {
     if (!codigos.has(String(params.codigo))) return noExiste()
-    const entrada = z.object({ nombre: z.string().trim().min(3).max(120) }).strict().safeParse(await request.json())
+    const entrada = z.object({ nombre: z.string().trim().min(3).max(120), aceptaGrabacion: z.boolean().optional() }).strict().safeParse(await request.json())
     if (!entrada.success) return fallo(422, 'VALIDACION', 'Escribe tu nombre y apellidos.')
+    if (params.codigo !== 'demo' && !codigos.delete(String(params.codigo))) return noExiste()
     return HttpResponse.json({
-      identificador: `invitado-${String(params.codigo)}`, nombre: entrada.data.nombre, token: '', dominio: '', direccionServidor: '', nombreSala: '',
+      identificador: `invitado-${crypto.randomUUID()}`, nombre: entrada.data.nombre, token: '', dominio: '', direccionServidor: '', nombreSala: '',
       politicas: { camaraPermitida: true, microfonoPermitido: false, pantallaPermitida: false, manoPermitida: true, porcentajeMinimo: 70, grabacionPrevista: false },
     })
   }),

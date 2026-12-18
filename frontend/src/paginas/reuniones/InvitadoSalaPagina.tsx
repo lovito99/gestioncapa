@@ -8,10 +8,11 @@ import { Aviso } from '@/components/ui/Aviso'
 import { Boton } from '@/components/ui/Boton'
 import { Entrada } from '@/components/ui/Entrada'
 import { Cargando } from '@/components/ui/Estados'
-import { mensajeDeError } from '@/lib/api'
+import { ApiError, mensajeDeError } from '@/lib/api'
 import { fechaConAnio, hora12, horaCorta } from '@/lib/formato'
 import { invitados, type CredencialInvitado } from '@/servicios/invitados'
 import { conectarSala, type EstadoSala } from '@/servicios/salaJitsi'
+import { AvisoGrabacion } from './salaSegura'
 import { BotonBarra } from './piezasSala'
 
 const fechaLima = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date(iso))
@@ -38,7 +39,7 @@ function SalaInvitado({ credencial, alSalir }: { credencial: CredencialInvitado;
     }, { habilitarMedios: false, politicas: credencial.politicas }).then(conexion => {
       if (cancelada) void conexion.cerrar()
       else sala.current = conexion
-    }).catch(() => { if (!cancelada) cambiarError('No pudimos conectarte a la sala. Vuelve a intentarlo.') })
+    }).catch(() => { if (!cancelada) cambiarError('No pudimos conectarte. Pide un enlace nuevo al instructor.') })
     return () => { cancelada = true; void sala.current?.cerrar().catch(() => undefined); sala.current = null }
   }, [credencial, demo])
 
@@ -67,18 +68,26 @@ function SalaInvitado({ credencial, alSalir }: { credencial: CredencialInvitado;
 /** Figma 14/12 · «Te invitaron a una clase»: pantalla pública del enlace de invitado. */
 export function InvitadoSalaPagina() {
   const { codigo = '' } = useParams()
+  return <InvitacionSala key={codigo} codigo={codigo} />
+}
+
+function InvitacionSala({ codigo }: { codigo: string }) {
+  const [acepta, cambiarAceptacion] = useState(false)
+  const [salio, cambiarSalida] = useState(false)
   const [nombre, cambiarNombre] = useState('')
-  const consulta = useQuery({ queryKey: ['invitacion', codigo], queryFn: () => invitados.consultar(codigo), retry: false })
-  const ingreso = useMutation({ mutationFn: () => invitados.credencial(codigo, nombre.trim()) })
+  const ingreso = useMutation({ mutationFn: () => invitados.credencial(codigo, nombre.trim(), acepta), gcTime: 0 })
+  const consulta = useQuery({ queryKey: ['invitacion', codigo], queryFn: () => invitados.consultar(codigo), retry: false, enabled: !ingreso.data && !salio, gcTime: 0 })
+  const aviso = consulta.data?.grabacionPrevista || (ingreso.error instanceof ApiError && ingreso.error.code === 'AVISO_GRABACION_PENDIENTE')
   const pedir = (evento: FormEvent) => { evento.preventDefault(); ingreso.mutate() }
   const datos = consulta.data
 
   return (
     <PaginaPublica>
       <main className="mx-auto flex w-full max-w-160 flex-col gap-4 px-4 py-8">
-        {consulta.isPending ? <Cargando /> : consulta.isError
+        {salio ? <Aviso titulo="Saliste de la sesión">Para volver, pide un enlace nuevo al instructor.</Aviso>
+          : ingreso.data ? <SalaInvitado credencial={ingreso.data} alSalir={() => { cambiarSalida(true); ingreso.reset() }} />
+          : consulta.isPending ? <Cargando /> : consulta.isError
           ? <Aviso tipo="error" titulo="No puedes usar este enlace">{mensajeDeError(consulta.error, 'El enlace no es válido.')}</Aviso>
-          : ingreso.data ? <SalaInvitado credencial={ingreso.data} alSalir={() => ingreso.reset()} />
           : <>
             <header>
               <h1 className="font-serif text-2xl font-bold text-ink">Te invitaron a una clase</h1>
@@ -90,8 +99,9 @@ export function InvitadoSalaPagina() {
                 <Entrada value={nombre} onChange={e => cambiarNombre(e.target.value)} required minLength={3} maxLength={120} autoComplete="name" />
               </label>
               <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand">Entrarás a la sala de espera hasta que el instructor te admita. Como invitado no se registra asistencia ni se emite constancia.</p>
+              {aviso && <AvisoGrabacion aceptado={acepta} alCambiar={cambiarAceptacion} />}
               {ingreso.isError && <Aviso tipo="error" titulo="No pudimos pedir tu ingreso">{mensajeDeError(ingreso.error, 'Inténtalo otra vez.')}</Aviso>}
-              <Boton type="submit" cargando={ingreso.isPending} disabled={nombre.trim().length < 3} className="self-end">Pedir ingreso</Boton>
+              <Boton type="submit" cargando={ingreso.isPending} disabled={nombre.trim().length < 3 || (!!aviso && !acepta)} className="self-end">Pedir ingreso</Boton>
             </form>
           </>}
       </main>

@@ -36,9 +36,32 @@ npm run bd:migrate
 node infraestructura/jitsi/preparar.mjs --local # desarrollo HTTP en localhost:8000
 # O, para producción (dirección del backend que Prosody puede alcanzar):
 node infraestructura/jitsi/preparar.mjs meet.empresa.pe --api=https://api.empresa.pe/api/jitsi
-# Instalación preparada antes de HU-26: añade sala de espera y eventos sin rotar secretos.
+# Instalación anterior a HU-64. Actualiza los módulos sin rotar secretos.
 node infraestructura/jitsi/preparar.mjs --actualizar [--api=URL]
 ```
+
+### Actualización para HU-64
+
+En una ventana sin sesiones activas, aplicar `npm run migrate` (incluye
+`0067-invitadosSala.sql`), actualizar el backend y ejecutar el preparador
+con `--actualizar`. En producción indicar también `--api=https://.../api/jitsi`.
+Recrear Prosody desde `infraestructura/jitsi/servidor` con
+`docker compose up -d --force-recreate prosody`. El preparador instala
+`gestioncapa.lua` como `mod_gestioncapa.lua` y añade `gestioncapa` a
+`XMPP_MUC_MODULES`. Mantener `ENABLE_GUESTS=0`. Las visitas usan JWT.
+
+**Antes de abrir salas**, comprobar que cada ingreso genera un POST
+`/api/jitsi/events/acceso` desde Prosody. El módulo reutiliza la configuración
+de eventos. Si la API rechaza el acceso o no contesta en cinco segundos,
+se deniega la entrada. Sin instalar el módulo, un token anterior podría
+permitir el reingreso tras el cierre o la expulsión y las conexiones
+simultáneas seguirían activas. Evitar registrar la URL completa de invitación
+en proxies y herramientas de analítica.
+
+En «Reuniones virtuales → Configurar sala» se elige la espera y se generan
+enlaces antes de iniciar. También se puede hacer desde «Participantes».
+`VITE_INVITADOS_SALA` está activa por defecto y se puede desactivar con
+`false` en un frontend que todavía apunte a una API anterior.
 
 HU-26 añade al preparador la sala de espera (`persistent_lobby`, `token_lobby_ondemand`),
 el componente `event_sync` en `configuracion/prosody/config/conf.d/gestioncapa.cfg.lua`,
@@ -146,7 +169,7 @@ es audiovisual directa con Jitsi, no a través de WebSockets de negocio.
 
 ## API
 
-Todas las rutas requieren JWT de la aplicación. Los controles de objeto se
+Las rutas de reuniones requieren JWT de la aplicación. Las rutas públicas de [invitaciones](API.md) usan el código de enlace. Los controles de objeto se
 aplican además del rol: misma organización, instructor asignado o inscripción
 vigente; los retirados no reciben nuevas credenciales.
 
@@ -179,9 +202,9 @@ es una operación nueva por petición: no se debe reintentar sin consultar su re
   con `token_affiliation`; Jicofo no promueve asistentes autenticados automáticamente.
 - Las políticas de cámara, micrófono, pantalla y mano se guardan con
   `PATCH /politicas` y la sala del moderador las aplica al conectarse (HU-26).
-  Opciones permite cambiarlas solo para la llamada en curso. La sala de espera es
-  obligatoria para los colegiados.
-- Las invitaciones quedan en una outbox persistente dentro de la transacción de
+  Opciones permite cambiarlas solo para la llamada en curso. En `INVITADOS` los inscritos entran directamente.
+  En `TODOS` también esperan los inscritos. El anfitrión entra directamente en ambos modos.
+- Las notificaciones de inscripción quedan en una outbox persistente dentro de la transacción de
   creación. No hay worker ni envío de correo/WhatsApp sin proveedores configurados.
 - No se marca asistencia por solicitar una credencial. Desde HU-26 la asistencia
   virtual se calcula al finalizar con los eventos `event_sync` de Prosody.
@@ -397,15 +420,13 @@ ENABLE_AUTH=1
 AUTH_TYPE=jwt
 ENABLE_GUESTS=0
 JWT_ALLOW_EMPTY=0
-XMPP_MODULES=presence_identity
-XMPP_MUC_MODULES=token_affiliation
 ENABLE_AV_MODERATION=1
 ENABLE_AUTO_OWNER=0
 JICOFO_ENABLE_AUTH=0
 ENABLE_MODERATOR_CHECKS=1
-# HU-26
+# HU-26 y HU-64
 XMPP_MODULES=presence_identity,persistent_lobby
-XMPP_MUC_MODULES=token_affiliation,token_lobby_ondemand
+XMPP_MUC_MODULES=token_affiliation,token_lobby_ondemand,gestioncapa
 ENABLE_LOBBY=1
 ENABLE_RECORDING=0
 ENABLE_LIVESTREAMING=0

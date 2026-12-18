@@ -79,6 +79,8 @@ test('HU-60: fecha límite, cupo liberado, pago cerrado y reapertura', async ({ 
   await dialogo.getByRole('checkbox').check()
   await dialogo.getByRole('button', { name: /Confirmar/ }).click()
   await expect(page).toHaveURL(/\/pagar$/)
+  // La ruta cambia antes de que se cargue el pago y se programe la consulta al vencer.
+  await expect(page.getByRole('region', { name: 'Resumen del pago' })).toContainText('Tienes hasta el')
   await page.clock.fastForward('03:00')
   await expect(page.getByText('El plazo para pagar terminó')).toBeVisible()
   await irPorMenu(page, 'Catálogo')

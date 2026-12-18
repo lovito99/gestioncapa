@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, access, copyFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseEnv as parse } from 'node:util';
@@ -30,6 +30,10 @@ function apiLocal(puerto) {
 
 async function escribirEventos(dominio, apiPrefijo, secreto) {
   await mkdir(resolve(configuracion, 'prosody/config/conf.d'), { recursive: true });
+  const plugins = resolve(configuracion, 'prosody/prosody-plugins-custom');
+  await mkdir(plugins, { recursive: true });
+  // Prosody exige el prefijo mod_ en el nombre del módulo instalado.
+  await copyFile(resolve(carpeta, 'gestioncapa.lua'), resolve(plugins, 'mod_gestioncapa.lua'));
   await writeFile(archivoEventos, componenteEventos({ dominio, apiPrefijo, secreto }), { mode: 0o600 });
 }
 

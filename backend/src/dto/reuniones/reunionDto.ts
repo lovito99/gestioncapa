@@ -24,7 +24,10 @@ export const datosReunion = camposReunion.refine(horarioValido, {
   path: ["finProgramado"], message: "El fin debe ser posterior al inicio."
 });
 export const identificadorReunion = z.uuid();
-export const idParticipante = z.coerce.number().int().positive().safe();
+export const idInvitado = z.templateLiteral(["invitado-", z.uuid()]);
+export const idParticipante = z.union([idInvitado, z.coerce.number().int().positive().safe()]);
+export const modoEspera = z.object({ modo: z.enum(["INVITADOS", "TODOS"]) }).strict();
+export const solicitudInvitado = solicitudCredencial.extend({ nombre: z.string().trim().min(3).max(120) });
 
 export type DatosReunionDto = z.infer<typeof datosReunion>;
 export type EdicionReunionDto = z.infer<typeof editarReunion>;

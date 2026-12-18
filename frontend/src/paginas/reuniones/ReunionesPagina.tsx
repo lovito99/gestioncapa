@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/auth/useAuth'
 import { mensajeDeError } from '@/lib/api'
 import { reuniones, type PoliticasReunion, type Reunion } from '@/servicios/reuniones'
+import { capacidades } from '@/lib/capacidades'
+import { ControlInvitados } from './ControlInvitados'
 import { AsistenciaReunionTabla, ConfiguracionReunion } from './salaSegura'
 export { SalaReunionPagina } from './SalaReunionPagina'
 
@@ -56,7 +58,9 @@ export function ReunionesPagina() {
         </>}
       </div>
       {abierta?.identificador === reunion.identificador && (abierta.vista === 'configuracion'
-        ? <div className="w-full"><ConfiguracionReunion valor={reunion} estado={reunion.estado} ocupado={configuracion.isPending} alGuardar={politicas => configuracion.mutate({ identificador: reunion.identificador, politicas })} /></div>
+        ? <div className="grid w-full gap-3">
+          {capacidades.invitadosSala && <ControlInvitados reunionId={reunion.identificador} modo={reunion.salaEspera ?? 'TODOS'} />}
+          <ConfiguracionReunion valor={reunion} estado={reunion.estado} ocupado={configuracion.isPending} alGuardar={politicas => configuracion.mutate({ identificador: reunion.identificador, politicas })} /></div>
         : <AsistenciaVirtual reunion={reunion} />)}
     </article>)}
   </main>
