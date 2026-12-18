@@ -111,7 +111,7 @@ export async function resultadosRequisitos(cliente: Consultor, curso: { id: stri
     left join "trabajosCurso" t on t."cursoId"=c.id and t."usuarioId"=persona.id
     cross join lateral (
       select count(*)::int as sesiones,count(a.id)::int as presentes from classes s
-      left join attendances a on a.class_id=s.id and a.user_id=persona.id where s.curso_id=c.id and s.estado='PROGRAMADA'
+      left join "asistenciasEfectivas" a on a.class_id=s.id and a.user_id=persona.id where s.curso_id=c.id and s.estado='PROGRAMADA'
         and not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=persona.id)
     ) s cross join lateral (
       select count(*) filter(where a.tipo='VIDEO')::int as videos,count(*) filter(where a.tipo='PDF')::int as documentos,

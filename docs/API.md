@@ -640,6 +640,60 @@ Las respuestas de clases añaden `modalidad`. El backend no tiene edición gener
 y la modalidad planificada se fija al crear. La demo
 rechaza con 422 `MODALIDAD_CALCULADA` cambiarla a mano cuando hay sesiones programadas.
 
+## HU-62 — Asistencia de la sesión
+
+Usa la migración `0068-asistenciaSesion.sql`. La interfaz se activa por defecto.
+Para usar la lista anterior con un servidor antiguo, configura
+`VITE_ASISTENCIA_SESION=false` antes del build manual.
+
+Las rutas de sesión usan la base `/api/clases/:id/asistencia`. El administrador
+y el instructor de la sesión pueden consultarlas. Delegar la puerta no concede
+permisos para corregir, pasar lista ni ver sustentos.
+
+| Método y sufijo | Entrada o resultado |
+| --- | --- |
+| GET `/sesion` | Modo, permisos de edición, bloqueo y registros con conexión, evidencia y estado |
+| PUT `/modo` | `{modo, motivo?}` con `AUTOMATICA` (inicial) o `MANUAL` |
+| PATCH `/registros/:participanteId` | `{estado, motivo, tipoJustificacion?, sustento?, confirmarSinEvidencia?}` |
+| PUT `/manual` | `{registros: [...]}` con los mismos campos y `participanteId`. Motivo opcional dentro del plazo |
+| GET `/registros/:participanteId/historial` | Cambios del más reciente al más antiguo con estados, motivo, autor, fecha, IP y `sustentoId` si sigue disponible |
+| GET `/registros/:participanteId/sustentos/:cambioId` | Descarga privada del archivo de ese cambio |
+| GET `/exportar/:formato` | PDF o XLSX de la sesión |
+
+Las escrituras devuelven la lista actualizada. El lote manual es atómico y admite
+un registro por inscrito. Los estados son `PRESENTE`, `AUSENTE` y `JUSTIFICADA`.
+Una justificación exige `PERMISO_PREVIO` o `JUSTIFICACION_POSTERIOR`. El sustento
+opcional usa `{archivo, contenidoBase64}` sin prefijo de URL de datos. Se valida
+el formato PDF, PNG o JPEG y el tamaño decodificado de hasta 5 MiB por archivo y
+20 MiB por lote. Se deniega la descarga a los tres meses calendario del cierre
+del curso en Lima. El servidor purga los archivos vencidos al iniciar y cada hora.
+
+- Sin conexión ni QR se exige `confirmarSinEvidencia: true` para registrar presencia.
+  El administrador ve el aviso en la lista y en el reporte.
+- En modo manual las marcas automáticas quedan como referencia. La última decisión
+  explícita prevalece al cambiar de modo. El primer pase manual se registra con
+  motivo «Registro manual» si se omite. Una corrección automática exige motivo.
+- Desde las 48 horas del fin programado en Lima solo edita el administrador con
+  motivo. Emitir una constancia bloquea los cambios de todo el curso, incluso
+  si luego se anula. Se conservan la marca original y una bitácora de solo inserción.
+- Errores relevantes incluyen 403 por falta de permiso, 404 por inscripción o archivo
+  inexistente, 409 por bloqueo, modo incompatible o confirmación pendiente y 422 por
+  validación. Todas las respuestas usan `Cache-Control: private, no-store`.
+
+Otras consultas bajo `/api` emplean estos contratos.
+
+| Método y ruta | Acceso y resultado |
+| --- | --- |
+| GET `/admin/reportes/asistencia-sesiones?filtro=TODAS` | Administrador. Admite también `MANUAL` o `CORREGIDAS`. Cuenta inscritos distintos corregidos y presentes sin evidencia. Se destaca una proporción estrictamente mayor al 30 % |
+| GET `/cursos/:id/mi-asistencia/detalle` | Colegiado inscrito. Sesiones iniciadas, estado, motivo, porcentaje y tope. Sin IP ni adjuntos |
+| GET `/cursos/:id/asistencia/planilla/:formato` | Administrador o instructor del curso. Al igual que en la sesión, `pdf` y `xlsx` enmascaran el DNI y marcan con asterisco las correcciones y justificaciones |
+
+El tope de `justificacionesMaximas` en Requisitos del curso (0 a 20, inicialmente
+1) se comparte con HU-65. Las justificadas se excluyen por orden de sesión hasta
+ese límite. El excedente cuenta como falta. El historial descuenta de las horas
+del certificado válido los minutos programados de todas las sesiones justificadas
+del curso, con mínimo cero. El documento emitido conserva sus horas lectivas.
+
 ## HU-39 — QR personal y asistencia en la puerta
 
 La puerta la atiende el administrador o el encargado efectivo de la sesión.

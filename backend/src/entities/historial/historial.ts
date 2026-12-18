@@ -1,6 +1,7 @@
 export type SesionHistorial = {
   id: string; cursoId: string | null; titulo: string; fecha: string; horaInicio: string; horaFin: string;
-  estado: 'PRESENTE' | 'AUSENTE' | 'PENDIENTE' | 'CANCELADA'; contabiliza: boolean; horaRegistro: string | null;
+  estado: 'PRESENTE' | 'AUSENTE' | 'JUSTIFICADA' | 'PENDIENTE' | 'CANCELADA'; contabiliza: boolean; horaRegistro: string | null;
+  corregida?: boolean; motivo?: string | null;
 };
 export type ResumenAsistencia = { presentes: number; realizadas: number; porcentaje: number | null };
 export type CertificadoHistorial = { id: string; cursoId: string; codigo: string; tipo: 'PARTICIPACION' | 'APROBACION'; emitidoEn: string; horasLectivas: number; nota?: number | null; estado: 'VALIDO' | 'ANULADO' | 'REEMPLAZADO' };

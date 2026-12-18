@@ -1,3 +1,5 @@
+import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
+import { admiteMarcaAutomatica } from "./registroAutomatico.js";
 import type { Consultor } from "../../shared/database.js";
 import type { Clase } from "../../entities/clases/clase.js";
 import { conClaseBloqueada, obtenerClase } from "../clases/clasesRepository.js";
@@ -14,13 +16,22 @@ export const accesoInscrito = `(c.curso_id is null or ("tieneAccesoCurso"(c.curs
 
 export async function insertarAsistencia(consultor: Consultor, claseId: number, usuarioId: string | number,
   registradoPor: number, origen: OrigenPuerta | "QR") {
-  const resultado = await consultor.query<{ marcaId: string; horaRegistro: string }>(
-    `insert into attendances (class_id, user_id, created_by, origen)
-     values ($1, $2, $3, $4) on conflict (class_id, user_id) do nothing
-     returning id::text as "marcaId", to_char(timestamp_lima, ${formatoIsoLima}) as "horaRegistro"`,
+  type Marca = { marcaId: string; horaRegistro: string } | { marcaId: null; horaRegistro: null };
+  const resultado = await consultor.query<Marca>(
+    `with habilitada as (
+       select id from classes s where s.id=$1 and ${admiteMarcaAutomatica("s")}
+     ), marca as (
+       insert into attendances (class_id, user_id, created_by, origen)
+       select id, $2, $3, $4 from habilitada on conflict (class_id, user_id) do nothing
+       returning id::text as "marcaId", to_char(timestamp_lima, ${formatoIsoLima}) as "horaRegistro"
+     )
+     select marca.* from habilitada left join marca on true`,
     [claseId, usuarioId, registradoPor, origen]
   );
-  return resultado.rows[0] ?? null;
+  // Una sesión habilitada sin inserción representa un duplicado, incluso entre dos puertas concurrentes.
+  const marca = resultado.rows[0];
+  if (!marca) throw new ErrorAplicacion(409, "ASISTENCIA_BLOQUEADA", "El plazo terminó o el curso ya tiene constancias emitidas.");
+  return marca.marcaId === null ? null : marca;
 }
 
 /** Operaciones disponibles mientras la clase está bloqueada para registrar asistencia. */
@@ -83,7 +94,7 @@ export function crearAsistenciaRepository(pool: Consultor): AsistenciaRepository
         `select u.id::text as id, u.name as nombre, u.email, to_char(a.timestamp_lima, ${formatoIsoLima}) as hora
          from enrollments e
          join users u on u.id = e.user_id
-         left join attendances a on a.class_id = e.class_id and a.user_id = e.user_id
+         left join "asistenciasEfectivas" a on a.class_id = e.class_id and a.user_id = e.user_id
          where e.class_id = $1
          order by u.name, u.id`,
         [claseId]
@@ -102,7 +113,7 @@ export function crearAsistenciaRepository(pool: Consultor): AsistenciaRepository
          from enrollments e
          join classes c on c.id = e.class_id
          join users i on i.id = c.instructor_id
-         left join attendances a on a.class_id = e.class_id and a.user_id = e.user_id
+         left join "asistenciasEfectivas" a on a.class_id = e.class_id and a.user_id = e.user_id
          where e.user_id = $1 and ${accesoInscrito}
          order by c.fecha, c.hora_inicio, c.id`,
         [usuarioId]

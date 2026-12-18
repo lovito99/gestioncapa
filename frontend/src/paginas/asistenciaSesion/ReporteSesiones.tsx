@@ -46,7 +46,11 @@ export function ReporteSesiones() {
                 <td className="px-3 py-2.5"><Link to={`/admin/clases/${fila.claseId}/asistencia`} className="text-brand underline">{fila.sesion}</Link></td>
                 <td className="px-3 py-2.5">{fila.modo === 'MANUAL' ? 'Manual' : 'Automática'}</td>
                 <td className="px-3 py-2.5">{fila.corregidos} de {fila.inscritos} ({fila.inscritos ? Math.round(fila.corregidos / fila.inscritos * 100) : 0} %)</td>
-                <td className="px-3 py-2.5">{supera(fila) ? <Etiqueta tono="advertencia">Más del 30 %</Etiqueta> : '—'}</td>
+                <td className="px-3 py-2.5"><div className="flex flex-col items-start gap-1">
+                  {supera(fila) && <Etiqueta tono="advertencia">Más del 30 %</Etiqueta>}
+                  {fila.presentesSinEvidencia > 0 && <span className="font-medium text-warning">Sin QR ni conexión: {fila.presentesSinEvidencia}</span>}
+                  {!supera(fila) && !fila.presentesSinEvidencia && '—'}
+                </div></td>
               </tr>
             ))}</tbody>
           </table>

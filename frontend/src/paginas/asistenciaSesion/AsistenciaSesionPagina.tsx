@@ -14,7 +14,7 @@ import { mensajeDeError } from '@/lib/api'
 import { fechaConAnio, horaCorta, rangoHorario } from '@/lib/formato'
 import {
   asistenciaSesion, ETIQUETA_ESTADO, ETIQUETA_MEDIO,
-  type AsistenciaSesion, type CambioAsistencia, type EstadoSesion, type RegistroSesion,
+  type AsistenciaSesion, type CambioAsistencia, type EstadoSesion, type MarcaManual, type ModoRegistro, type RegistroSesion,
 } from '@/servicios/asistenciaSesion'
 import { useClase } from '@/servicios/clases'
 import { DialogoCambio, DialogoHistorial } from './DialogosAsistencia'
@@ -31,8 +31,15 @@ const cuerpo = 'sm:divide-y sm:divide-line max-sm:flex max-sm:flex-col max-sm:ga
 const tarjeta = 'max-sm:flex max-sm:flex-col max-sm:items-start max-sm:gap-1.5 max-sm:rounded-xl max-sm:border max-sm:border-line max-sm:bg-white max-sm:p-4'
 const enlace = 'font-medium text-brand hover:underline disabled:cursor-not-allowed disabled:text-muted-3'
 
-const textoConexion = ({ conexion }: RegistroSesion) => !conexion ? 'No ingresó'
+const textoConexion = ({ conexion, tieneEvidencia }: RegistroSesion) => !conexion ? (tieneEvidencia ? 'Registro QR' : 'No ingresó')
   : conexion.salida ? `${horaCorta(conexion.entrada)} – ${horaCorta(conexion.salida)}` : horaCorta(conexion.entrada)
+
+function Nombre({ registro }: { registro: RegistroSesion }) {
+  return <th scope="row" className={`${td} text-left font-normal wrap-anywhere max-sm:font-medium`}>
+    {registro.participante.nombre}
+    {registro.sinEvidencia && <span className="mt-1 block text-xs font-semibold text-warning">Presente sin QR ni conexión</span>}
+  </th>
+}
 
 function Resumen({ registros }: { registros: RegistroSesion[] }) {
   const cuantos = (estado: EstadoSesion) => registros.filter(r => r.estado === estado).length
@@ -63,7 +70,7 @@ function TablaAutomatica({ registros, puedeEditar, onCambiar, onHistorial }: {
         </tr></thead>
         <tbody className={cuerpo}>{registros.map(r => (
           <tr role="row" key={r.participante.id} className={tarjeta}>
-            <th scope="row" className={`${td} text-left font-normal max-sm:font-medium`}>{r.participante.nombre}</th>
+            <Nombre registro={r} />
             <td role="cell" className={`${td} max-sm:text-xs max-sm:text-muted`}><span className="sm:hidden">Conexión: </span>{textoConexion(r)}</td>
             <td role="cell" className={td}>
               <Etiqueta tono={TONO_ESTADO[r.estado]}>{ETIQUETA_ESTADO[r.estado]}</Etiqueta>
@@ -83,47 +90,91 @@ function TablaAutomatica({ registros, puedeEditar, onCambiar, onHistorial }: {
 }
 
 /** Registro manual: se marca cada inscrito y se guarda todo junto. */
-function TablaManual({ registros, puedeEditar, guardando, onGuardar }: {
+function TablaManual({ registros, puedeEditar, guardando, requiereMotivo, marcas, cambiarMarcas, onGuardar, onHistorial }: {
+  marcas: Record<string, MarcaManual>
+  cambiarMarcas: (marcas: Record<string, MarcaManual>) => void
+  requiereMotivo: boolean
+  onHistorial: (registro: RegistroSesion) => void
   registros: RegistroSesion[]
   puedeEditar: boolean
   guardando: boolean
-  onGuardar: (marcas: { participanteId: string; estado: EstadoSesion }[], alGuardar: () => void) => void
+  onGuardar: (marcas: MarcaManual[], alGuardar: () => void) => void
 }) {
-  const [marcas, cambiarMarcas] = useState<Record<string, EstadoSesion>>({})
   const [porConfirmar, cambiarPorConfirmar] = useState<RegistroSesion | null>(null)
+  const [justificada, justificar] = useState<RegistroSesion | null>(null)
+  const [motivo, cambiarMotivo] = useState('')
   const cancelar = useCallback(() => cambiarPorConfirmar(null), [])
-  const marcar = (id: string, estado: EstadoSesion) => cambiarMarcas(previas => ({ ...previas, [id]: estado }))
+  const cerrarJustificacion = useCallback(() => justificar(null), [])
+  const marcar = (marca: MarcaManual) => cambiarMarcas({ ...marcas, [marca.participanteId]: marca })
+  function deshacer(id: string) {
+    const restantes = { ...marcas }
+    delete restantes[id]
+    cambiarMarcas(restantes)
+  }
   const pendientes = registros.flatMap(r => {
-    const estado = marcas[r.participante.id]
-    return estado && estado !== r.estado ? [{ participanteId: r.participante.id, estado }] : []
+    const cambio = marcas[r.participante.id]
+    if (!cambio || (r.registrado && cambio.estado === r.estado && cambio.estado !== 'JUSTIFICADA')) return []
+    return [{ ...cambio, motivo: cambio.motivo || motivo.trim() || undefined }]
   })
+
+  function seleccionar(r: RegistroSesion, estado: EstadoSesion) {
+    if (r.registrado && estado === r.estado) return deshacer(r.participante.id)
+    if (estado === 'JUSTIFICADA') return justificar(r)
+    if (estado === 'PRESENTE' && !r.tieneEvidencia) return cambiarPorConfirmar(r)
+    marcar({ participanteId: r.participante.id, estado })
+  }
+
+  function guardar() {
+    onGuardar(pendientes, () => { cambiarMarcas({}); cambiarMotivo(''); toast.success('Asistencia guardada.') })
+  }
 
   return <>
     <div className={marco}>
       <table role="table" className={tabla}>
         <thead className={cabecera}><tr>
-          {['Colegiado', 'Conexión a la sala', 'Estado', 'Registro'].map(titulo => <th key={titulo} scope="col" className={th}>{titulo}</th>)}
+          {['Colegiado', 'Conexión a la sala', 'Estado', 'Acciones'].map(titulo => <th key={titulo} scope="col" className={th}>{titulo}</th>)}
         </tr></thead>
         <tbody className={cuerpo}>{registros.map(r => (
           <tr role="row" key={r.participante.id} className={tarjeta}>
-            <th scope="row" className={`${td} text-left font-normal max-sm:font-medium`}>{r.participante.nombre}</th>
+            <Nombre registro={r} />
             <td role="cell" className={`${td} max-sm:text-xs max-sm:text-muted`}><span className="sm:hidden">Conexión: </span>{textoConexion(r)}</td>
             <td role="cell" className={td}>
-              <Segmentado etiqueta={`Estado de ${r.participante.nombre}`} valor={marcas[r.participante.id] ?? r.estado} opciones={OPCIONES_ESTADO} deshabilitado={!puedeEditar}
-                onCambiar={estado => estado === 'PRESENTE' && !r.conexion && r.estado !== 'PRESENTE' ? cambiarPorConfirmar(r) : marcar(r.participante.id, estado)} />
+              <Segmentado etiqueta={`Estado de ${r.participante.nombre}`} opciones={OPCIONES_ESTADO}
+                valor={marcas[r.participante.id]?.estado ?? (r.registrado || !puedeEditar ? r.estado : null)}
+                deshabilitado={!puedeEditar || guardando} onCambiar={estado => seleccionar(r, estado)} />
+              {r.corregida && <p className="text-xs font-medium text-warning">Corregida</p>}
+              {marcas[r.participante.id] && <button type="button" className={`block py-1 text-xs ${enlace}`}
+                disabled={guardando} onClick={() => deshacer(r.participante.id)}>Deshacer marca</button>}
             </td>
-            <td role="cell" className={`${td} max-sm:hidden`}>Manual</td>
+            <td role="cell" className={td}>
+              <button type="button" onClick={() => onHistorial(r)} className={enlace} aria-label={`Historial de ${r.participante.nombre}`}>Historial</button>
+            </td>
           </tr>
         ))}</tbody>
       </table>
     </div>
-    <div className="flex justify-end">
-      <Boton cargando={guardando} disabled={!puedeEditar || pendientes.length === 0} onClick={() => onGuardar(pendientes, () => cambiarMarcas({}))}>
+    {requiereMotivo && puedeEditar && <label className="flex flex-col gap-2 text-sm font-medium">
+      Motivo de los cambios después de 48 horas (obligatorio)
+      <textarea className="rounded-lg border border-muted-3 bg-white p-3" required maxLength={500} rows={2}
+        value={motivo} disabled={guardando} onChange={e => cambiarMotivo(e.target.value)} />
+    </label>}
+    <div className="flex flex-wrap items-center justify-end gap-3">
+      {pendientes.length > 0 && <p className="text-sm text-muted" role="status">Por guardar: {pendientes.length}</p>}
+      <Boton cargando={guardando} disabled={!puedeEditar || !pendientes.length || (requiereMotivo && !motivo.trim())} onClick={guardar}>
         Guardar asistencia
       </Boton>
     </div>
+    {justificada && <DialogoCambio registro={justificada} manual="JUSTIFICADA" requiereMotivo={false}
+      guardando={false} error={null} onCerrar={cerrarJustificacion} onGuardar={cambio => {
+        const marca = { ...cambio, participanteId: justificada.participante.id }
+        const lote = { ...marcas, [marca.participanteId]: marca }
+        const bytes = Object.values(lote).reduce((suma, m) => suma + (m.sustento ? Math.floor(m.sustento.contenidoBase64.replace(/=+$/, '').length * 3 / 4) : 0), 0)
+        if (bytes > 20 * 1024 * 1024) return toast.error('Los sustentos superan los 20 MB. Guarda la lista antes de agregar otro archivo.')
+        marcar(marca)
+        cerrarJustificacion()
+      }} />}
     <Dialogo abierto={porConfirmar !== null} onCerrar={cancelar} titulo="¿Marcar como Presente?" acciones={<>
-      <Boton onClick={() => { marcar(porConfirmar!.participante.id, 'PRESENTE'); cancelar() }}>Sí, marcar Presente</Boton>
+      <Boton onClick={() => { marcar({ participanteId: porConfirmar!.participante.id, estado: 'PRESENTE', confirmarSinEvidencia: true }); cancelar() }}>Sí, marcar Presente</Boton>
       <Boton variante="secundario" onClick={cancelar} data-autofocus>Cancelar</Boton>
     </>}>
       <p className="text-sm text-ink">{porConfirmar?.participante.nombre} no ingresó a la sala ni marcó el QR.</p>
@@ -149,21 +200,37 @@ function SinInscritos({ detalle }: { detalle: string | null }) {
 export function AsistenciaSesionPagina() {
   const rutaClases = useRutaClases()
   const { id = '' } = useParams()
+  return <AsistenciaClase key={id} id={id} rutaClases={rutaClases} />
+}
+
+function AsistenciaClase({ id, rutaClases }: { id: string; rutaClases: string }) {
   const cache = useQueryClient()
+  const [marcas, cambiarMarcas] = useState<Record<string, MarcaManual>>({})
+  const hayMarcas = Object.keys(marcas).length > 0
   const clave = ['clases', id, 'asistenciaSesion']
   const clase = useClase(id)
   const consulta = useQuery({ queryKey: clave, queryFn: () => asistenciaSesion.obtener(id), refetchInterval: 10_000 })
   const [editado, cambiarEditado] = useState<RegistroSesion | null>(null)
   const [visto, cambiarVisto] = useState<RegistroSesion | null>(null)
+  const [nuevoModo, elegirModo] = useState<ModoRegistro | null>(null)
+  const [motivoModo, cambiarMotivoModo] = useState('')
+  const cerrarModo = useCallback(() => { elegirModo(null); cambiarMotivoModo('') }, [])
   const cerrarHistorial = useCallback(() => cambiarVisto(null), [])
 
   function actualizar(datos: AsistenciaSesion) {
+    void cache.cancelQueries({ queryKey: clave })
     cache.setQueryData(clave, datos)
+    void cache.invalidateQueries({ queryKey: ['reportes'] })
+    void cache.invalidateQueries({ queryKey: ['reporteSesiones'] })
+    void cache.invalidateQueries({ queryKey: ['historial'] })
     void cache.invalidateQueries({ queryKey: ['clases', id, 'historialAsistencia'] })
   }
   const avisar = (error: unknown) => { toast.error(mensajeDeError(error, 'No pudimos guardar la asistencia.')) }
-  const modo = useMutation({ mutationFn: (valor: AsistenciaSesion['modo']) => asistenciaSesion.cambiarModo(id, valor), onSuccess: actualizar, onError: avisar })
-  const manual = useMutation({ mutationFn: (marcas: { participanteId: string; estado: EstadoSesion }[]) => asistenciaSesion.guardarManual(id, marcas), onSuccess: actualizar, onError: avisar })
+  const modo = useMutation({
+    mutationFn: (valor: ModoRegistro) => asistenciaSesion.cambiarModo(id, valor, motivoModo.trim() || undefined),
+    onSuccess: datos => { actualizar(datos); cambiarMarcas({}); cerrarModo() }, onError: avisar,
+  })
+  const manual = useMutation({ mutationFn: (marcas: MarcaManual[]) => asistenciaSesion.guardarManual(id, marcas), onSuccess: actualizar, onError: avisar })
   const correccion = useMutation({
     mutationFn: (cambio: CambioAsistencia) => asistenciaSesion.corregir(id, editado!.participante.id, cambio),
     onSuccess: datos => { actualizar(datos); cambiarEditado(null); toast.success('Cambio guardado.') },
@@ -175,10 +242,10 @@ export function AsistenciaSesionPagina() {
   if (consulta.isError) return <div className="mx-auto max-w-240 px-4 py-6">
     <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar la asistencia.')} onReintentar={consulta.refetch} />
   </div>
-  const { registros, puedeEditar, motivoBloqueo, modo: modoActual } = consulta.data
+  const { registros, puedeEditar, motivoBloqueo, requiereMotivo, modo: modoActual } = consulta.data
 
   return (
-    <div className="mx-auto flex max-w-300 flex-col gap-5 px-4 py-8 sm:px-12">
+    <div className="mx-auto flex max-w-300 min-w-0 flex-col gap-5 px-4 py-8 wrap-anywhere sm:px-12">
       <EnlaceVolver to={rutaClases === '/instructor/clases' ? rutaClases : `${rutaClases}/${id}`}>
         {rutaClases === '/instructor/clases' ? 'Volver a mis clases' : 'Volver al detalle de la clase'}
       </EnlaceVolver>
@@ -194,7 +261,8 @@ export function AsistenciaSesionPagina() {
 
       <section className="flex flex-col gap-2 rounded-xl border border-line bg-white px-4 py-3.5">
         <h2 className="text-base font-medium text-ink">Registro de asistencia</h2>
-        <Segmentado etiqueta="Registro de asistencia" valor={modoActual} deshabilitado={!puedeEditar || modo.isPending} onCambiar={valor => modo.mutate(valor)}
+        <Segmentado etiqueta="Registro de asistencia" valor={modoActual} deshabilitado={!puedeEditar || modo.isPending || manual.isPending}
+          onCambiar={valor => requiereMotivo || hayMarcas ? elegirModo(valor) : modo.mutate(valor)}
           opciones={[{ valor: 'AUTOMATICA', texto: 'Automática' }, { valor: 'MANUAL', texto: 'Manual' }]} />
         <p className="text-xs text-muted">{modoActual === 'AUTOMATICA'
           ? 'Se registra sola con la sala virtual o el QR. Para cambiar un estado se pide el motivo.'
@@ -210,11 +278,23 @@ export function AsistenciaSesionPagina() {
           : <SinInscritos detalle={`${rutaClases}/${id}`} />
         : modoActual === 'AUTOMATICA'
           ? <TablaAutomatica registros={registros} puedeEditar={puedeEditar} onCambiar={cambiarEditado} onHistorial={cambiarVisto} />
-          : <TablaManual registros={registros} puedeEditar={puedeEditar} guardando={manual.isPending}
+          : <TablaManual marcas={marcas} cambiarMarcas={cambiarMarcas} registros={registros} puedeEditar={puedeEditar && !modo.isPending} guardando={manual.isPending}
+              requiereMotivo={requiereMotivo} onHistorial={cambiarVisto}
               onGuardar={(marcas, alGuardar) => manual.mutate(marcas, { onSuccess: alGuardar })} />}
 
       <p className="text-xs text-muted">Puedes corregir hasta 48 horas después de la sesión; luego solo el administrador. Con las constancias emitidas ya no se cambia.</p>
 
+      {nuevoModo && <Dialogo abierto onCerrar={cerrarModo} titulo="Cambiar el registro de asistencia" acciones={<>
+        <Boton cargando={modo.isPending} disabled={requiereMotivo && !motivoModo.trim()} onClick={() => modo.mutate(nuevoModo)}>Guardar cambio</Boton>
+        <Boton variante="secundario" onClick={cerrarModo}>Cancelar</Boton>
+      </>}>
+        {hayMarcas && <Aviso tipo="advertencia" titulo="Hay marcas sin guardar">Si cambias de modo, se descartarán las marcas pendientes.</Aviso>}
+        {requiereMotivo && <label className="flex flex-col gap-2 text-sm font-medium">
+          Motivo del cambio después de 48 horas (obligatorio)
+          <textarea data-autofocus className="rounded-lg border border-muted-3 p-3" required maxLength={500}
+            rows={3} value={motivoModo} onChange={e => cambiarMotivoModo(e.target.value)} />
+        </label>}
+      </Dialogo>}
       {editado && <DialogoCambio registro={editado} onCerrar={cerrarCambio} onGuardar={correccion.mutate} guardando={correccion.isPending} error={correccion.error} />}
       {visto && <DialogoHistorial claseId={id} registro={visto} sesion={clase.data?.nombre ?? 'Sesión'} onCerrar={cerrarHistorial} />}
     </div>

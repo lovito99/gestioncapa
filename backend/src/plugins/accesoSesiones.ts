@@ -1,12 +1,20 @@
+import { rutaAsistencia } from "../dto/asistencia/asistenciaSesionDto.js";
 import type { FastifyInstance } from "fastify";
 import { rutaPuerta } from "../dto/asistencia/asistenciaPuertaDto.js";
 import { idInstructorClase, leerIdClase } from "../dto/clases/claseDto.js";
 import { cursoDeSesion } from "../repositories/cursos/accesoCursoRepository.js";
 
+const rutasConControlDeAsistencia = new Set([
+  "/sesion", "/modo", "/manual", "/exportar/:formato", "/registros/:participanteId",
+  "/registros/:participanteId/historial", "/registros/:participanteId/sustentos/:cambioId"
+].map(sufijo => rutaAsistencia + sufijo));
+
 /** Protege las sesiones de un curso también cuando se accede a ellas por las rutas de clases. */
 export function registrarAccesoSesiones(app: FastifyInstance) {
   app.addHook("onRoute", (opciones) => {
     if (!opciones.url.startsWith("/api/clases/:id")) return;
+    // HU-62 comprueba la asignación de la clase y la emisión bajo bloqueo, incluso después del cierre.
+    if (rutasConControlDeAsistencia.has(opciones.url)) return;
     // Estas rutas aplican su propio permiso por sesión con el encargado efectivo.
     if ([rutaPuerta, `${rutaPuerta}/buscar-dni`, `${rutaPuerta}/:marcaId`].includes(opciones.url)) return;
     opciones.preHandler = [...[opciones.preHandler ?? []].flat(), async (request, reply) => {

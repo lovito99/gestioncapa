@@ -35,7 +35,7 @@ export async function filasCierre(cliente: PoolClient, cursoId: string): Promise
     from inscripciones_curso ins join users u on u.id=ins.usuario_id join cursos c on c.id=ins.curso_id
     left join classes s on s.curso_id=c.id and s.estado='PROGRAMADA'
       and not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=u.id)
-    left join attendances a on a.class_id=s.id and a.user_id=u.id
+    left join "asistenciasEfectivas" a on a.class_id=s.id and a.user_id=u.id
     where c.id=$1 and ins.estado in ('EN_CURSO','TERMINADO') and "tieneAccesoCurso"(c.id,u.id) group by u.id order by u.name,u.id`, [cursoId])).rows;
   return filas.map(aFilaCierre);
 }

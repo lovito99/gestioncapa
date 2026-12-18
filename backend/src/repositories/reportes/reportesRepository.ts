@@ -17,7 +17,7 @@ const rangoYSesiones = `
   marcas as (
     select e.user_id as persona, count(*)::int as oportunidades, count(a.id)::int as presentes
     from sesiones s join enrollments e on e.class_id = s.id
-    left join attendances a on a.class_id = e.class_id and a.user_id = e.user_id
+    left join "asistenciasEfectivas" a on a.class_id = e.class_id and a.user_id = e.user_id
     where not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=e.user_id)
     group by e.user_id
   )`;
