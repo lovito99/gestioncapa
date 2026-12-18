@@ -7,6 +7,27 @@ import { entornoBackendReal } from '../../ayud/entornoReal'
 import { abrirMenu, irPorMenu } from '../../ayud/menu'
 
 test.use({ viewport: { width: 360, height: 800 } })
+test('HU-61: consulta pública por DNI y verificación de una constancia histórica por código', async ({ page }) => {
+  await page.goto('/verificar')
+  const formas = page.getByRole('navigation', { name: 'Forma de consulta' })
+  await expect(formas.getByRole('link', { name: 'Por código' })).toBeVisible()
+  await formas.getByRole('link', { name: 'Por DNI' }).click()
+  await page.getByLabel('DNI').fill('00001234')
+  const apellido = page.getByLabel('Primer apellido')
+  await apellido.fill('Otro')
+  const consultar = page.getByRole('button', { name: 'Consultar', exact: true })
+  await consultar.click()
+  await expect(page.getByText('No encontramos constancias con esos datos')).toBeVisible()
+  await apellido.fill('QUISPE')
+  await consultar.click()
+  const resultados = page.getByRole('region', { name: 'Constancias encontradas' })
+  await expect(resultados.getByRole('heading')).toHaveText('María Quispe · DNI ****1234')
+  await expect(page).toHaveURL(/\/verificar\?por=dni$/)
+  await resultados.getByRole('link', { name: /Ver la constancia DEMO-HU18-MARIA-SEGURIDAD/ }).click()
+  await expect(page).toHaveURL(/\/verificar\/DEMO-HU18-MARIA-SEGURIDAD$/)
+  await expect(page.getByRole('region', { name: 'Resultado de la verificación' })).toContainText('Válido')
+})
+
 test('HU-20: constancia real de demostración, PDF estable y verificación sin DNI', async ({ page, context }) => {
   test.setTimeout(90000)
   const { stdout } = await promisify(execFile)('node',['--import','tsx','src/scripts/certificadoDemoE2e.ts'],{cwd:'backend',env:{...process.env,...entornoBackendReal}})

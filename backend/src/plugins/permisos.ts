@@ -101,6 +101,7 @@ export const permisos: Permiso[] = [
   { metodo: 'POST', ruta: '/api/admin/programas', acceso: ['ADMIN'], critica: true },
   { metodo: 'GET', ruta: '/api/mis-programas/certificados', acceso: ['AGREMIADO'] },
   { metodo: 'GET', ruta: '/api/certificados/:codigo', acceso: 'publico' },
+  { metodo: 'POST', ruta: '/api/publico/constancias/consulta', acceso: 'publico' },
   ...['archivo','documento'].map(accion => ({ metodo: 'GET' as const, ruta: `/api/certificados/:codigo/${accion}`, acceso: ['ADMIN','AGREMIADO'] as Rol[] })),
   ...['anular','corregir'].map(accion => ({ metodo: 'POST' as const, ruta: `/api/certificados/:codigo/${accion}`, acceso: ['ADMIN'] as Rol[], critica: true })),
   ...['cierre','certificados'].map(accion => ({ metodo: 'GET' as const, ruta: `/api/cursos/:id/${accion}`, acceso: ['ADMIN'] as Rol[] })),

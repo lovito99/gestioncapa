@@ -1,10 +1,10 @@
 import { setupServer } from 'msw/node'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { LIMITE_FALLOS } from './constancias'
-import { handlers } from './handlers'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { crearConsultaConstancias } from './constancias'
 
-const servidor = setupServer(...handlers)
+const servidor = setupServer()
 beforeAll(() => servidor.listen({ onUnhandledFrame: 'error' }))
+beforeEach(() => servidor.resetHandlers(crearConsultaConstancias()))
 afterAll(() => servidor.close())
 
 const consultar = (cuerpo: object) => fetch('http://localhost/api/publico/constancias/consulta',
@@ -26,9 +26,12 @@ describe('HU-61: consulta de constancias por DNI', () => {
     const sinDni = await consultar({ dni: '00000000', primerApellido: 'Quispe' })
     expect(otroApellido.status).toBe(404)
     expect(await otroApellido.json()).toEqual(await sinDni.json())
-    for (let i = 2; i < LIMITE_FALLOS; i++) await consultar({ dni: '00000000', primerApellido: 'Quispe' })
+    for (let i = 0; i < 2; i++) {
+      expect((await consultar({ dni: '45871234', primerApellido: 'Ccahuana' })).status).toBe(200)
+    }
     const bloqueada = await consultar({ dni: '45871234', primerApellido: 'Ccahuana' })
     expect(bloqueada.status).toBe(429)
+    expect(Number(bloqueada.headers.get('Retry-After'))).toBeGreaterThan(0)
     expect(await bloqueada.json()).toMatchObject({ code: 'DEMASIADAS_CONSULTAS' })
   })
 })

@@ -12,7 +12,7 @@ export const capacidades = {
   /** HU-60 */
   plazoPago: demo || import.meta.env.VITE_PLAZO_PAGO !== 'false',
   /** HU-61 */
-  constanciasDni: activa(import.meta.env.VITE_CONSTANCIAS_DNI),
+  constanciasDni: demo || import.meta.env.VITE_CONSTANCIAS_DNI !== 'false',
   /** Rediseño · «Quitar» en «Material del curso» del instructor */
   quitarMaterial: activa(import.meta.env.VITE_QUITAR_MATERIAL),
   /** Rediseño · la cuenta creada por el administrador entra con contraseña temporal */

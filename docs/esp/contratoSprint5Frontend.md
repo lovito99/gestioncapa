@@ -13,7 +13,7 @@ define su variable al compilar el frontend:
 | --- | --- | --- |
 | HU-59 | `VITE_DATOS_ACADEMICOS=true` (predeterminado) | Datos académicos en registro, perfil, inscritos, reportes y la pantalla de inscritos del curso |
 | HU-60 | `VITE_PLAZO_PAGO=true` (predeterminado) | Límite de pago en el alta y la edición, y reapertura |
-| HU-61 | `VITE_CONSTANCIAS_DNI=true` | Pestaña «Por DNI» en la consulta de constancias |
+| HU-61 | `VITE_CONSTANCIAS_DNI=true` (predeterminado) | Pestaña «Por DNI» en la consulta de constancias |
 | Rediseño | `VITE_QUITAR_MATERIAL=true` | Botón «Quitar» en «Material del curso» del instructor |
 
 Todas las respuestas de error usan `{ code, message, fields? }`.
@@ -81,6 +81,10 @@ Reglas:
 
 ## HU-61 · Constancias por DNI (SCRUM-279)
 
+Integración de SCRUM-276 disponible sin migraciones adicionales. Con una API anterior,
+usar `VITE_CONSTANCIAS_DNI=false` para conservar solo la consulta por código.
+Ver [API](../API.md#hu-61--consulta-pública-de-constancias-por-dni).
+
 `POST /publico/constancias/consulta`, pública. Va por POST para que el DNI no quede en
 direcciones ni registros de acceso.
 
@@ -100,9 +104,9 @@ direcciones ni registros de acceso.
 
 - `estado`: `VALIDO`, `ANULADO` o `REEMPLAZADO`.
 - El apellido se compara sin distinguir mayúsculas ni tildes.
-- 404 `CONSTANCIAS_NO_ENCONTRADAS`, idéntico si el DNI no existe o el apellido no coincide.
-- 429 `DEMASIADAS_CONSULTAS` con `Retry-After`. La simulación bloquea tras 5 fallos por minuto; el
-  límite real lo decide el backend.
+- 404 `CONSTANCIAS_NO_ENCONTRADAS`, idéntico si el DNI no existe, el apellido no coincide o no hay emisiones.
+- 429 `DEMASIADAS_CONSULTAS` con `Retry-After`. Cinco peticiones por minuto, incluidos los aciertos.
+  El servidor limita por IP y la simulación por instancia.
 - 422 `fields.dni` o `fields.primerApellido`.
 
 ## Quitar material · `DELETE /cursos/:id/modulos/:moduloId/materiales/:materialId`

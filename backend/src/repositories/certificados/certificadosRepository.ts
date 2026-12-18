@@ -155,6 +155,23 @@ export async function tieneCertificado(cliente: PoolClient, cursoId: string, usu
   return Boolean((await cliente.query('select id from certificados_curso where curso_id=$1 and usuario_id=$2', [cursoId, usuarioId])).rowCount);
 }
 
+type ConstanciaPublica = Pick<DatosDocumento, 'curso' | 'horasLectivas'> &
+  Pick<RegistroCertificado, 'codigo' | 'emitidoEn' | 'estado'>;
+
+export async function constanciasPorDni(dni: string) {
+  return (await pool.query<{ nombre: string; apellidos: string | null; constancias: ConstanciaPublica[] }>(`
+    select u.name as nombre, u.apellidos,
+      jsonb_agg(jsonb_build_object(
+        'codigo', cert.codigo, 'estado', cert.estado,
+        'curso', coalesce(cert.datos->>'curso', c.titulo),
+        'horasLectivas', coalesce((cert.datos->>'horasLectivas')::numeric, c.horas_lectivas),
+        'emitidoEn', to_char(cert.emitido_en at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      ) order by cert.emitido_en desc, cert.id desc) as constancias
+    from users u join certificados_curso cert on cert.usuario_id=u.id
+    join cursos c on c.id=cert.curso_id
+    where u.dni=$1 group by u.id`, [dni])).rows[0];
+}
+
 export async function buscarCertificado(codigo: string, cliente: Consultor = pool, incluirArchivo = false) {
   return (await cliente.query<RegistroCertificado>(`select cert.id::text,cert.curso_id::text as "cursoId",cert.usuario_id::text as "usuarioId",cert.estado,cert.codigo,cert."reemplazadoPor",
     to_char(cert.emitido_en at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as "emitidoEn",case when $2::boolean then cert.archivo else null end as archivo,
