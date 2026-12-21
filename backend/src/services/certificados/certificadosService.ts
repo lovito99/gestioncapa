@@ -17,13 +17,28 @@ export type CertificadosServiceDeps = {
   repositorio: typeof Certificados;
   programas: typeof Programas;
   evaluaciones: Pick<typeof Evaluaciones, 'existeEvaluacionOficialPublicada' | 'consultarResultadoOficial' | 'consultarResultadosOficiales'>;
-  crearConstancia: (datos: DatosDocumento | DocumentoPrograma, codigo: string, emitidoEn: string) => Promise<Uint8Array>;
+  crearConstancia: (datos: DatosDocumento | DocumentoPrograma, codigo: string, emitidoEn: string) => Promise<{
+    archivo: Uint8Array; autorizacionDecano: Readonly<Record<string, string>> | undefined;
+  }>;
   /** Ficha del curso que acompaña la vista de cierre. */
   obtenerCurso: (id: string) => Promise<unknown>;
 };
 
 const error = (status: number, code: string, message: string) => new ErrorAplicacion(status, code, message);
 const nuevoCodigo = () => `CPPP-${randomBytes(16).toString('hex').toUpperCase()}`;
+
+function normalizarApellido(texto: string) {
+  return texto.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function primerApellidoDe(persona: { nombre: string; apellidos: string | null }) {
+  // Tratar las partículas habituales como parte del apellido, también en cuentas sin desglose.
+  const conApellidos = Boolean(persona.apellidos?.trim());
+  const texto = normalizarApellido(conApellidos ? persona.apellidos! : persona.nombre);
+  const partes = texto.match(/(?:de (?:la |los |las )?|del |san |santa )?\S+/g) ?? [];
+  if (conApellidos) return partes[0];
+  return partes.length === 2 ? partes[1] : partes.at(-2);
+}
 
 /** HU-36: la asistencia en aula (QR) y en la sala virtual (HU-26) cuentan igual para el 80 %. */
 export function validarAlcance(curso: CursoEmision, evaluacionOficial = false) {
@@ -91,11 +106,17 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
       tipo: nota === undefined ? 'PARTICIPACION' : 'APROBACION', ...(nota === undefined ? {} : { nota }), demo: true };
   }
 
+  // Decidir al emitir, incluso después de una retención o al corregir un documento histórico.
+  async function prepararEmision(datos: DatosDocumento, codigo: string, emitidoEn: string) {
+    const { archivo, autorizacionDecano } = await crearConstancia(datos, codigo, emitidoEn);
+    return { archivo, documento: { ...datos, plantillaCppp: true, demo: !autorizacionDecano, autorizacionDecano } };
+  }
+
   async function emitir(cliente: Cliente, cursoId: string, usuarioId: string, actor: Pick<Actor, 'id'>, datos: DatosDocumento, motivo?: string) {
     const codigo = nuevoCodigo();
     const emitidoEn = new Date().toISOString();
-    const archivo = await crearConstancia(datos, codigo, emitidoEn);
-    const certificado = await repositorio.insertarCertificado(cliente, { cursoId, usuarioId, codigo, emitidoEn, archivo, documento: datos, porExcepcion: !!motivo });
+    const { archivo, documento } = await prepararEmision(datos, codigo, emitidoEn);
+    const certificado = await repositorio.insertarCertificado(cliente, { cursoId, usuarioId, codigo, emitidoEn, archivo, documento, porExcepcion: !!motivo });
     if (datos.tipo === 'APROBACION') {
       for (const programa of await programas.bloquearProgramas(cliente, cursoId)) {
         await programas.emitirElegibles(cliente, programa.id, usuarioId);
@@ -285,6 +306,14 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
       });
     },
 
+    async consultarPorDni(dni: string, primerApellido: string) {
+      const titular = await repositorio.constanciasPorDni(dni);
+      if (!titular || primerApellidoDe(titular) !== normalizarApellido(primerApellido)) {
+        throw error(404, 'CONSTANCIAS_NO_ENCONTRADAS', 'No encontramos constancias con esos datos.');
+      }
+      return { nombre: titular.nombre, dniEnmascarado: ocultarDni(dni), constancias: titular.constancias };
+    },
+
     /** Verificación pública: datos mínimos de vigencia. */
     async verificar(codigo: string) {
       const noExiste = () => error(404, 'CERTIFICADO_NO_EXISTE', 'No encontramos un certificado con ese código.');
@@ -302,7 +331,7 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
       if (!(await repositorio.puedeDescargar(actor.id, certificado.usuarioId))) throw error(403, 'SIN_PERMISO', 'No tienes permiso para descargar este certificado.');
       if (certificado.estado !== 'VALIDO') throw error(409, 'CERTIFICADO_NO_VIGENTE', 'El certificado fue anulado o reemplazado. Consulta su verificación pública.');
       if (archivo && certificado.datos.tipo === 'PROGRAMA') {
-        const pdf = await crearConstancia(certificado.datos, codigo, certificado.emitidoEn);
+        const { archivo: pdf } = await crearConstancia(certificado.datos, codigo, certificado.emitidoEn);
         return { ...certificado, archivo: Buffer.from(pdf) };
       }
       return certificado;
@@ -328,8 +357,8 @@ export function crearCertificadosService({ repositorio, programas, evaluaciones,
         validarAlcance({ ...curso, tipoCertificado: actual.datos.tipo, modalidad: actual.datos.modalidad }, actual.datos.tipo === 'APROBACION');
         const reemplazo = nuevoCodigo();
         const datos = { ...actual.datos, nombre }; const emitidoEn = new Date().toISOString();
-        const archivo = await crearConstancia(datos, reemplazo, emitidoEn);
-        await repositorio.reemplazarCertificado(cliente, codigo, reemplazo, emitidoEn, archivo, datos);
+        const { archivo, documento } = await prepararEmision(datos, reemplazo, emitidoEn);
+        await repositorio.reemplazarCertificado(cliente, codigo, reemplazo, emitidoEn, archivo, documento);
         await repositorio.auditar(cliente, actor, curso.id, 'CORREGIR', codigo, motivo);
         return { codigo: reemplazo };
       });

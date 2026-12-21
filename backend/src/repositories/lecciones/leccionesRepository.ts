@@ -112,24 +112,32 @@ export async function marcar(cliente: ClienteLecciones, cursoId: string, leccion
   return { estado: leccion!.estado, completadaEn: leccion!.completadaEn };
 }
 
-export async function purgarMetadatosVencidos() {
+const fuentes = { leccion: '"leccionesYoutube"', grabacion: '"grabacionesSesion"' } as const;
+type Fuente = keyof typeof fuentes;
+
+export async function purgarMetadatosVencidos(fuente: Fuente = 'leccion') {
   const eliminados = await pool.query(`
-    update "leccionesYoutube" set "verificadoEn"=null,"duracionSegundos"=null
+    update ${fuentes[fuente]} set "verificadoEn"=null,"duracionSegundos"=null
     where "verificadoEn" <= statement_timestamp()-interval '30 days'`);
   return eliminados.rowCount ?? 0;
 }
 
-export async function videosPorVerificar() {
+export async function videosPorVerificar(fuente: Fuente = 'leccion') {
+  const vigente = fuente === 'grabacion' ? `and exists (
+    select 1 from classes s join cursos c on c.id=s.curso_id
+    where s.id=v."sesionId" and s.estado='PROGRAMADA' and c."estadoConvocatoria" in ('PENDIENTE','CONFIRMADA')
+      and (c.estado='PUBLICADO' or c."cerradoEn" at time zone 'America/Lima' + interval '3 months' > statement_timestamp() at time zone 'America/Lima')
+  )` : '';
   const { rows } = await pool.query<{ id: string; consultadaEn: Date }>(`
-    select "youtubeId" as id,statement_timestamp() as "consultadaEn" from "leccionesYoutube"
-    where "verificadoEn" is null or "verificadoEn" <= statement_timestamp()-interval '1 day'
+    select "youtubeId" as id,statement_timestamp() as "consultadaEn" from ${fuentes[fuente]} v
+    where "youtubeId" is not null ${vigente} and ("verificadoEn" is null or "verificadoEn" <= statement_timestamp()-interval '1 day')
     group by "youtubeId" order by min("verificadoEn") nulls first,"youtubeId" limit 50`);
   return rows;
 }
 
-export async function actualizarMetadatos(ids: string[], segundos: (number | null)[], consultadaEn: Date) {
+export async function actualizarMetadatos(ids: string[], segundos: (number | null)[], consultadaEn: Date, fuente: Fuente = 'leccion') {
   const actualizadas = await pool.query(`
-    update "leccionesYoutube" l set "duracionSegundos"=dato.segundos,"verificadoEn"=$3
+    update ${fuentes[fuente]} l set "duracionSegundos"=dato.segundos,"verificadoEn"=$3
     from unnest($1::text[], $2::integer[]) dato(id,segundos)
     where l."youtubeId"=dato.id and (l."verificadoEn" is null or l."verificadoEn" <= $3)`, [ids, segundos, consultadaEn]);
   return actualizadas.rowCount ?? 0;

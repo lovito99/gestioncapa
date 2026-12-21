@@ -22,12 +22,18 @@ test('HU53: crea y edita el cobro; reserva, recibe efectivo y habilita contenido
   await page.getByLabel('Horas lectivas').fill('24')
   // S3 2.1: la modalidad se calcula por las sesiones y el cobro se elige con tarjetas
   await elegirCobro(page, 'PREVIO', 25.5, 1)
+  // HU-60: la sugerencia cruza la medianoche en hora de Lima.
+  await page.getByLabel('Hora prevista de la primera sesión').fill('01:30')
+  await expect(page.getByLabel('Fecha y hora límite de pago')).toHaveValue('2032-01-14T23:30')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.getByLabel('Cupos').fill('1')
   await page.getByRole('button', { name: '+ Agregar módulo', exact: true }).click()
   await page.getByLabel('Nombre del módulo 1').fill('Contenido reservado')
   await page.getByRole('button', { name: 'Listo', exact: true }).click()
   await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Editar curso', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Fecha límite de pago')).toHaveValue('2032-01-14')
+  await expect(page.getByLabel('Hora límite')).toHaveValue('23:30')
   const cursoId = new URL(page.url()).pathname.split('/').at(-2)!
   const editor = page.getByRole('form', { name: 'Cobro', exact: true })
   await editor.getByLabel('Precio para colegiados (S/)').fill('30.50')
@@ -44,6 +50,7 @@ test('HU53: crea y edita el cobro; reserva, recibe efectivo y habilita contenido
   const inscripcion = participante.getByRole('region', { name: 'Inscripción', exact: true })
   await expect(inscripcion).toContainText('S/ 30.50')
   await expect(inscripcion).toContainText('Pago antes de llevar el curso')
+  await expect(inscripcion).toContainText('Paga antes del 14/01/2032')
   const alta = participante.waitForResponse(respuesta => respuesta.url().endsWith(`/cursos/${cursoId}/inscribirme`))
   await confirmarInscripcion(participante, true)
   const { pagoId } = await (await alta).json() as { pagoId: string }

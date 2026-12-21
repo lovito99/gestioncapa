@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { destinoAviso, type Aviso } from './avisos'
 
 const destinos: [Aviso['tipo'], string][] = [
+  ['grabacion', '/cursos/25/grabaciones'],
   ['inscripcion', '/cursos/25'],
   ['reserva', '/cursos/25/pagar'],
   ['pago', '/cursos/25/pagar'],

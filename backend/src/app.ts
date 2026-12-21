@@ -1,3 +1,4 @@
+import { registrarGrabaciones } from './routes/grabaciones.routes.js';
 import { registrarForo } from './routes/foro.routes.js';
 import { registrarTrabajos } from './routes/trabajos.routes.js';
 import { registrarUsuarios } from './routes/usuarios.routes.js';
@@ -23,7 +24,7 @@ import type { EnviarCodigoGoogle } from "./services/auth/authGoogleService.js";
 import type { EnviarCorreoCuenta } from "./services/auth/cuentaService.js";
 import { env } from "./config/env.js";
 import { authRoutes, registrarAuthGoogle, registrarCuenta, ensureAdminUser, findUserById, limitarPeticiones, tokenRevocado } from "./routes/auth.routes.js";
-import { asistenciaPuertaRoutes, asistenciaRoutes, credencialAsistenciaRoutes } from "./routes/asistencia.routes.js";
+import { asistenciaPuertaRoutes, asistenciaRoutes, asistenciaSesionRoutes, credencialAsistenciaRoutes } from "./routes/asistencia.routes.js";
 import { clasesRoutes } from "./routes/clases.routes.js";
 import { healthRoutes } from "./routes/health.routes.js";
 import { rutasPendientes } from "./routes/pendientes.routes.js";
@@ -107,9 +108,11 @@ export async function buildApp(opciones: {
   await app.register(registrarRequisitosCurso);
   await app.register(registrarTrabajos);
   await app.register(registrarForo);
+  await app.register(registrarGrabaciones(opciones.consultarYoutube));
   await app.register(registrarConvocatorias);
   await app.register(registrarLecciones(opciones.consultarYoutube));
   await app.register(asistenciaRoutes);
+  await app.register(asistenciaSesionRoutes);
   await app.register(credencialAsistenciaRoutes);
   await app.register(asistenciaPuertaRoutes);
   // Al final: solo agrega las rutas del contrato que aún no existen (501).

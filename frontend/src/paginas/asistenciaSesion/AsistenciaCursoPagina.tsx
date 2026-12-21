@@ -19,7 +19,7 @@ export function AsistenciaCursoPagina() {
       <EnlaceVolver to="/historial">Volver a mi historial</EnlaceVolver>
       <header>
         <h1 className="font-serif text-2xl font-bold text-ink">Asistencia del curso</h1>
-        {datos && <p className="text-sm text-muted">{datos.curso} · {datos.porcentaje} % de asistencia</p>}
+        {datos && <p className="text-sm text-muted">{datos.curso} · {datos.porcentaje.toLocaleString('es-PE', { maximumFractionDigits: 2 })} % de asistencia</p>}
       </header>
       {consulta.isPending ? <Cargando texto="Cargando tu asistencia…" />
         : consulta.isError ? <ErrorCarga mensaje={mensajeDeError(consulta.error, 'No pudimos cargar tu asistencia.')} onReintentar={consulta.refetch} />
@@ -31,9 +31,8 @@ export function AsistenciaCursoPagina() {
               <Etiqueta tono={TONO_ESTADO[sesion.estado]}>{ETIQUETA_ESTADO[sesion.estado]}</Etiqueta>
               {sesion.corregida && <Etiqueta tono="advertencia">Corregida</Etiqueta>}
             </div>
-            {sesion.justificacion
-              ? <p className="text-xs text-muted">{sesion.justificacion === 'PERMISO_PREVIO' ? 'Permiso previo' : 'Justificación posterior'}. No cuenta en el porcentaje hasta el tope del curso ({consulta.data.topeJustificaciones}) y no suma horas.</p>
-              : sesion.corregida && sesion.motivo && <p className="text-xs text-muted">Motivo: {sesion.motivo}</p>}
+            {sesion.justificacion && <p className="text-xs text-muted">{sesion.justificacion === 'PERMISO_PREVIO' ? 'Permiso previo' : 'Justificación posterior'}. No cuenta en el porcentaje hasta el tope del curso ({consulta.data.topeJustificaciones}) y no suma horas.</p>}
+            {(sesion.justificacion || sesion.corregida) && sesion.motivo && <p className="text-xs text-muted">Motivo: {sesion.motivo}</p>}
           </li>
         ))}</ul>}
     </div>

@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { confirmarCorreo, confirmarRecuperacion, editarTelefono, solicitarCorreo, solicitudRecuperacion } from "../../dto/auth/cuentaDto.js";
+import { editarAcademico } from "../../dto/auth/academicoDto.js";
 import type { CuentaService } from "../../services/auth/cuentaService.js";
 
 function actorDe(request: FastifyRequest) {
@@ -19,6 +20,9 @@ export function cuentaController(servicio: CuentaService): FastifyPluginAsync {
       return servicio.confirmarRecuperacion(token, password, request.ip, () => request.log.warn("No se pudo completar una acción posterior a la recuperación"));
     });
     app.get("/api/perfil", async request => servicio.perfil(actorDe(request)));
+    app.patch("/api/perfil/academico", { bodyLimit: 4096 }, async request => {
+      return servicio.editarAcademico(actorDe(request), editarAcademico.parse(request.body));
+    });
     app.patch("/api/perfil", { bodyLimit: 4096 }, async request => {
       return servicio.editarCelular(actorDe(request), editarTelefono.parse(request.body).celular);
     });

@@ -34,7 +34,8 @@ export async function filasCierre(cliente: PoolClient, cursoId: string): Promise
     count(s.id)::int as sesiones,count(a.id)::int as presentes
     from inscripciones_curso ins join users u on u.id=ins.usuario_id join cursos c on c.id=ins.curso_id
     left join classes s on s.curso_id=c.id and s.estado='PROGRAMADA'
-    left join attendances a on a.class_id=s.id and a.user_id=u.id
+      and not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=u.id)
+    left join "asistenciasEfectivas" a on a.class_id=s.id and a.user_id=u.id
     where c.id=$1 and ins.estado in ('EN_CURSO','TERMINADO') and "tieneAccesoCurso"(c.id,u.id) group by u.id order by u.name,u.id`, [cursoId])).rows;
   return filas.map(aFilaCierre);
 }
@@ -154,10 +155,27 @@ export async function tieneCertificado(cliente: PoolClient, cursoId: string, usu
   return Boolean((await cliente.query('select id from certificados_curso where curso_id=$1 and usuario_id=$2', [cursoId, usuarioId])).rowCount);
 }
 
+type ConstanciaPublica = Pick<DatosDocumento, 'curso' | 'horasLectivas'> &
+  Pick<RegistroCertificado, 'codigo' | 'emitidoEn' | 'estado'>;
+
+export async function constanciasPorDni(dni: string) {
+  return (await pool.query<{ nombre: string; apellidos: string | null; constancias: ConstanciaPublica[] }>(`
+    select u.name as nombre, u.apellidos,
+      jsonb_agg(jsonb_build_object(
+        'codigo', cert.codigo, 'estado', cert.estado,
+        'curso', coalesce(cert.datos->>'curso', c.titulo),
+        'horasLectivas', coalesce((cert.datos->>'horasLectivas')::numeric, c.horas_lectivas),
+        'emitidoEn', to_char(cert.emitido_en at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')
+      ) order by cert.emitido_en desc, cert.id desc) as constancias
+    from users u join certificados_curso cert on cert.usuario_id=u.id
+    join cursos c on c.id=cert.curso_id
+    where u.dni=$1 group by u.id`, [dni])).rows[0];
+}
+
 export async function buscarCertificado(codigo: string, cliente: Consultor = pool, incluirArchivo = false) {
   return (await cliente.query<RegistroCertificado>(`select cert.id::text,cert.curso_id::text as "cursoId",cert.usuario_id::text as "usuarioId",cert.estado,cert.codigo,cert."reemplazadoPor",
     to_char(cert.emitido_en at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as "emitidoEn",case when $2::boolean then cert.archivo else null end as archivo,
-    coalesce(cert.datos,jsonb_build_object('nombre',u.name,'dniEnmascarado',null,'curso',c.titulo,'horasLectivas',c.horas_lectivas,'tipo',cert.tipo,
+    coalesce(cert.datos - 'autorizacionDecano',jsonb_build_object('nombre',u.name,'dniEnmascarado',null,'curso',c.titulo,'horasLectivas',c.horas_lectivas,'tipo',cert.tipo,
       'modalidad',c.modalidad,'fechaInicio',coalesce(c.fecha_inicio,(select min(fecha) from classes where curso_id=c.id))::text,'fechaFin',coalesce(c.fecha_fin,(select max(fecha) from classes where curso_id=c.id))::text,'instructorNombre',i.name,'demo',true)) as datos
     from certificados_curso cert join cursos c on c.id=cert.curso_id join users u on u.id=cert.usuario_id join users i on i.id=c.instructor_id where cert.codigo=$1`, [codigo, incluirArchivo])).rows[0];
 }

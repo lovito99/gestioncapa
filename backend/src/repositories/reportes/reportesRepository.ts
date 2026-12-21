@@ -17,7 +17,8 @@ const rangoYSesiones = `
   marcas as (
     select e.user_id as persona, count(*)::int as oportunidades, count(a.id)::int as presentes
     from sesiones s join enrollments e on e.class_id = s.id
-    left join attendances a on a.class_id = e.class_id and a.user_id = e.user_id
+    left join "asistenciasEfectivas" a on a.class_id = e.class_id and a.user_id = e.user_id
+    where not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=e.user_id)
     group by e.user_id
   )`;
 
@@ -43,7 +44,8 @@ export async function leerReporteCurso(id: string, periodo: PeriodoReporte, limi
     inscripciones as (
       select i.usuario_id as persona, i.inscrito_en,
         (p.inicio is null or i.inscrito_en >= p.inicio) and (p.fin is null or i.inscrito_en < p.fin) as alta,
-        case when i.estado = 'PENDIENTE_PAGO' and t."venceEn" <= now() then 'CANCELADA' else i.estado end as estado
+        case when i.estado = 'PENDIENTE_PAGO' and t."venceEn" <= now()
+          and not "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO') then 'CANCELADA' else i.estado end as estado
       from inscripciones_curso i cross join periodo p
       left join "intentosInscripcion" t on t.id = i."intentoId"
       where i.curso_id = $1
@@ -63,7 +65,7 @@ export async function leerReporteCurso(id: string, periodo: PeriodoReporte, limi
       left join "intentosInscripcion" t on t.id = p."intentoId"
       where p."cursoId" = $1 and (
         (p.estado = 'PAGADO' and (r.inicio is null or p."pagadoEn" >= r.inicio) and (r.fin is null or p."pagadoEn" < r.fin))
-        or (p.estado = 'PENDIENTE' and t.estado <> 'CANCELADA' and (t."venceEn" is null or t."venceEn" > now())
+        or (p.estado = 'PENDIENTE' and t.estado <> 'CANCELADA' and (t."venceEn" is null or t."venceEn" > now() or "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO'))
           and (r.inicio is null or p."creadoEn" >= r.inicio) and (r.fin is null or p."creadoEn" < r.fin))
       )
       group by p."usuarioId"
@@ -83,7 +85,7 @@ export async function leerReporteCurso(id: string, periodo: PeriodoReporte, limi
       union select persona from certificados
     ),
     filas as (
-      select u.id::text as "usuarioId", u.name as nombre,
+      select u.id::text as "usuarioId", u.name as nombre, u."gradoAcademico", u.especialidad,
         case when u.dni ~ '^[0-9]{8}$' then '****' || right(u.dni, 4) end as "dniEnmascarado",
         to_char(i.inscrito_en at time zone 'America/Lima', 'YYYY-MM-DD') as "inscritoEn",
         coalesce(i.estado, 'SIN_INSCRIPCION') as estado,

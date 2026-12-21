@@ -28,7 +28,7 @@ local no constituye evidencia de habilitación profesional.
 
 ## Contrato
 
-`POST /api/auth/registro` es público y acepta solo:
+`POST /api/auth/registro` es público. Ejemplo de alta con [datos académicos de HU-59](../API.md#hu-59--datos-académicos).
 
 ```json
 {
@@ -38,6 +38,10 @@ local no constituye evidencia de habilitación profesional.
   "email": "docente@example.com",
   "celular": "987654321",
   "password": "abcdefgh",
+  "gradoAcademico": "LICENCIATURA",
+  "especialidad": "Educación primaria",
+  "tieneTitulo": true,
+  "numeroTitulo": "001-P",
   "aceptaPrivacidad": true,
   "aceptaTerminos": true,
   "revisionLegal": "57c54000-0000-4000-8000-000000000001"

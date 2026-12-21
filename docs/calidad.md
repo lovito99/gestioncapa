@@ -22,6 +22,54 @@ La compilación local se ejecuta manualmente. Las comprobaciones de tipos y
 pruebas pueden ejecutarse por separado; `npm run verificar` también compila,
 por lo que no debe usarse cuando se desea dejar ese paso manual.
 
+## T-28 · Pruebas del Sprint 4
+
+El job **Entorno con Docker Compose** de [Calidad](../.github/workflows/calidad.yml)
+incluye estos casos al ejecutar `npm run test:integracion`. Para repetir solo
+los diez escenarios desde la raíz, con PostgreSQL y Redis desechables configurados
+como se indica arriba, ejecuta en Bash
+
+```bash
+cd backend
+NODE_ENV=test node --import tsx --test --test-concurrency=1 \
+  --test-name-pattern='HU-(17|37|39|41|55)' \
+  test/integracion/{aulaGrabada,legalGoogle,asistenciaModulo}.test.ts
+```
+
+| Historia | Comprobación por API |
+|---|---|
+| [HU-17](../backend/test/integracion/aulaGrabada.test.ts) | Retroceder conserva los segundos acreditados. Otro inscrito recibe 403. Dos videos de 10 y 5 segundos se completan a los 9000 y 4500 ms, respectivamente, y siguen pendientes un milisegundo antes. |
+| [HU-55](../backend/test/integracion/aulaGrabada.test.ts) | Abrir o reproducir la segunda lección devuelve 403 hasta completar la primera. Consultar o enviar el cuestionario devuelve 409 mientras falte una lección. |
+| [HU-37](../backend/test/integracion/aulaGrabada.test.ts) | Enlaces individuales HTTPS, rechazo de enlaces inválidos y videos ausentes, orden persistido entre módulos y PDF para el colegiado con inscripción vigente. |
+| [HU-41](../backend/test/integracion/legalGoogle.test.ts) | Una identidad vinculada inicia sesión con firma válida. Una firma ajena se rechaza. Un correo nuevo pasa a registro sin crear cuenta ni sesión automáticamente. |
+| [HU-39](../backend/test/integracion/asistenciaModulo.test.ts) | QR personal con firma alterada rechazado sin marca. Tanto QR como DNI pueden registrar primero. Repetir por cualquiera de las dos vías conserva una sola marca. |
+
+Los casos usan el validador de Google con claves RS256 efímeras y el proveedor de
+YouTube con respuestas locales. No requieren credenciales ni llamadas externas.
+En controles negativos sobre una copia desechable, los escenarios detectaron
+cambios en permisos, umbral, orden, bloqueo del cuestionario, validación de
+firmas y método de asistencia. Los diez pasaron con la implementación original.
+
+### HU-39 · Medición pendiente en celular físico
+
+1. Usa una sesión presencial de prueba por HTTPS, un encargado autorizado y un
+   inscrito de prueba sin asistencia previa. Abre «Escanear QR», permite el uso
+   de la cámara y espera a que aparezca la vista previa.
+2. Muestra «Mi QR» en otra pantalla. Inicia el cronómetro cuando el código
+   completo entre en el visor y detenlo al aparecer «Asistencia registrada»
+   para ese participante en el celular. Así se incluye la lectura, la red y
+   la presentación del resultado.
+3. Comprueba que el contador subió en uno y que existe una sola marca. Registra
+   el tiempo observado sin redondearlo a la baja. El objetivo es **≤ 10 s**.
+   Si falla la lectura o no aparece la confirmación, registra el fallo. Para
+   repetir, usa otra inscripción sin marca.
+
+| Fecha y revisión | Celular, sistema y navegador | Red | Tiempo (s) | Marca única | Resultado |
+|---|---|---|---:|---|---|
+| Pendiente | — | — | — | — | Sin medición física |
+
+Anota solo datos técnicos. Omite nombres, DNI, códigos QR y tokens.
+
 ## En cada Pull Request
 
 `.github/workflows/calidad.yml` ejecuta dos jobs:

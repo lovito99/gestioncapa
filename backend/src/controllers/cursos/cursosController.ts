@@ -50,6 +50,11 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       return reply.type(tipo).send(archivo);
     });
 
+    app.put("/api/cursos/:id/plazo-pago", async (request: ConId) =>
+      servicio.definirPlazoPago(request.params.id, request.body));
+    app.post("/api/cursos/:id/reabrir-pago", async (request: ConId) =>
+      servicio.reabrirPago(request.params.id, request.body));
+
     app.patch("/api/cursos/:id/cobro", async (request: ConId) => servicio.cambiarCobro(request.params.id, request.usuario!, request.body));
 
     app.get("/api/publico/cursos", async (request, reply) => {
@@ -75,6 +80,11 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       return servicio.compartir(request.params.id);
     });
 
+    app.get("/api/cursos/:id/inscritos", async (request: ConId, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      return servicio.inscritos(request.params.id, request.usuario!);
+    });
+
     app.get("/api/cursos/instructores", async () => servicio.instructores());
     app.get("/api/cursos", async (request) => servicio.listar(request.usuario!));
     app.get("/api/catalogo/cursos", async () => servicio.catalogo());
@@ -93,6 +103,20 @@ export function cursosController(servicio: CursosService, opciones: { limiteCuer
       reply.header("Cache-Control", "private, no-store");
       return servicio.revisarVerificacion(request.params.id, request.params.solicitudId, request.usuario!.id);
     });
+
+    app.put("/api/cursos/:id", async (request: ConId, reply) =>
+      reply.header("Cache-Control", "private, no-store").send(await servicio.editarCierre(request.params.id, request.usuario!, request.body)));
+
+    app.get("/api/cursos/:id/inscripcion-tardia", async (request: ConId, reply) => {
+      reply.header("Cache-Control", "private, no-store");
+      return servicio.buscarParaInscripcion(request.params.id, request.usuario!, request.query);
+    });
+
+    app.post("/api/cursos/:id/inscripcion-tardia", async (request: ConId, reply) =>
+      reply.code(201).send(await servicio.inscribirTarde(request.params.id, request.usuario!, request.body)));
+
+    app.post("/api/cursos/:id/inscripcion-tardia/justificaciones", async (request: ConId, reply) =>
+      reply.code(201).send(await servicio.justificarFalta(request.params.id, request.usuario!, request.ip, request.body)));
 
     app.post("/api/cursos/:id/inscribirme", async (request: ConId, reply) => {
       const resultado = await servicio.inscribirme(request.params.id, request.usuario!, request.body);

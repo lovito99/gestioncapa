@@ -10,7 +10,7 @@ const id = "79d4a3c1-7d3a-4a3c-8b92-a9c0134ac001";
 function reunion(cambios: Partial<Reunion> = {}): Reunion {
   return { identificador: id, claseIdentificador: "10", nombreSala: "reunionabc", titulo: "Sesión", inicioProgramado: new Date("2026-11-24T13:00:00Z"),
     finProgramado: new Date("2026-11-24T14:00:00Z"), estado: "programada", creadorIdentificador: "7", camaraPermitida: true, microfonoPermitido: true,
-    pantallaPermitida: true, salaEsperaHabilitada: true, manoPermitida: true, porcentajeMinimo: 80, grabacionPrevista: false,
+    pantallaPermitida: true, salaEsperaHabilitada: true, salaEspera: "INVITADOS", manoPermitida: true, porcentajeMinimo: 80, grabacionPrevista: false,
     iniciadaEn: null, finalizadaEn: null, ...cambios };
 }
 
@@ -39,6 +39,13 @@ function repositorioFalso(inicial: Reunion | null) {
       iniciadaEn: destino === "iniciada" ? new Date("2026-11-24T13:00:00Z") : actual!.iniciadaEn,
       finalizadaEn: destino === "finalizada" ? new Date("2026-11-24T14:00:00Z") : actual!.finalizadaEn }),
     actualizarPoliticas: async (identificador, politicas) => (actual = { ...actual!, ...politicas }),
+    salaIniciada: async () => actual?.estado === "iniciada" ? actual : undefined,
+    vincularInvitado: async () => false,
+    cambiarEspera: async (identificador, modo) => { actual = { ...actual!, salaEspera: modo }; },
+    crearInvitacion: async () => {},
+    buscarInvitacion: async () => undefined,
+    consumirInvitacion: async () => {},
+    retirarInvitado: async () => false,
     participantes: async () => [],
     esParticipanteRetirable: async (claseId, usuarioId) => usuarioId === 20,
     retirarParticipante: async (reunionId, usuarioId) => { escrito.retirados!.push(usuarioId); },
@@ -146,7 +153,7 @@ describe("T-26 reuniones: credencial", () => {
     const credencial = await reuniones.credencial(id, true, actor("alumno"));
     assert.deepEqual(escrito.avisos, [20]);
     assert.deepEqual({ token: credencial.token, dominio: credencial.dominio, direccionServidor: credencial.direccionServidor }, { token: "jwt", dominio: "meet.cppp.local", direccionServidor: "https://meet.cppp.local" });
-    assert.deepEqual(emitidas, [{ usuario: { identificador: "20", nombre: "alumno", correo: "alumno@cppp.local", moderador: false }, sala: "reunionabc" }]);
+    assert.deepEqual(emitidas, [{ usuario: { identificador: "20", nombre: "alumno", correo: "alumno@cppp.local", moderador: false, espera: false }, sala: "reunionabc" }]);
   });
 
   test("el instructor entra como moderador sin aviso de grabación", async () => {

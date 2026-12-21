@@ -14,4 +14,4 @@ export const esquemaCallbackGoogle = z.object({
 export const esquemaIntentoGoogle = z.strictObject({ intento: identificadorGoogle });
 export const esquemaVinculoGoogle = esquemaIntentoGoogle.extend({ password: z.string().min(1).max(256) });
 export const esquemaCodigoGoogle = esquemaIntentoGoogle.extend({ codigo: z.string().length(6).regex(/^\d{6}$/) });
-export const esquemaAltaGoogle = esquemaRegistroGoogle.extend(esquemaIntentoGoogle.shape);
+export const esquemaAltaGoogle = esquemaRegistroGoogle.safeExtend(esquemaIntentoGoogle.shape);

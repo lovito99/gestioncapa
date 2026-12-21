@@ -28,7 +28,9 @@ export type Curso = {
   miPrecio?: MiPrecio | null;
   /** HU-60: fecha límite de pago del curso; `cupoLiberado` indica que quien consulta lo perdió al vencer. */
   plazoPago?: PlazoPago | null;
-  /** Figma 14/12: «Inscripciones hasta» (ISO); sin definir se usa el inicio del curso. */
+  /** HU-65. La fecha efectiva puede provenir de la primera sesión programada. */
+  cierreConfigurado?: string | null;
+  inscripcionesCerradas?: boolean;
   cierreInscripciones?: string | null;
   /** Se envía cuando las inscripciones cerraron, para escribirle al instructor. */
   instructorContacto?: { correo: string; celular: string | null } | null;
@@ -40,7 +42,7 @@ export type Curso = {
   estadoInscripcion?: 'EN_CURSO' | 'TERMINADO' | 'PENDIENTE_PAGO' | 'PENDIENTE_VERIFICACION' | 'CANCELADA' | null;
   accesoContenido?: boolean;
   miInscripcion?: { intentoId:string;modalidadCobro:ModalidadCobro;importeCentimos:number;moneda:'PEN';plazoPagoMinutos:number|null;
-    inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
+    transferenciaEnRevision?:boolean;inscritoEn:string;venceEn:string|null;pagoId:string|null;estado:string;estadoFinanciero:string;estadoEntrega?:string|null } | null;
   requisitoAsistencia: number;
   requisitosConfigurados?: boolean;
   fechaCorte?: string | null; estadoConvocatoria?: EstadoConvocatoria; tuvoInscripcion?: boolean;
@@ -76,6 +78,7 @@ export type CursoEntrada = Pick<Curso, 'titulo' | 'descripcion' | 'instructorId'
   notaMinima?: number; modulos: ModuloEntrada[]
   cupoMinimo?: number | null; fechaCorte?: string | null;
   cierreInscripciones?: string | null;
+  limitePago?: string | null;
 }
 /** Opciones iniciales de la demostración. */
 export const CATEGORIAS_CURSO = ['Educación', 'Evaluación', 'Didáctica', 'Gestión escolar', 'Tecnología educativa', 'Seguridad y salud', 'General']
@@ -170,6 +173,8 @@ export const cursos = {
   obtener: async (id: string) => conValoresNuevos((await api.get<DetalleCurso>(`/cursos/${id}`)).data),
   instructores: async () => (await api.get<{ id: string; nombre: string }[]>('/cursos/instructores')).data,
   crear: async (entrada: CursoEntrada & { portada?: PortadaEntrada }) => conValoresNuevos((await api.post<DetalleCurso>('/cursos', entrada)).data),
+  guardarCierre: async (id: string, cierreInscripciones: string | null) =>
+    conValoresNuevos((await api.put<DetalleCurso>(`/cursos/${id}`, { cierreInscripciones })).data),
   actualizar: async (id: string, entrada: CursoEntrada) => conValoresNuevos((await api.put<DetalleCurso>(`/cursos/${id}`, entrada)).data),
   quitarMaterial: async (id: string, moduloId: string, materialId: string) => { await api.delete(`/cursos/${id}/modulos/${moduloId}/materiales/${materialId}`) },
   publicar: async (id: string) => conValoresNuevos((await api.post<DetalleCurso>(`/cursos/${id}/publicar`)).data),

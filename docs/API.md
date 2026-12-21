@@ -39,7 +39,7 @@ y agremiado (`AGREMIADO`). HU-35 convierte coordinadores a administradores sin c
 | GET | `/clases/:id/inscritos` | administrador | `200 [{id, nombre, email}]` | 404 |
 | POST | `/clases/:id/inscritos` `{email}` | administrador | `201 Participante` | 422 `VALIDACION` (`fields.email`), 404 `PARTICIPANTE_NO_EXISTE`, 409 `YA_INSCRITO` (con `details.participanteId` y `details.inscritoEn`), 409 `CLASE_CANCELADA` |
 | GET | `/clases/:id/asistencia` | administrador | `200 {inscritos, presentes, ausentes, registros: [{participante, estado: "PRESENTE"/"AUSENTE", horaRegistro}]}` | 404 |
-| GET | `/instructor/clases` | instructor | `200 Clase[]`: solo sus clases en estado `PROGRAMADA` | 401 |
+| GET | `/instructor/clases` | instructor | `200 Clase[]` con sus clases en estado `PROGRAMADA` y `cursoId` si están vinculadas a un curso | 401 |
 | GET | `/clases/:id/qr` | administrador o instructor de esa clase | `200 {token, expiraEn, servidorAhora, duracionSegundos}` | 403 `SIN_PERMISO` (clase ajena), 404, 409 `CLASE_CANCELADA` |
 | GET | `/participante/clases` | participante | `200 ClaseParticipante[]`: solo las clases en las que está inscrito | 401, 403 |
 | POST | `/asistencia/marcar` `{token, claseId?}` | participante | `201 {clase: {id, nombre}, horaRegistro}` | ver tabla de abajo |
@@ -125,7 +125,7 @@ El frontend ya tiene estas pantallas con datos simulados. Su contrato completo e
 [pantallas del Figma](esp/pantallas-figma.md). Rutas que faltan en el backend:
 
 - `POST /auth/registro`: crear cuenta de agremiado.
-- `PUT /cursos/:id` y `DELETE /cursos/:id/modulos/:moduloId/materiales/:materialId`: editar curso.
+- Edición general de cursos y `DELETE /cursos/:id/modulos/:moduloId/materiales/:materialId`. El `PUT` de HU-65 solo modifica el cierre de inscripciones.
 - `cursoId` obligatorio en `POST`/`PUT /clases`, y `curso` en `Clase`: las clases como sesiones del curso.
 - `GET /cursos/:id/cierre`, `POST /cursos/:id/cerrar` y `GET /cursos/:id/certificados` (SCRUM-171).
 - `POST /certificados/:codigo/anular` y `POST /certificados/:codigo/corregir` (SCRUM-171).
@@ -186,6 +186,35 @@ de sesión que el login. DNI/correo duplicados devuelven `409 CUENTA_YA_REGISTRA
 los errores por campo usan `422 VALIDACION`. Consulta [el contrato completo](esp/registro.md).
 
 
+## HU-59 · Datos académicos
+
+La migración `0064-datosAcademicos.sql` agrega un bloque opcional a las cuentas existentes.
+Los formularios de alta local y con Google lo exigen. Para mantener la compatibilidad,
+la API admite altas anteriores que omiten el bloque entero. Si se envía algún campo,
+se aplican las mismas reglas que al editar la formación.
+
+| Campo | Regla |
+| --- | --- |
+| `gradoAcademico` | `BACHILLER`, `LICENCIATURA`, `MAESTRIA` o `DOCTORADO` |
+| `especialidad` | Texto de 1 a 100 caracteres tras quitar espacios exteriores |
+| `tieneTitulo` | Booleano |
+| `numeroTitulo` | Texto de 1 a 30 caracteres cuando hay título. Omitir si `tieneTitulo` es falso. Se conservan los ceros iniciales |
+
+- `POST /api/auth/registro` y `POST /api/auth/google/registrar` guardan la formación
+  en la transacción del alta. El contrato de sesión se mantiene.
+- `GET /api/perfil` y `PATCH /api/perfil` incluyen la formación del agremiado cuando
+  está registrada. `PATCH /api/perfil/academico` sustituye el bloque del titular,
+  borra el número anterior al indicar que ya no tiene título y devuelve el perfil
+  actualizado. Requiere `AGREMIADO`. Las entradas inválidas devuelven `422 VALIDACION` con `fields`.
+- `GET /api/cursos/:id/inscritos` devuelve `{ curso: { id, titulo }, inscritos }`
+  al administrador o al instructor asignado. Excluye inscripciones canceladas y
+  reservas vencidas. Cada fila contiene `id`, `nombre`, `gradoAcademico`, `especialidad`
+  y `pago`. El [contrato de inscritos](esp/contratoSprint5Frontend.md#hu-59--datos-académicos-scrum-267)
+  describe los estados de pago y la configuración para servidores anteriores.
+- La lista de inscritos de clase y las filas del reporte de curso para administración
+  incluyen grado y especialidad. Las listas usan `null` si faltan los datos y omiten
+  tanto `tieneTitulo` como `numeroTitulo`.
+
 ## HU-41 · Iniciar sesión con Google
 
 El navegador usa el origen del frontend y el proxy de `/api`.
@@ -201,7 +230,7 @@ Los POST de Google exigen el `Origin` de GestionCapa. Las respuestas usan
 | `POST /vincular` | `{ intento, password }` | Vínculo tras confirmar la contraseña local y sesión HU-02. |
 | `POST /enviar-codigo` | `{ intento }` | 204 cuando se confirma el envío del código. |
 | `POST /verificar-correo` | `{ intento, codigo }` | Siguiente paso después de confirmar el buzón externo. |
-| `POST /registrar` | `{ intento, dni, nombres, apellidos, celular, aceptaPrivacidad }` | Alta y sesión de agremiado. El correo lo fija el servidor. |
+| `POST /registrar` | `intento`, DNI, nombres, apellidos, celular, consentimiento HU-57 y formación HU-59 | Alta y sesión de agremiado. El correo lo fija el servidor. |
 | `POST /cancelar` | `{ intento }` | 204 si se cancela o ya no está disponible. 409 si la confirmación de cuenta ya está en curso. |
 
 - Las respuestas de continuación indican `paso` y `curso`. Los pasos son
@@ -315,6 +344,34 @@ pública tienen backend persistente. Véase [HU-20](esp/certificados.md).
 La consulta pública del código excluye DNI, nota y motivos. El documento completo
 y el archivo exigen titular o administrador de su organización.
 
+### HU-61 · Consulta pública de constancias por DNI
+
+`POST /api/publico/constancias/consulta` recibe un cuerpo JSON con `dni`
+(cadena de ocho dígitos, conserva ceros iniciales) y `primerApellido`
+(de 1 a 60 caracteres). No requiere sesión. Enviar los datos solo en el
+cuerpo. La respuesta lleva `Cache-Control: no-store`.
+
+El servidor compara el primer apellido completo sin distinguir mayúsculas,
+tildes ni espacios repetidos. Agrupa las partículas habituales como «de la» y
+«del». Si la cuenta carece del campo de apellidos, usa la penúltima parte
+del nombre completo o la última cuando solo hay dos partes. Esta convención
+puede fallar con nombres antiguos ambiguos. Sigue disponible la consulta por código.
+
+Con coincidencia, devuelve `nombre`, `dniEnmascarado` (solo cuatro dígitos
+visibles) y las `constancias` de cursos emitidas, de la más reciente a la
+más antigua. Cada fila contiene `codigo`, `curso`, `horasLectivas`, `emitidoEn`
+y `estado`. Se conservan los datos de emisión o, para documentos históricos
+sin instantánea, los del curso. El detalle usa `GET /api/certificados/:codigo`
+y conserva los estados `VALIDO`, `ANULADO` y `REEMPLAZADO`.
+
+| HTTP | Resultado |
+|---|---|
+| 404 | `CONSTANCIAS_NO_ENCONTRADAS` para DNI desconocido, apellido incorrecto o ausencia de constancias. |
+| 422 | `VALIDACION` con los campos incorrectos. |
+| 429 | `DEMASIADAS_CONSULTAS` con `Retry-After` en segundos. Redis limita a cinco peticiones por IP en 60 segundos desde la primera, incluidos aciertos y errores. El límite es independiente de la consulta por código. |
+
+Ver [ejemplo de petición y respuesta](esp/contratoSprint5Frontend.md#hu-61--constancias-por-dni-scrum-279).
+
 ### HU-34 · Horas acumuladas
 
 El historial devuelve `horasAcumuladas: { total, porAnio: [{ anio, horas }] }` y
@@ -322,6 +379,41 @@ El historial devuelve `horasAcumuladas: { total, porAnio: [{ anio, horas }] }` y
 documento (o las horas del curso para certificados históricos sin instantánea).
 El año de emisión corresponde a `America/Lima`. El filtro anual se aplica en la
 interfaz; el PDF contiene el total y todos los años. Ver [HU-34](esp/horasAcumuladas.md).
+
+# HU-65 — Cierre de inscripciones e inscripción tardía
+
+Aplicar la migración `0066-inscripcionTardia.sql`. En la interfaz se usa la hora
+de Lima. La API recibe una fecha y hora ISO con zona o `null`. El instante de
+cierre ya queda fuera de plazo. Si falta la fecha explícita se toma el inicio
+de la primera sesión programada, incluso tras reprogramar o cancelar sesiones.
+Sin fecha ni sesiones se admite la inscripción directa.
+
+| Ruta | Acceso y contrato |
+| --- | --- |
+| `POST /api/cursos` | ADMIN puede incluir `cierreInscripciones` al crear el curso. |
+| `PUT /api/cursos/:id` | ADMIN envía solo `{ cierreInscripciones }` en borrador o publicado. Con `null` vuelve al cierre automático. Devuelve el detalle. |
+| `GET /api/cursos/:id` | El detalle privado incluye `cierreConfigurado`, `cierreInscripciones` efectivo e `inscripcionesCerradas`. Desde el cierre incluye `instructorContacto` con `correo` y `celular`. |
+| `POST /api/cursos/:id/inscribirme` | Una nueva alta fuera de plazo devuelve 409 `INSCRIPCIONES_CERRADAS`. Se conserva la consulta idempotente del alta vigente. |
+| `GET /api/cursos/:id/inscripcion-tardia?dni=12345678` | DNI exacto de ocho dígitos. Devuelve `id`, `nombre`, `dniParcial`, `habilitado`, `inscrito` y `faltasAnteriores`. |
+| `POST /api/cursos/:id/inscripcion-tardia` | Recibe `{ agremiadoId, motivo }`. Devuelve 201 con `estado` igual a `EN_CURSO` o `PENDIENTE_PAGO`. |
+| `POST /api/cursos/:id/inscripcion-tardia/justificaciones` | Recibe `{ agremiadoId, claseId, motivo }` y devuelve 201 con `estado` igual a `JUSTIFICADA`. |
+
+Solo el instructor asignado y ADMIN acceden a las rutas de inscripción tardía.
+La búsqueda y el alta requieren un curso publicado con inscripciones cerradas.
+Los identificadores son cadenas de dígitos. El motivo debe tener entre 1 y
+500 caracteres tras quitar espacios exteriores. La transacción registra el intento,
+autor, fecha, motivo y sobrecupo en `inscripcionesTardias`. Solo ADMIN puede
+superar el aforo. Se comprueban padrón y vínculo, curso previo, convocatoria y
+reglas de cobro. Si venció el plazo de pago se debe reabrir por HU-60. En pago
+previo la orden pertenece al colegiado y el correo se encola al confirmar su pago.
+
+Las sesiones anteriores al alta sin asistencia cuentan como faltas. El instructor
+puede justificarlas hasta 48 horas después del fin de la sesión. Después solo
+puede hacerlo ADMIN. La evaluación del curso bloquea los cambios. Se registran
+autor, fecha, IP y motivo. El campo opcional `justificacionesMaximas` de
+`PUT /api/cursos/:id/requisitos/configuracion` admite de 0 a 20, con valor inicial 1.
+Solo las primeras faltas justificadas en orden de sesión hasta ese tope se
+excluyen del denominador. Ninguna agrega horas ni presencias.
 
 # HU-53 — Cobro de cursos
 
@@ -339,6 +431,35 @@ El detalle privado aporta `miInscripcion` (condiciones aceptadas, obligación y
 entrega) y `accesoContenido`; sin derecho vigente devuelve módulos vacíos y
 rechaza el acceso directo al PDF. Los datos de inscripción/pago no salen en el
 catálogo público. CANCELADA indica la reserva vencida, no una deuda pagada.
+
+## HU-60 — Plazo de pago y reapertura
+
+Tras aplicar `0065-plazoPago.sql`, `POST /api/cursos` admite `limitePago` opcional
+(ISO 8601 futuro con zona, p. ej. `2032-01-14T23:30:00-05:00`) para pago `PREVIO`
+con sesiones. Los grabados admiten nuevas reservas en cualquier momento mientras
+estén publicados y disponibles. Cada reserva conserva su plazo individual.
+La lista y el detalle devuelven `plazoPago` nulo si no hay cierre general, o
+`{ limite, cerrado, cupoLiberado }`. Solo el detalle personal indica si se perdió el cupo.
+
+| Ruta de ADMIN | Cuerpo | Efecto |
+| --- | --- | --- |
+| `PUT /api/cursos/:id/plazo-pago` | `{ limite }` | Fija una fecha futura o quita el límite con `null` mientras el pago esté abierto. |
+| `POST /api/cursos/:id/reabrir-pago` | `{ limite, cuposAdicionales }` | Reabre un pago cerrado con fecha futura y agrega de 0 a 1000 cupos en una sola transacción. |
+
+Ambas rutas devuelven el curso actualizado. Un plazo inválido devuelve 422.
+Una inscripción nueva con pago cerrado devuelve 409 `PAGO_CERRADO`. Reabrir dos
+veces devuelve 409 `PAGO_NO_CERRADO` en la segunda solicitud. Ver el
+[contrato completo](esp/contratoSprint5Frontend.md#hu-60--fecha-límite-de-pago-scrum-270).
+
+La reserva vence al llegar el primero de los dos plazos. Editar el cierre recalcula
+las órdenes vigentes, con el vencimiento más próximo de todos los cursos de un paquete.
+La reserva impaga libera el cupo. Tras reabrir, el docente vuelve a inscribirse y
+recibe otra orden. Una transferencia declarada antes del vencimiento conserva el
+cupo durante la revisión. Al aprobarla se habilita el acceso y se encola una sola
+confirmación de inscripción, incluso si la revisión terminó después del cierre.
+Los pagos tardíos siguen el flujo de conciliación.
+
+## Operaciones de pago
 
 | Método/ruta | Actor | Cuerpo/resultado |
 | --- | --- | --- |
@@ -470,7 +591,7 @@ repetido conserva los datos originales y rechaza cambios en importe/fecha.
 Operación, configuración, retención y publicación manual:
 [Pago por transferencia y efectivo](esp/pagosTransferenciaEfectivo.md).
 
-## HU-26 — Sesiones virtuales seguras
+## HU-26 y HU-64 — Sesiones virtuales seguras
 
 Las rutas de reuniones existentes se describen en [reuniones.md](reuniones.md).
 Cambios y rutas nuevas:
@@ -479,17 +600,73 @@ Cambios y rutas nuevas:
 | --- | --- | --- |
 | POST /api/reuniones | ADMIN o INSTRUCTOR asignado a la sesión | 201. Otro instructor o colegiado: 403. La pantalla queda restringida por defecto y el mínimo de asistencia en 70 % |
 | PATCH /api/reuniones/:id/politicas | ADMIN o INSTRUCTOR asignado | `{camaraPermitida,microfonoPermitido,pantallaPermitida,manoPermitida,porcentajeMinimo:1..100,grabacionPrevista}` estricto; 200 con la reunión. 409 si está cancelada o finalizada, o si cambia `grabacionPrevista` después de iniciar. Deja de responder 422 a las restricciones |
-| POST /api/reuniones/:id/credencial | Instructor, ADMIN o inscrito con acceso | Cuerpo opcional `{aceptaGrabacion?:boolean}`. El token del colegiado lleva `context.user.lobby=true` (sala de espera). Con grabación prevista, 422 `AVISO_GRABACION_PENDIENTE` hasta aceptar; la aceptación se registra con fecha |
-| POST /api/reuniones/:id/participantes/:usuario/retirar | ADMIN o INSTRUCTOR asignado | 200 `{accesoRevocado:true}`; registra `retiradoEn`. La sala del moderador cierra las conexiones activas |
+| POST /api/reuniones/:id/credencial | Instructor, ADMIN o inscrito con acceso | Cuerpo opcional `{aceptaGrabacion?:boolean}`. El inscrito lleva `context.user.lobby=true` solo en modo `TODOS`. Los anfitriones entran directamente. Con grabación prevista, 422 `AVISO_GRABACION_PENDIENTE` hasta aceptar; la aceptación se registra con fecha |
+| POST /api/reuniones/:id/participantes/:usuario/retirar | ADMIN o INSTRUCTOR asignado | 200 `{accesoRevocado:true}` para una cuenta inscrita o un identificador `invitado-<uuid>` de esta reunión. La sala del moderador cierra las conexiones activas |
 | POST /api/reuniones/:id/finalizar | ADMIN o INSTRUCTOR asignado | Fija `finalizadaEn`, cierra conexiones abiertas y registra la asistencia virtual en la misma transacción |
 | GET /api/reuniones/:id/asistencia | ADMIN o INSTRUCTOR asignado | 409 antes de finalizar. 200 `{porcentajeMinimo,iniciadaEn,finalizadaEn,resultados:[{usuarioIdentificador,nombre,segundosConectados,porcentaje,cuenta,expulsado}]}` |
+| PUT /api/reuniones/:id/sala-espera | ADMIN o instructor asignado | Reunión programada o iniciada. Recibe y devuelve `{modo}` con `INVITADOS` o `TODOS`. 422 con un modo inválido |
+| POST /api/reuniones/:id/invitaciones | ADMIN o instructor asignado | 201 `{codigo}` para un único canje. 409 con la sala cerrada |
+| GET /api/publico/invitaciones/:codigo | Público | `{titulo,sesion,inicioProgramado,grabacionPrevista}`. Consultar el enlace no lo consume |
+| POST /api/publico/invitaciones/:codigo/credencial | Público | `{nombre,aceptaGrabacion?}`, nombre de 3 a 120 caracteres. Devuelve la credencial de sala más `identificador` y `politicas`. 409 antes de iniciar, 422 si falta aceptar una grabación prevista |
+| POST /api/jitsi/events/acceso | Prosody con el mismo Bearer de eventos | `{sala,id,conexion}` tras verificar el JWT. 200 `{espera:boolean}` o 403 al perder acceso, cambiar la conexión del invitado o cerrar la sala |
 | POST /api/jitsi/events/occupant/joined, /occupant/left, /room/created, /room/destroyed | Prosody (`event_sync`), sin sesión de usuario | `Authorization: Bearer <jitsiEventosSecreto>`; 401 si no coincide, 503 sin secreto configurado, 422 con cuerpo inválido. Cuerpo máximo 16 KiB. Idempotente por reunión y `occupant_jid`; ignora salas desconocidas o no iniciadas |
 
-`GET /api/reuniones/:id` añade `manoPermitida`, `porcentajeMinimo`,
+Las dos rutas públicas comparten un límite de 60 solicitudes por minuto por IP.
+Los enlaces desconocidos, usados, cancelados o finalizados responden 404
+`INVITACION_NO_VALIDA`. El canje devuelve un JWT con `lobby=true` y
+`moderator=false`. Los eventos de `invitado-<uuid>` se aceptan sin registrar
+tiempo ni generar asistencia o constancias.
+
+`GET /api/reuniones/:id` añade `salaEspera` (por defecto `INVITADOS`), `manoPermitida`, `porcentajeMinimo`,
 `grabacionPrevista`, `iniciadaEn` y `finalizadaEn`. Una asistencia virtual que alcanza
 el mínimo se guarda en `attendances` con `origen='VIRTUAL'` y cuenta para el 80 %
 del certificado; una asistencia QR previa se conserva. Detalle y evidencia:
 [sesiones virtuales seguras](esp/sesionesVirtuales.md).
+
+## HU-66 — Grabaciones de las sesiones
+
+Aplica `0070-grabacionesSesion.sql`. La interfaz está activa por defecto.
+`VITE_GRABACIONES=false` permite mantener un servidor anterior. La clave de
+servidor `youtubeClaveApi` de HU-37 habilita la comprobación de YouTube.
+Los enlaces de Drive no requieren esa clave.
+
+| Ruta bajo `/api` | Resultado |
+| --- | --- |
+| GET `/cursos/:id/grabaciones` | Curso, `puedeGestionar`, `disponibles`, `disponiblesHasta` (fecha de Lima), `venceEn` (instante ISO) y `grabaciones` |
+| PUT `/cursos/:id/sesiones/:sesionId/grabacion` | Recibe `{url}` y devuelve la fila guardada. Una grabación por sesión |
+| DELETE `/cursos/:id/sesiones/:sesionId/grabacion` | Retira el enlace y responde 204 |
+
+Se admiten cursos publicados o cerrados con sesiones presenciales, virtuales
+o híbridas. El administrador y el instructor asignado gestionan las sesiones
+al finalizar el horario en Lima. Se omiten las canceladas. El colegiado
+necesita inscripción confirmada con acceso al contenido. Las respuestas son
+privadas y usan `no-store`. No se genera asistencia ni progreso por reproducir.
+
+Cada fila incluye `sesionId`, `sesion` («Sesión N · Tema» en orden de fecha,
+hora e identificador), `fecha`, `puedeGestionar`, `url` y `duracionMinutos`.
+Sin publicación el enlace y la duración son nulos. Tres meses calendario
+después de `cerradoEn`, el listado devuelve `disponibles: false`, el límite
+y una lista vacía. El plazo controla la visibilidad en la plataforma.
+Los permisos del archivo externo se administran en su proveedor.
+
+- YouTube admite enlaces HTTPS individuales de `youtu.be` o `/watch?v=…`.
+  Se comprueba el video antes de guardar y se redondea su duración al minuto
+  superior. Las grabaciones admiten videos públicos o no listados insertables
+  siguiendo las demás comprobaciones de HU-37. Las lecciones siguen requiriendo
+  videos no listados. El proceso de revisión diaria actualiza la duración
+  y deja de servir al colegiado los videos no disponibles o sin verificación
+  vigente en los últimos 30 días.
+- Drive admite enlaces HTTPS de archivo de `drive.google.com` en
+  `/file/d/{id}`, `/view` o `/preview` como sufijos y `/open?id={id}`.
+  Se valida el formato y se recuerda restringir el acceso. La duración es
+  nula y la aplicación no solicita acceso al archivo privado.
+- Se devuelve 403 sin permiso, 404 si la sesión no pertenece al curso,
+  409 antes del fin o al vencer el plazo, 422 `ENLACE_NO_VALIDO` ante
+  enlaces o videos inválidos y 503 `YOUTUBE_NO_DISPONIBLE` si falla la consulta.
+  Un fallo mantiene intacta la grabación previa.
+- `cambiosGrabacion` registra curso, sesión, autor, fecha y acción sin enlaces.
+  La publicación crea un aviso por inscripción confirmada en la misma
+  transacción. Repetir el enlace, reemplazarlo o retirarlo no duplica el aviso.
 
 ## HU-36 — Modalidad por sesión y cursos híbridos
 
@@ -505,8 +682,92 @@ del certificado; una asistencia QR previa se conserva. Detalle y evidencia:
 | Cierre y constancias | Cursos `PRESENCIAL`, `VIRTUAL` e `HIBRIDA`; `GRABADO` → 409 `CURSO_GRABADO` |
 
 Las respuestas de clases añaden `modalidad`. El backend no tiene edición general del curso
-(`PUT /api/cursos/:id` sigue pendiente): la modalidad planificada se fija al crear; la demo
+y la modalidad planificada se fija al crear. La demo
 rechaza con 422 `MODALIDAD_CALCULADA` cambiarla a mano cuando hay sesiones programadas.
+
+## HU-62 — Asistencia de la sesión
+
+Usa la migración `0068-asistenciaSesion.sql`. La interfaz se activa por defecto.
+Para usar la lista anterior con un servidor antiguo, configura
+`VITE_ASISTENCIA_SESION=false` antes del build manual.
+
+Las rutas de sesión usan la base `/api/clases/:id/asistencia`. El administrador
+y el instructor de la sesión pueden consultarlas. Delegar la puerta no concede
+permisos para corregir, pasar lista ni ver sustentos.
+
+| Método y sufijo | Entrada o resultado |
+| --- | --- |
+| GET `/sesion` | Modo, permisos de edición, bloqueo y registros con conexión, evidencia y estado |
+| PUT `/modo` | `{modo, motivo?}` con `AUTOMATICA` (inicial) o `MANUAL` |
+| PATCH `/registros/:participanteId` | `{estado, motivo, tipoJustificacion?, sustento?, confirmarSinEvidencia?}` |
+| PUT `/manual` | `{registros: [...]}` con los mismos campos y `participanteId`. Motivo opcional dentro del plazo |
+| GET `/registros/:participanteId/historial` | Cambios del más reciente al más antiguo con estados, motivo, autor, fecha, IP y `sustentoId` si sigue disponible |
+| GET `/registros/:participanteId/sustentos/:cambioId` | Descarga privada del archivo de ese cambio |
+| GET `/exportar/:formato` | PDF o XLSX de la sesión |
+
+Las escrituras devuelven la lista actualizada. El lote manual es atómico y admite
+un registro por inscrito. Los estados son `PRESENTE`, `AUSENTE` y `JUSTIFICADA`.
+Una justificación exige `PERMISO_PREVIO` o `JUSTIFICACION_POSTERIOR`. El sustento
+opcional usa `{archivo, contenidoBase64}` sin prefijo de URL de datos. Se valida
+el formato PDF, PNG o JPEG y el tamaño decodificado de hasta 5 MiB por archivo y
+20 MiB por lote. Se deniega la descarga a los tres meses calendario del cierre
+del curso en Lima. El servidor purga los archivos vencidos al iniciar y cada hora.
+
+- Sin conexión ni QR se exige `confirmarSinEvidencia: true` para registrar presencia.
+  El administrador ve el aviso en la lista y en el reporte.
+- En modo manual las marcas automáticas quedan como referencia. La última decisión
+  explícita prevalece al cambiar de modo. El primer pase manual se registra con
+  motivo «Registro manual» si se omite. Una corrección automática exige motivo.
+- Desde las 48 horas del fin programado en Lima solo edita el administrador con
+  motivo. Emitir una constancia bloquea los cambios de todo el curso, incluso
+  si luego se anula. Se conservan la marca original y una bitácora de solo inserción.
+- Errores relevantes incluyen 403 por falta de permiso, 404 por inscripción o archivo
+  inexistente, 409 por bloqueo, modo incompatible o confirmación pendiente y 422 por
+  validación. Todas las respuestas usan `Cache-Control: private, no-store`.
+
+Otras consultas bajo `/api` emplean estos contratos.
+
+| Método y ruta | Acceso y resultado |
+| --- | --- |
+| GET `/admin/reportes/asistencia-sesiones?filtro=TODAS` | Administrador. Admite también `MANUAL` o `CORREGIDAS`. Cuenta inscritos distintos corregidos y presentes sin evidencia. Se destaca una proporción estrictamente mayor al 30 % |
+| GET `/cursos/:id/mi-asistencia/detalle` | Colegiado inscrito. Sesiones iniciadas, estado, motivo, porcentaje y tope. Sin IP ni adjuntos |
+| GET `/cursos/:id/asistencia/planilla/:formato` | Administrador o instructor del curso. Al igual que en la sesión, `pdf` y `xlsx` enmascaran el DNI y marcan con asterisco las correcciones y justificaciones |
+
+El tope de `justificacionesMaximas` en Requisitos del curso (0 a 20, inicialmente
+1) se comparte con HU-65. Las justificadas se excluyen por orden de sesión hasta
+ese límite. El excedente cuenta como falta. El historial descuenta de las horas
+del certificado válido los minutos programados de todas las sesiones justificadas
+del curso, con mínimo cero. El documento emitido conserva sus horas lectivas.
+
+## HU-63 — Descargas de asistencia
+
+Aplica `0069-descargasAsistencia.sql` después de HU-62. Las dos rutas aceptan
+`xlsx` y `pdf`. El administrador puede descargar cualquier archivo. Para el
+instructor se comprueba la asignación de la sesión o del curso por separado.
+La delegación de puerta no concede permisos de descarga.
+
+| Ruta GET bajo `/api` | Archivo y contenido |
+| --- | --- |
+| `/clases/:id/asistencia/exportar/:formato` | `asistencia-{id}.{formato}` con inscrito, DNI parcial, estado, hora en Lima y medio |
+| `/cursos/:id/asistencia/planilla/:formato` | `planilla-{id}.{formato}` con una fila por inscrito, una columna por sesión y porcentaje |
+
+En modo automático, las correcciones conservan la hora y el medio de la marca
+original (QR en el aula, QR o DNI en la puerta, sala virtual). Para el pase
+manual o una decisión sin marca previa se informa «Manual» con la hora de la
+decisión. Una ausencia sin registro aparece sin hora ni medio.
+
+La planilla usa las sesiones programadas del curso, incluidas las futuras y
+excluidas las canceladas, igual que los requisitos de asistencia. Indica P, A o J
+y aplica el tope de HU-62 al denominador. Sin sesiones computables se muestra
+0 %. Ambos archivos señalan con `*` las correcciones y justificaciones. Solo
+incluyen los últimos cuatro dígitos del DNI y omiten motivos y sustentos.
+
+El encabezado identifica el curso, la sesión o periodo y la descarga en hora
+de Lima. Antes de enviar el archivo se guarda su nombre, usuario y fecha en
+`descargasAsistencia`. La auditoría acredita la generación en el servidor.
+Con permisos insuficientes se devuelve 403, con formato inválido 422 y sin
+inscritos o sesiones programadas 409 `SIN_REGISTROS`. En esos casos no se
+genera ni se registra un archivo.
 
 ## HU-39 — QR personal y asistencia en la puerta
 
@@ -628,8 +889,7 @@ La sala (`/reuniones/:identificador`) usa las rutas de HU-26 ya existentes. Camb
 | `POST /api/reuniones/:id/credencial` | Para quien no está inscrito o no tiene acceso, responder `403` (o `404` si la reunión no existe): el frontend muestra «No puedes entrar a esta sala» |
 | `PATCH /api/reuniones/:id/politicas` | El interruptor «Levantar la mano» del panel de permisos lo usa en plena sesión con `manoPermitida`; debe aceptarse con la reunión `iniciada` |
 
-Lo resuelve el frontend con Jitsi, sin backend: admitir y rechazar desde la sala de espera,
-«Admitir a todos» (solo inscritos vigentes), silenciar a una persona o a todos, «Dar la palabra»
+La sala usa Jitsi para admitir o rechazar solicitudes. Al rechazar un invitado también revoca su acceso en la API. Ofrece «Admitir inscritos» solo para inscritos vigentes, silenciar a una persona o a todos, «Dar la palabra»
 (moderación de audio), y los permisos de pantalla, micrófono y cámara en la llamada.
 Al ser retirado (`KICKED`) o no admitido, el colegiado ve su pantalla final.
 
@@ -660,7 +920,7 @@ si falta se usa `costo`), `modalidadCobro`, `plazoPagoMinutos`, `versionCobro` y
 
 - El backend real guarda `precioGeneral` en `POST /api/cursos` y
   `PATCH /api/cursos/:id/cobro`. El formulario de creación envía ambos importes,
-  incluso cuando coinciden. `PUT /api/cursos/:id` sigue siendo parte de la simulación.
+  incluso cuando coinciden. La edición de importes por `PUT /api/cursos/:id` solo está en la simulación.
   En el catálogo real, `null` indica que la tarifa general está por configurar.
 - `GET /api/cursos/:id` añade `miPrecio` para el agremiado:
   `{ tipo: "COLEGIADO"|"GENERAL", importe, dniParcial: "•••• 5678"|null, enPadron }`.
@@ -722,6 +982,7 @@ La lectura y los identificadores que no correspondan son nulos.
 |---|---|
 | `inscripcion` | Curso confirmado |
 | `inscripcionClase`, `sesionModificada`, `sesionCancelada` | Detalle de la clase |
+| `grabacion` | Apartado Grabaciones del curso, sin URL externa en el aviso |
 | `reserva`, `pago`, `rechazo` | Pago del curso |
 | `conciliacion` | Estado del curso, sin dar por confirmada la inscripción |
 | `certificado`, `correccion` | Mis certificados |
@@ -964,8 +1225,9 @@ devuelve 404. Véanse las [reglas de cálculo y fechas](esp/sprints/reportes/hu-
 | --- | --- | --- |
 | `POST /api/auth/recuperar` | Público | `email`. Responde 202 con cuerpo vacío. Envía el enlace a una cuenta activa recuperable si el SMTP está disponible. |
 | `POST /api/auth/recuperar/confirmar` | Público | `token`, `password`. Devuelve el ID del titular e invalida las sesiones previas. |
-| `GET /api/perfil` | Autenticado | Nombre, DNI, correo, celular e indicador de contraseña local del titular. |
+| `GET /api/perfil` | Autenticado | Nombre, DNI, correo, celular, indicador de contraseña local y formación registrada del titular. |
 | `PATCH /api/perfil` | Autenticado | `celular` de nueve dígitos que empieza con 9. Devuelve el perfil actualizado. |
+| `PATCH /api/perfil/academico` | AGREMIADO | Sustituye la formación propia de HU-59 y devuelve el perfil actualizado. |
 | `POST /api/perfil/correo` | Autenticado | `email` nuevo y `password` actual si la cuenta tiene contraseña. Responde 202. |
 | `POST /api/perfil/correo/confirmar` | Público | `token` del buzón nuevo. Devuelve el ID del titular e invalida las sesiones previas. |
 

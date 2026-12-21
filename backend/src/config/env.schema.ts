@@ -46,6 +46,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(8080),
   HOST: z.string().default("0.0.0.0"),
   FRONTEND_URL: z.string().url().default("http://localhost:5173"),
+  carpetaFirmaDecano: z.string().trim().optional(),
   proxyHttpsConfiable: z.preprocess(valor => valor === "" ? undefined : valor, z.union([z.ipv4(), z.ipv6()]).optional()),
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])

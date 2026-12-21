@@ -33,12 +33,15 @@ it.each(['clásico', 'Google'])('registro %s exige aceptar de nuevo tras un camb
     </MemoryRouter></QueryClientProvider>))
     await vi.waitFor(() => act(() => expect(campo('revisionLegal').value).toBe(anterior)))
     await act(async () => {
-      for (const [nombre, valor] of Object.entries({ dni: '00005701', nombres: 'Ana', apellidos: 'Prueba', celular: '987654321', ...acceso })) {
+      for (const [nombre, valor] of Object.entries({ dni: '00005701', nombres: 'Ana', apellidos: 'Prueba', celular: '987654321', especialidad: 'Historia', ...acceso })) {
         const entrada = campo(nombre)
         // El setter nativo permite a React detectar la edición al recibir el evento.
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(entrada, valor)
         entrada.dispatchEvent(new Event('input', { bubbles: true }))
       }
+      const grado = contenedor.querySelector<HTMLSelectElement>('select[name="gradoAcademico"]')!
+      grado.value = 'MAESTRIA'
+      grado.dispatchEvent(new Event('change', { bubbles: true }))
       campo('aceptaTerminos').click()
     })
     await enviar()
@@ -56,7 +59,10 @@ it.each(['clásico', 'Google'])('registro %s exige aceptar de nuevo tras un camb
     expect(crear).toHaveBeenCalledTimes(1)
     await act(async () => { campo('aceptaTerminos').click(); campo('aceptaPrivacidad').click() })
     await enviar()
-    expect(crear).toHaveBeenLastCalledWith(expect.objectContaining({ revisionLegal: nueva, aceptaTerminos: true, aceptaPrivacidad: true }))
+    expect(crear).toHaveBeenLastCalledWith(expect.objectContaining({
+      revisionLegal: nueva, aceptaTerminos: true, aceptaPrivacidad: true,
+      gradoAcademico: 'MAESTRIA', especialidad: 'Historia', tieneTitulo: false,
+    }))
   } finally {
     await act(() => raiz.unmount())
     contenedor.remove()

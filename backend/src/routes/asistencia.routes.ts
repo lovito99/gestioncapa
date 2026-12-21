@@ -1,3 +1,9 @@
+import { asistenciaSesionController } from "../controllers/asistencia/asistenciaSesionController.js";
+import { crearAsistenciaSesionService } from "../services/asistencia/asistenciaSesionService.js";
+import { asistenciaSesionRepository } from "../repositories/asistencia/asistenciaSesionRepository.js";
+import { planillaAsistenciaRepository } from "../repositories/asistencia/planillaAsistenciaRepository.js";
+import { crearPlanillaAsistenciaService } from "../services/asistencia/planillaAsistenciaService.js";
+import { planillaAsistencia } from "../providers/asistencia/planillaAsistencia.js";
 import { env } from "../config/env.js";
 import { pool } from "../shared/database.js";
 import { reloj, verificarTokenQr } from "../services/qr/qrToken.js";
@@ -28,4 +34,9 @@ export const credencialAsistenciaRoutes = credencialAsistenciaController(
 export const asistenciaPuertaRoutes = asistenciaPuertaController(
   crearAsistenciaPuertaService(asistenciaPuertaRepository, env.QR_SECRET),
   (usuarioId) => limitarBusquedaDni(env.DB_NAME, usuarioId)
+);
+
+export const asistenciaSesionRoutes = asistenciaSesionController(
+  crearAsistenciaSesionService(asistenciaSesionRepository),
+  crearPlanillaAsistenciaService(planillaAsistenciaRepository, planillaAsistencia)
 );

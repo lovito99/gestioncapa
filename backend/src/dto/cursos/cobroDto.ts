@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { modalidadesCobro, tiposPrecio } from '../../entities/cursos/curso.js';
 
+export const limitePago = z.iso.datetime({ offset: true, error: 'Indica una fecha y hora con zona horaria.' })
+  .refine(valor => Date.parse(valor) > Date.now(), 'La fecha límite debe ser posterior a este momento.');
+export const definirPlazoPago = z.strictObject({ limite: limitePago.nullable() });
+export const reabrirPago = z.strictObject({
+  limite: limitePago,
+  cuposAdicionales: z.int('Ingresa un número entero de cupos.').min(0, 'Ingresa al menos cero cupos.').max(1000, 'El máximo es 1000 cupos adicionales.'),
+});
+
 const costo = z.number().finite().min(0).max(9999999999.99).multipleOf(0.01);
 export const camposCobro = {
   modalidadCobro: z.enum(modalidadesCobro),

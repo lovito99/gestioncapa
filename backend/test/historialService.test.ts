@@ -73,3 +73,22 @@ describe("T-26 historial: composición", () => {
     assert.deepEqual(await servicio().listarColegiados(admin), [{ id: "20", nombre: "María", dniEnmascarado: "****1234" }]);
   });
 });
+
+test("HU-62: toda justificación descuenta su duración de las horas acumuladas sin alterar el certificado", async () => {
+  const repositorio = repositorioFalso();
+  const [modelo] = await repositorio.sesiones("20", ["5"]);
+  const justificadas = [false, true].map((contabiliza, indice) => ({
+    ...modelo!, id: String(indice + 2), estado: "JUSTIFICADA" as const, horaFin: "09:20", contabiliza,
+    corregida: true, motivo: "Permiso por comisión"
+  }));
+  repositorio.enLecturaConsistente = trabajo => trabajo({
+    ...repositorio, sesiones: async () => [modelo!, ...justificadas, { ...justificadas[0]!, id: "4", cursoId: "6" }]
+  });
+  const historial = await crearHistorialService({ repositorio }).obtener(maria, "20");
+  assert.deepEqual(historial.horasAcumuladas, { total: 7.33, porAnio: [{ anio: "2026", horas: 7.33 }] });
+  assert.equal(historial.cursos[0]!.certificados[0]!.horasLectivas, 10);
+  assert.deepEqual(historial.cursos[0]!.asistencia, { presentes: 1, realizadas: 2, porcentaje: 50 });
+  justificadas[0]!.horaFin = "20:00";
+  const sinHoras = await crearHistorialService({ repositorio }).obtener(maria, "20");
+  assert.equal(sinHoras.horasAcumuladas.total, 0);
+});

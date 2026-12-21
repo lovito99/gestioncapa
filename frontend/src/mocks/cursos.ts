@@ -1,3 +1,4 @@
+import { aIsoLima } from '@/lib/plazoPago'
 import { rechazoLegalDemo } from './legal'
 import { avisar } from './avisos'
 import { categoriasCatalogo, CATEGORIAS_CURSO } from '@/servicios/cursos'
@@ -25,6 +26,7 @@ const padronColegiados = new Set(Object.values(dniPorUsuario))
 const modalidadCobroDe = (c: Pick<DetalleCurso, 'modalidadCobro' | 'costo'>): ModalidadCobro => c.modalidadCobro ?? (c.costo === 0 ? 'GRATUITO' : 'PREVIO')
 // «Didáctica y evaluación» reproduce el ejemplo del Figma (2.4): 6 inscritos y 4 sesiones ya dictadas
 export const inscripcionesCursosDemo = new Map<string, Set<string>>(cursosSimulados.map(c => [c.id, new Set(c.titulo.includes('Seguridad y primeros') ? ['p-1','p-7'] : c.titulo.includes('Didáctica') ? ['p-1','p-2','p-3','p-4','p-5','p-6'] : c.titulo.includes('cupos agotados') ? ['p-7'] : [])]))
+export const cierresDemo = new Map<string, Date>()
 export const fechasInscripcionDemo = new Map<string, Map<string, Date>>()
 
 const diaRelativo = (dias: number) => new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10)
@@ -78,6 +80,24 @@ function registrarFechaInscripcion(cursoId: string, usuarioId: string) {
   fechasInscripcionDemo.set(cursoId, fechas)
 }
 
+/** La reserva y los avisos se generan a nombre del colegiado en ambas vías de inscripción. */
+export function registrarAltaDemo(curso: DetalleCurso, usuarioId: string, importe = curso.costo) {
+  const inscritos = inscripcionesCursosDemo.get(curso.id) ?? new Set<string>()
+  inscripcionesCursosDemo.set(curso.id, inscritos.add(usuarioId))
+  if (curso.id === idCursoAulaDemo && avanceAulaDemo(usuarioId) === undefined) guardarAvanceAulaDemo(usuarioId, 0)
+  registrarFechaInscripcion(curso.id, usuarioId)
+  const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
+  const estado = pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO'
+  avisar(usuarioId, pagoPrevio ? 'reserva' : 'inscripcion', curso.titulo, curso.id)
+  estadosInscripcionDemo.set(`${curso.id}:${usuarioId}`, estado)
+  cuposLiberados.delete(`${curso.id}:${usuarioId}`)
+  if (pagoPrevio) {
+    const pago = crearPago({ cursoId: curso.id, cursoTitulo: curso.titulo, usuarioId, importeCentimos: Math.round(importe * 100), plazoMinutos: curso.plazoPagoMinutos ?? 4320 })
+    pago.venceEn = vencimientoMasProximo(pago.venceEn, limitesPago.get(curso.id))
+  }
+  return estado
+}
+
 /** HU-60: al vencer la fecha límite se liberan los cupos sin pago ni transferencia en revisión. */
 function liberarVencidos(curso: DetalleCurso) {
   if (!pagoCerrado(curso.id)) return
@@ -95,7 +115,15 @@ function liberarVencidos(curso: DetalleCurso) {
 
 const fechaLimite = z.iso.datetime({ offset: true }).refine(v => Date.parse(v) > Date.now())
 
-const inscripcionesCerradas = (curso: DetalleCurso) => Boolean(curso.cierreInscripciones && new Date(curso.cierreInscripciones) < new Date())
+function cierreEfectivo(curso: DetalleCurso) {
+  if (curso.cierreInscripciones) return curso.cierreInscripciones
+  const primera = sesionesDe(curso.id).find(s => s.estado === 'PROGRAMADA')
+  return primera ? aIsoLima(primera.fecha, primera.horaInicio) : null
+}
+export function inscripcionesCerradas(curso: DetalleCurso) {
+  const cierre = cierreEfectivo(curso)
+  return !!cierre && Date.parse(cierre) <= Date.now()
+}
 
 /** Si el agremiado figura presente en una sesión de ejemplo (no son clases). */
 export const presenteEnSesionDemo = (cursoId: string, sesionId: string, agremiadoId: string) =>
@@ -111,8 +139,9 @@ function disponibilidad(curso: DetalleCurso, usuarioId?: string): DetalleCurso {
   // HU-36: `curso.modalidad` guarda la planificada; la respuesta la clasifica por sesiones.
   const modalidad = modalidadDerivada(sesiones.filter(s => s.estado === 'PROGRAMADA').map(s => s.modalidad), curso.modalidad)
   const instructor = inscripcionesCerradas(curso) ? usuarios.find(u => u.id === curso.instructorId) : null
-  return { ...curso, instructorContacto: instructor ? { correo: instructor.email, celular: instructor.celular ?? null } : null,plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
-    miInscripcion: pago ? { intentoId: pago.id, modalidadCobro: modalidadCobroDe(curso), importeCentimos: pago.importeCentimos, moneda: 'PEN', plazoPagoMinutos: curso.plazoPagoMinutos ?? null,
+  return { ...curso, cierreConfigurado: curso.cierreInscripciones ?? null, cierreInscripciones: cierreEfectivo(curso),
+    inscripcionesCerradas: inscripcionesCerradas(curso), instructorContacto: instructor ? { correo: instructor.email, celular: instructor.celular ?? null } : null,plazoPago: plazoPagoDemo(curso.id, usuarioId),modalidad,versionCobro:curso.versionCobro??1,estadoInscripcion, sesiones, cuposDisponibles: Math.max(0, curso.cupos - inscritos.size), inscrito, miPrecio: miPrecio(curso, usuarioId),
+    miInscripcion: pago ? { transferenciaEnRevision: pago.transferencias.some(t => t.estado === 'DECLARADO'), intentoId: pago.id, modalidadCobro: modalidadCobroDe(curso), importeCentimos: pago.importeCentimos, moneda: 'PEN', plazoPagoMinutos: curso.plazoPagoMinutos ?? null,
       inscritoEn: new Date().toISOString(), venceEn: pago.venceEn ?? null, pagoId: pago.id, estado: estadoInscripcion ?? 'EN_CURSO', estadoFinanciero: pago.estado === 'PAGADO' ? 'PAGADO' : 'PENDIENTE' } : null,
     accesoContenido: estadoInscripcion === 'PENDIENTE_PAGO' ? false : curso.accesoContenido }
 }
@@ -300,7 +329,7 @@ export function avisarCambioSesion(sesion: Pick<SesionCurso, 'id' | 'nombre' | '
 
 const previos = new Map<string, string>()
 
-function previoDelCurso(id: string, usuario: string) {
+export function previoDelCurso(id: string, usuario: string) {
   const previoId = previos.get(id)
   if (!previoId) return null
   const curso = cursosSimulados.find(item => item.id === previoId)!
@@ -466,7 +495,8 @@ export const handlersCursos = [
     const datos = entrada.data
     if ((datos.modalidadCobro === 'GRATUITO') !== (datos.costo === 0) || (datos.modalidadCobro === 'PREVIO') !== (datos.plazoPagoMinutos !== null)) return error(422, 'Revisa el importe y el plazo.')
     if (curso.estado === 'CERRADO' || datos.versionCobro !== (curso.versionCobro ?? 1)) return error(409, 'El curso está cerrado o sus condiciones cambiaron.')
-    Object.assign(curso, datos, { versionCobro: datos.versionCobro + 1 })
+    if (datos.modalidadCobro !== 'PREVIO') limitesPago.delete(curso.id)
+    Object.assign(curso, datos, { versionCobro: datos.versionCobro + 1, plazoPago: plazoPagoDemo(curso.id) })
     return HttpResponse.json(curso)
   }),
   http.put(`${API}/cursos/:id/plazo-pago`, async ({ request, params }) => {
@@ -483,7 +513,7 @@ export const handlersCursos = [
     else limitesPago.delete(curso.id)
     for (const usuarioId of inscripcionesCursosDemo.get(curso.id) ?? []) {
       const pago = pagoDeInscripcion(curso.id, usuarioId)
-      if (pago?.estado === 'PENDIENTE') pago.venceEn = datos.data.limite ?? pago.venceEn
+      if (pago?.estado === 'PENDIENTE') pago.venceEn = vencimientoMasProximo(pago.venceOriginal, datos.data.limite ?? undefined)
     }
     return HttpResponse.json(disponibilidad(curso, auth.usuario!.id))
   }),
@@ -547,26 +577,18 @@ export const handlersCursos = [
     }
     if (!yaInscrito && modalidadCobroDe(curso) === 'PREVIO' && pagoCerrado(curso.id)) return error(409, 'El plazo para pagar este curso ya terminó.', 'PAGO_CERRADO')
     if (!yaInscrito && inscritos.size >= curso.cupos) return error(409, 'El curso está sin cupos. Elige otra capacitación.', 'SIN_CUPOS')
-    inscritos.add(auth.usuario!.id); inscripcionesCursosDemo.set(curso.id, inscritos)
-    if (curso.id === idCursoAulaDemo && avanceAulaDemo(auth.usuario!.id) === undefined) guardarAvanceAulaDemo(auth.usuario!.id, 0)
-    if (!yaInscrito) {
-      registrarFechaInscripcion(curso.id, auth.usuario!.id)
-      const pagoPrevio = modalidadCobroDe(curso) === 'PREVIO'
-      avisar(auth.usuario.id, pagoPrevio ? 'reserva' : 'inscripcion', curso.titulo, curso.id)
-      estadosInscripcionDemo.set(`${curso.id}:${auth.usuario!.id}`, pagoPrevio ? 'PENDIENTE_PAGO' : 'EN_CURSO')
-      cuposLiberados.delete(`${curso.id}:${auth.usuario!.id}`)
-      if (pagoPrevio) {
-        const pago = crearPago({ cursoId: curso.id, cursoTitulo: curso.titulo, usuarioId: auth.usuario!.id, importeCentimos: Math.round((precio?.importe ?? curso.costo) * 100), plazoMinutos: curso.plazoPagoMinutos ?? 4320 })
-        pago.venceEn = vencimientoMasProximo(pago.venceEn, limitesPago.get(curso.id))
-      }
-    }
+    if (!yaInscrito) registrarAltaDemo(curso, auth.usuario.id, precio?.importe)
     const estado = yaInscrito && auth.usuario!.id === 'p-1' && curso.titulo === 'Demo · Seguridad y primeros auxilios' ? 'TERMINADO' : estadosInscripcionDemo.get(`${curso.id}:${auth.usuario!.id}`) ?? 'EN_CURSO'
     return HttpResponse.json({ cursoId: curso.id, estado, yaInscrito }, { status: yaInscrito ? 200 : 201 })
   }),
   http.post(`${API}/cursos`, async ({ request }) => {
     const auth = acceso(request, ['ADMIN']); if (auth.fallo) return auth.fallo
-    const { portada: entradaPortada, ...cuerpo } = await request.json() as Record<string, unknown>
+    const { portada: entradaPortada, limitePago, ...cuerpo } = await request.json() as Record<string, unknown>
     const datos = esquema.safeParse(cuerpo)
+    const limite = fechaLimite.nullish().safeParse(limitePago)
+    if (!limite.success || (limite.data && (cuerpo.modalidad === 'GRABADO' || cuerpo.modalidadCobro !== 'PREVIO'))) {
+      return errorCampos({ limitePago: 'Indica una fecha futura para un curso con sesiones y pago previo.' })
+    }
     if (!datos.success) return error(422, 'Completa los campos obligatorios: horas mayores que cero, certificado y al menos un módulo.')
     const portada = entradaPortada === undefined ? { url: null } : validarPortada(entradaPortada)
     if ('fallo' in portada) return portada.fallo
@@ -577,14 +599,22 @@ export const handlersCursos = [
     if (curso.etiquetas && !categorias.has(curso.categoria)) return error(422, 'Selecciona una categoría disponible.')
     categorias.add(curso.categoria)
     cursosSimulados.push(curso)
-    return HttpResponse.json(curso, { status: 201 })
+    if (limite.data) limitesPago.set(curso.id, limite.data)
+    return HttpResponse.json({ ...curso, plazoPago: plazoPagoDemo(curso.id) }, { status: 201 })
   }),
   http.put(`${API}/cursos/:id`, async ({ request, params }) => {
     const rol = acceso(request, ['ADMIN']); if (rol.fallo) return rol.fallo
     const auth = detalle(request, String(params.id)); if (auth.fallo) return auth.fallo
     const curso = auth.curso!
     if (curso.id === idCursoAulaDemo) return errorCursoAulaFijo()
-    const datos = esquemaEdicion.safeParse(await request.json())
+    const cuerpo = await request.json()
+    const cierre = z.strictObject({ cierreInscripciones: z.iso.datetime({ offset: true }).nullable() }).safeParse(cuerpo)
+    if (cierre.success) {
+      if (curso.estado === 'CERRADO') return error(409, 'El curso ya está cerrado.', 'CURSO_CERRADO')
+      curso.cierreInscripciones = cierre.data.cierreInscripciones
+      return HttpResponse.json(disponibilidad(curso, rol.usuario!.id))
+    }
+    const datos = esquemaEdicion.safeParse(cuerpo)
     if (!datos.success) return error(422, 'Completa los campos obligatorios: horas mayores que cero, certificado y al menos un módulo.')
     const instructor = usuarios.find(u => u.id === datos.data.instructorId && u.rol === 'INSTRUCTOR')
     if (!instructor) return error(422, 'Selecciona un instructor válido.')
@@ -724,6 +754,7 @@ export const handlersCursos = [
       emitidos++
     }
     curso.estado = 'CERRADO'
+    cierresDemo.set(curso.id, new Date())
     return HttpResponse.json({ emitidos })
   }),
   http.get(`${API}/cursos/:id/certificados`, ({ request, params }) => {

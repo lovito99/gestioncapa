@@ -11,22 +11,26 @@ define su variable al compilar el frontend:
 
 | Historia | Variable | Qué muestra |
 | --- | --- | --- |
-| HU-59 | `VITE_DATOS_ACADEMICOS=true` | Datos académicos en registro, perfil, inscritos, reportes y la pantalla de inscritos del curso |
-| HU-60 | `VITE_PLAZO_PAGO=true` | Fecha límite de pago y reapertura en la edición del curso |
-| HU-61 | `VITE_CONSTANCIAS_DNI=true` | Pestaña «Por DNI» en la consulta de constancias |
+| HU-59 | `VITE_DATOS_ACADEMICOS=true` (predeterminado) | Datos académicos en registro, perfil, inscritos, reportes y la pantalla de inscritos del curso |
+| HU-60 | `VITE_PLAZO_PAGO=true` (predeterminado) | Límite de pago en el alta y la edición, y reapertura |
+| HU-61 | `VITE_CONSTANCIAS_DNI=true` (predeterminado) | Pestaña «Por DNI» en la consulta de constancias |
 | Rediseño | `VITE_QUITAR_MATERIAL=true` | Botón «Quitar» en «Material del curso» del instructor |
 
 Todas las respuestas de error usan `{ code, message, fields? }`.
 
 ## HU-59 · Datos académicos (SCRUM-267)
 
-Campos: `gradoAcademico` (`BACHILLER`, `LICENCIATURA`, `MAESTRIA`, `DOCTORADO`; lista pendiente de
-confirmar con el CPPP), `especialidad` (1 a 100 caracteres), `tieneTitulo` (booleano) y
+Integración de SCRUM-240 disponible con la migración `0064-datosAcademicos.sql`.
+Activada por defecto. Si el frontend apunta a un backend anterior, usar
+`VITE_DATOS_ACADEMICOS=false` para conservar el formulario previo.
+La lista de grados sigue pendiente de confirmación del CPPP.
+
+Campos: `gradoAcademico` (`BACHILLER`, `LICENCIATURA`, `MAESTRIA`, `DOCTORADO`), `especialidad` (1 a 100 caracteres), `tieneTitulo` (booleano) y
 `numeroTitulo` (hasta 30; obligatorio si `tieneTitulo`, y no se envía si es falso).
 
 | Método y ruta | Permiso | Cambio |
 | --- | --- | --- |
-| `POST /auth/registro` | Pública | Acepta los cuatro campos, también en el alta con Google |
+| `POST /auth/registro` y `POST /auth/google/registrar` | Pública o intento Google válido | Ambos formularios exigen la formación. La API admite la omisión del bloque completo para clientes anteriores |
 | `GET /perfil` | Sesión | Devuelve los cuatro campos del agremiado |
 | `PATCH /perfil/academico` | `AGREMIADO` | Cuerpo con los cuatro campos. 403 otro rol; 422 con `fields` |
 | `GET /clases/:id/inscritos` | `ADMIN` | Cada persona agrega `gradoAcademico` y `especialidad` (o `null`) |
@@ -47,6 +51,10 @@ confirmar con el CPPP), `especialidad` (1 a 100 caracteres), `tieneTitulo` (bool
 ## HU-60 · Fecha límite de pago (SCRUM-270)
 
 Solo aplica a cursos con pago previo que no son grabados.
+`POST /cursos` acepta `limitePago` opcional, con fecha futura y zona horaria.
+El alta sugiere dos horas antes de la hora prevista en la fecha de inicio, en hora de Lima.
+En la edición la sugerencia usa la primera sesión programada. El administrador puede
+cambiar el valor o quitarlo antes del cierre. Ver [API](../API.md#hu-60--plazo-de-pago-y-reapertura).
 
 `GET /cursos` y `GET /cursos/:id` agregan:
 
@@ -66,12 +74,16 @@ Ambas devuelven el curso actualizado.
 Reglas:
 
 - La orden vence en el momento que llegue primero: el plazo desde la inscripción o la fecha límite.
-- Al vencer se libera el cupo de quien no pagó. Una transferencia en revisión conserva el cupo.
+- Al vencer se libera el cupo de quien no pagó. Una transferencia declarada a tiempo conserva el cupo mientras se revisa (`miInscripcion.transferenciaEnRevision`).
 - Con el pago cerrado, `POST /cursos/:id/inscribirme` responde 409 `PAGO_CERRADO`.
 - Al reabrir, quien perdió el cupo puede inscribirse otra vez y recibe una orden nueva.
-- Al aprobar una transferencia se envía el correo de confirmación.
+- Al aprobar una transferencia válida se habilita el acceso y se encola el correo de confirmación de inscripción.
 
 ## HU-61 · Constancias por DNI (SCRUM-279)
+
+Integración de SCRUM-276 disponible sin migraciones adicionales. Con una API anterior,
+usar `VITE_CONSTANCIAS_DNI=false` para conservar solo la consulta por código.
+Ver [API](../API.md#hu-61--consulta-pública-de-constancias-por-dni).
 
 `POST /publico/constancias/consulta`, pública. Va por POST para que el DNI no quede en
 direcciones ni registros de acceso.
@@ -92,9 +104,9 @@ direcciones ni registros de acceso.
 
 - `estado`: `VALIDO`, `ANULADO` o `REEMPLAZADO`.
 - El apellido se compara sin distinguir mayúsculas ni tildes.
-- 404 `CONSTANCIAS_NO_ENCONTRADAS`, idéntico si el DNI no existe o el apellido no coincide.
-- 429 `DEMASIADAS_CONSULTAS` con `Retry-After`. La simulación bloquea tras 5 fallos por minuto; el
-  límite real lo decide el backend.
+- 404 `CONSTANCIAS_NO_ENCONTRADAS`, idéntico si el DNI no existe, el apellido no coincide o no hay emisiones.
+- 429 `DEMASIADAS_CONSULTAS` con `Retry-After`. Cinco peticiones por minuto, incluidos los aciertos.
+  El servidor limita por IP y la simulación por instancia.
 - 422 `fields.dni` o `fields.primerApellido`.
 
 ## Quitar material · `DELETE /cursos/:id/modulos/:moduloId/materiales/:materialId`

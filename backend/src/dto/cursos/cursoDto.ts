@@ -1,7 +1,7 @@
 import { modalidadesCurso } from '../../entities/cursos/modalidad.js';
 import { variantesPortada, type VariantePortada } from '../../entities/cursos/portada.js';
 import { z } from 'zod';
-import { camposCobro, validarCoherenciaCobro, validarPrecioGeneral } from './cobroDto.js';
+import { limitePago, camposCobro, validarCoherenciaCobro, validarPrecioGeneral } from './cobroDto.js';
 
 const titulo = z.string({ error: 'Ingresa un título.' }).trim().min(1, 'Ingresa un título.').max(160, 'Usa como máximo 160 caracteres.');
 export const idCurso = z.string({ error: 'Selecciona un identificador válido.' }).regex(/^[1-9]\d{0,14}$/, 'Identificador no válido.');
@@ -22,7 +22,19 @@ export const nuevaCategoria = z.object({ nombre }).strict();
 export const nuevaEtiqueta = z.object({ nombre: etiqueta }).strict();
 export const clasificacionCurso = z.object({ categoria: nombre, etiquetas }).strict();
 
+export const editarCierre = z.strictObject({
+  cierreInscripciones: z.iso.datetime({ offset: true }).nullable(),
+});
+export const buscarPorDni = z.strictObject({ dni: z.string().regex(/^\d{8}$/, 'Ingresa los 8 dígitos del DNI.') });
+export const inscripcionTardia = z.strictObject({
+  agremiadoId: idCurso,
+  motivo: z.string().trim().min(1, 'Escribe el motivo.').max(500).refine(valor => !valor.includes('\0')),
+});
+export const justificarFalta = inscripcionTardia.extend({ claseId: idCurso });
+
 export const esquemaCurso = z.object({
+  cierreInscripciones: editarCierre.shape.cierreInscripciones.optional(),
+  limitePago: limitePago.nullable().optional(),
   portada: z.unknown().optional(),
   modalidadCobro: camposCobro.modalidadCobro.nullable().default(null),
   precioGeneral: camposCobro.precioGeneral,
@@ -44,6 +56,9 @@ export const esquemaCurso = z.object({
   notaMinima: z.number({ error: 'Indica una nota entre 0 y 20.' }).min(0, 'La nota mínima debe estar entre 0 y 20.').max(20, 'La nota mínima debe estar entre 0 y 20.').default(14),
   modulos: z.array(z.object({ titulo }).strict()).min(1, 'Agrega al menos un módulo.').max(100, 'El máximo es 100 módulos.'),
 }).strict().superRefine((datos, contexto) => {
+  if (datos.limitePago && (datos.modalidad === 'GRABADO' || datos.modalidadCobro !== 'PREVIO')) {
+    contexto.addIssue({ code: 'custom', path: ['limitePago'], message: 'El límite solo corresponde al pago previo de cursos con sesiones.' });
+  }
   if (datos.cupoMinimo !== null && (datos.cupoMinimo > datos.cupos || datos.modalidad === 'GRABADO')) {
     contexto.addIssue({ code: 'custom', path: ['cupoMinimo'], message: 'En cursos con sesiones, el mínimo no puede superar los cupos.' });
   }

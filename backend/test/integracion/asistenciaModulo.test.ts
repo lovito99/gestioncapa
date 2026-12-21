@@ -134,6 +134,36 @@ test("B2/B3: rotatorio, QR personal y DNI compiten por una marca y preservan al 
   }
 });
 
+test("HU-39: alterar la firma de un QR personal válido no registra asistencia", async () => {
+  const clase = await crearClase();
+  const { token } = (await confirmar(miQr("titular"), 200)).json<{ token: string }>();
+  const firma = token.lastIndexOf(".") + 1;
+  const alterado = token.slice(0, firma) + (token[firma] === "A" ? "B" : "A") + token.slice(firma + 1);
+  const rechazo = await confirmar(llamar("docente", "POST", puerta(clase), { token: alterado }), 422);
+  assert.equal(rechazo.json().code, "QR_PERSONAL_INVALIDO");
+  assert.deepEqual(await marcas(clase), []);
+  await confirmar(llamar("docente", "POST", puerta(clase), { token }), 201);
+});
+
+for (const metodo of ["QR", "DNI"] as const) {
+  test(`HU-39: la primera marca por ${metodo} se conserva al repetir por QR personal y DNI`, async () => {
+    const clase = await crearClase();
+    const url = puerta(clase);
+    const busqueda = await confirmar(llamar("docente", "POST", `${url}/buscar-dni`, { dni: dniPrueba }), 200);
+    const participanteId = busqueda.json().resultados[0].participante.id;
+    assert.equal(participanteId, id("titular"));
+    const entradas = { DNI: { participanteId }, QR: { token: (await confirmar(miQr("titular"), 200)).json().token } };
+    const alta = (await confirmar(llamar("docente", "POST", url, entradas[metodo]), 201)).json();
+    assert.equal(alta.metodo, metodo);
+    for (const entrada of Object.values(entradas)) {
+      const repetida = await confirmar(llamar("docente", "POST", url, entrada), 409);
+      assert.equal(repetida.json().code, "ASISTENCIA_YA_REGISTRADA");
+    }
+    assert.deepEqual(await marcas(clase), [{ id: alta.marcaId, usuarioId: participanteId,
+      actorId: id("docente"), origen: metodo === "QR" ? "QR_PUERTA" : "DNI", hora: alta.horaRegistro }]);
+  });
+}
+
 test("B3: pares distintos se registran y las consultas conservan privacidad y ceros", async () => {
   const clase = await crearClase({}, ["titular", "otra"]);
   const segunda = await crearClase();

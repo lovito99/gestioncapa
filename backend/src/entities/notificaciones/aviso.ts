@@ -3,7 +3,7 @@ export type TipoAvisoCurso = 'reserva' | 'inscripcion' | 'pago' | 'rechazo' | 'c
 
 export type Aviso = {
   id: string;
-  tipo: TipoAvisoCurso | 'inscripcionClase' | 'sesionModificada' | 'sesionCancelada';
+  tipo: TipoAvisoCurso | 'inscripcionClase' | 'sesionModificada' | 'sesionCancelada' | 'grabacion';
   nombre: string;
   cursoId: string | null;
   claseId: string | null;

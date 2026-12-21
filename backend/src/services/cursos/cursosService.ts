@@ -1,16 +1,19 @@
+import { resultadoPadron } from "../../entities/cursos/afiliacion.js";
 import { esEnlaceYoutube } from '../../entities/lecciones/youtube.js';
 import type { UsuarioAutenticado } from "../../plugins/autorizacion.js";
 import { ErrorAplicacion } from "../../shared/errorAplicacion.js";
 import { validarClase } from "../../dto/clases/claseDto.js";
-import { entradaInscripcion, esquemaCambioCobro } from "../../dto/cursos/cobroDto.js";
-import { clasificacionCurso, nuevaCategoria, nuevaEtiqueta, consultaVerificaciones, esquemaConsultaCatalogo, esquemaCurso, esquemaMaterial, idCurso, parametrosPortada } from "../../dto/cursos/cursoDto.js";
-import type { Curso } from "../../entities/cursos/curso.js";
+import { definirPlazoPago, entradaInscripcion, esquemaCambioCobro, reabrirPago } from "../../dto/cursos/cobroDto.js";
+import { editarCierre, buscarPorDni, inscripcionTardia, justificarFalta,
+  clasificacionCurso, nuevaCategoria, nuevaEtiqueta, consultaVerificaciones, esquemaConsultaCatalogo, esquemaCurso, esquemaMaterial, idCurso, parametrosPortada } from "../../dto/cursos/cursoDto.js";
+import type { Curso, ResultadoInscripcion } from "../../entities/cursos/curso.js";
 import { urlPortadaPrivada, urlPortadaPublica, variantesPortada } from "../../entities/cursos/portada.js";
 import type { ResultadoPortada } from "../../providers/cursos/portadaImagen.js";
 import type * as Acceso from "../../repositories/cursos/accesoCursoRepository.js";
 import type * as Clasificacion from "../../repositories/cursos/clasificacionRepository.js";
 import type * as Cursos from "../../repositories/cursos/cursosRepository.js";
 import type * as Portadas from "../../repositories/cursos/portadasRepository.js";
+import type * as Faltas from "../../repositories/cursos/faltasTardiasRepository.js";
 import type * as Sesiones from "../../repositories/cursos/sesionesCursoRepository.js";
 import { precioDelTitular, type InscripcionService } from "./inscripcionService.js";
 
@@ -20,6 +23,7 @@ export type CursosServiceDeps = {
   cursos: typeof Cursos;
   clasificacion: typeof Clasificacion;
   portadas: typeof Portadas;
+  faltas: typeof Faltas;
   sesiones: typeof Sesiones;
   acceso: typeof Acceso;
   inscripciones: InscripcionService;
@@ -52,6 +56,17 @@ function puedeConsultarCurso(curso: Pick<Curso, "instructorId" | "estado">, usua
   return (usuario.role !== "instructor" || asignado) && (curso.estado !== "BORRADOR" || usuario.role === "admin" || asignado);
 }
 
+function validarResultado(resultado: ResultadoInscripcion) {
+  if (typeof resultado === "object") throw error(resultado.estado, resultado.codigo, resultado.mensaje);
+  if (resultado === "COBRO_NO_CONFIGURADO") throw error(409, resultado, "El administrador debe configurar las condiciones de cobro antes de nuevas inscripciones.");
+  if (resultado === "COBRO_MODIFICADO") throw error(409, resultado, "Las condiciones cambiaron. Recarga el curso y confírmalas antes de inscribirte.");
+  if (resultado === "NO_EXISTE") throw cursoNoExiste();
+  if (resultado === "SIN_PERMISO") throw error(403, "SIN_PERMISO", "No tienes permiso para inscribirte en este curso.");
+  if (resultado === "NO_PUBLICADO") throw error(409, "CURSO_NO_PUBLICADO", "El curso no está publicado.");
+  if (resultado === "SIN_CUPOS") throw error(409, "SIN_CUPOS", "El curso está sin cupos. Elige otra capacitación.");
+  return resultado;
+}
+
 export function crearCursosService(deps: CursosServiceDeps) {
   const { clasificacion, cursos, portadas, sesiones, acceso, inscripciones } = deps;
 
@@ -77,6 +92,15 @@ export function crearCursosService(deps: CursosServiceDeps) {
 
   return {
     opcionesCatalogo: clasificacion.opciones,
+
+    async inscritos(id: string, usuario: Actor) {
+      if (usuario.role !== "admin" && usuario.role !== "instructor") throw accesoCursoDenegado();
+      if (!idCurso.safeParse(id).success) throw cursoNoExiste();
+      const fila = await cursos.inscritosCurso(id, usuario.role === "admin" ? null : usuario.id);
+      if (!fila) throw cursoNoExiste();
+      if (!fila.inscritos) throw accesoCursoDenegado();
+      return { curso: { id: fila.id, titulo: fila.titulo }, inscritos: fila.inscritos };
+    },
 
     async crearOpcion(tipo: "categorias" | "etiquetas", entrada: unknown) {
       const { nombre } = (tipo === "categorias" ? nuevaCategoria : nuevaEtiqueta).parse(entrada);
@@ -126,6 +150,18 @@ export function crearCursosService(deps: CursosServiceDeps) {
       const archivo = await portadas.leerPortadaPublica(id, version, parametros.data.variante);
       if (!archivo) throw portadaNoExiste();
       return { archivo, tipo: variantesPortada[parametros.data.variante], etiqueta: `"${version}-${variante}"` };
+    },
+
+    async definirPlazoPago(id: string, cuerpo: unknown) {
+      const { limite } = definirPlazoPago.parse(cuerpo);
+      await cursos.guardarPlazoPago(idCurso.parse(id), limite);
+      return cursos.obtenerCurso(id);
+    },
+
+    async reabrirPago(id: string, cuerpo: unknown) {
+      const { limite, cuposAdicionales } = reabrirPago.parse(cuerpo);
+      await cursos.guardarPlazoPago(idCurso.parse(id), limite, cuposAdicionales);
+      return cursos.obtenerCurso(id);
     },
 
     async cambiarCobro(id: string, usuario: Actor, cuerpo: unknown) {
@@ -191,18 +227,45 @@ export function crearCursosService(deps: CursosServiceDeps) {
       return { estado };
     },
 
+    async editarCierre(id: string, usuario: Actor, entrada: unknown) {
+      const { cierreInscripciones } = editarCierre.parse(entrada);
+      await cursoAutorizado(id, usuario);
+      await cursos.guardarCierre(id, cierreInscripciones);
+      return cursos.obtenerCurso(id, usuario.id);
+    },
+
+    async buscarParaInscripcion(id: string, usuario: Actor, consulta: unknown) {
+      const { dni } = buscarPorDni.parse(consulta);
+      const curso = await cursoAutorizado(id, usuario);
+      if (curso.estado !== "PUBLICADO") throw error(409, "CURSO_NO_PUBLICADO", "El curso no está publicado.");
+      if (!curso.inscripcionesCerradas) throw error(409, "INSCRIPCIONES_ABIERTAS", "El colegiado aún puede inscribirse directamente.");
+      const persona = await cursos.buscarColegiado(id, dni, usuario.role === "admin" ? null : usuario.id);
+      if (!persona) throw error(404, "NO_ENCONTRADO", "No encontramos un colegiado con ese DNI.");
+      const padron = resultadoPadron(true, await inscripciones.afiliacionDe(dni, Number(persona.id)));
+      const faltasAnteriores = persona.inscrito ? await deps.faltas.faltasAnteriores(id, persona.id) : [];
+      return { ...persona, faltasAnteriores, dniParcial: `****${dni.slice(-4)}`, habilitado: padron === "NO_DISPONIBLE" ? null : padron === "HABILITADO" };
+    },
+
+    justificarFalta(id: string, usuario: Actor, ip: string, entrada: unknown) {
+      return deps.faltas.justificar(idCurso.parse(id), usuario, ip, justificarFalta.parse(entrada));
+    },
+
+    async inscribirTarde(id: string, usuario: Actor, entrada: unknown) {
+      const { agremiadoId, motivo } = inscripcionTardia.parse(entrada);
+      const resultado = validarResultado(await inscripciones.inscribirTarde(idCurso.parse(id), Number(agremiadoId),
+        { autorId: usuario.id, administrador: usuario.role === "admin", motivo }));
+      if (resultado === "PENDIENTE_VERIFICACION") throw error(409, resultado, "El administrador debe resolver la verificación pendiente.");
+      if (resultado !== "INSCRITO" && resultado !== "INSCRITO_PENDIENTE") throw error(409, "YA_INSCRITO", "El colegiado ya está inscrito.");
+      return { estado: estadosInscripcion[resultado] };
+    },
+
     /** Devuelve el impedimento del padrón para que el controlador lo responda con su estado. */
     async inscribirme(id: string, usuario: Actor, cuerpo: unknown) {
       if (!idCurso.safeParse(id).success) throw cursoNoExiste();
       const { versionCobro, tipoPrecio } = entradaInscripcion.parse(cuerpo ?? {});
-      const resultado = await inscripciones.inscribir(id, usuario.id, versionCobro, tipoPrecio);
-      if (typeof resultado === "object") return { impedimento: resultado } as const;
-      if (resultado === "COBRO_NO_CONFIGURADO") throw error(409, resultado, "El administrador debe configurar las condiciones de cobro antes de nuevas inscripciones.");
-      if (resultado === "COBRO_MODIFICADO") throw error(409, resultado, "Las condiciones cambiaron. Recarga el curso y confírmalas antes de inscribirte.");
-      if (resultado === "NO_EXISTE") throw cursoNoExiste();
-      if (resultado === "SIN_PERMISO") throw error(403, "SIN_PERMISO", "No tienes permiso para inscribirte en este curso.");
-      if (resultado === "NO_PUBLICADO") throw error(409, "CURSO_NO_PUBLICADO", "El curso no está publicado.");
-      if (resultado === "SIN_CUPOS") throw error(409, "SIN_CUPOS", "El curso está sin cupos. Elige otra capacitación.");
+      const alta = await inscripciones.inscribir(id, usuario.id, versionCobro, tipoPrecio);
+      if (typeof alta === "object") return { impedimento: alta } as const;
+      const resultado = validarResultado(alta);
       if (resultado === "PENDIENTE_VERIFICACION") {
         return { nueva: false, cuerpo: { cursoId: id, estado: resultado, yaInscrito: false, intentoId: null, pagoId: null, venceEn: null } } as const;
       }

@@ -375,6 +375,13 @@ describe('Sala segura HU-26', () => {
     expect(conferencia.lobbyDenyAccess).toHaveBeenCalledWith('vuelve')
     await sala.cerrar()
   })
+  it('HU-64: distingue una conexión sustituida de una expulsión', async () => {
+    const fin = vi.fn()
+    const sala = await conectarSala(credencial, contenedor(), vi.fn(), { ...observadores(), fin }, { habilitarMedios: false })
+    emitir('KICKED', undefined, 'Otra conexión de tu cuenta')
+    expect(fin).toHaveBeenLastCalledWith('sustituida')
+    await sala.cerrar()
+  })
   it('HU26-09: el colegiado expulsado recibe el aviso y la sala se desconecta', async () => {
     const informar = vi.fn()
     const sala = await conectarSala(credencial, contenedor(), informar, observadores(), { habilitarMedios: false })

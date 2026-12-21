@@ -9,19 +9,27 @@ en `frontend/src/servicios/`. Rutas bajo `/api`; errores `{ code, message, field
 | --- | --- | --- |
 | Asistencia de la sesión, descargas, reportes y justificaciones | `VITE_ASISTENCIA_SESION` | `asistenciaSesion.ts` |
 | Invitados a la sala virtual | `VITE_INVITADOS_SALA` | `invitados.ts` |
-| Inscripción tardía | `VITE_INSCRIPCION_TARDIA` | `inscripcionTardia.ts` |
-| Cierre de inscripciones | `VITE_CIERRE_INSCRIPCIONES` | `cursos.ts` |
-| Grabaciones | `VITE_GRABACIONES` | `grabaciones.ts` |
+| Inscripción tardía (activa por defecto) | `VITE_INSCRIPCION_TARDIA` | `inscripcionTardia.ts` |
+| Cierre de inscripciones (activo por defecto) | `VITE_CIERRE_INSCRIPCIONES` | `cursos.ts` |
+| Grabaciones (activas por defecto) | `VITE_GRABACIONES` | `grabaciones.ts` |
 
 ## Asistencia de la sesión
+
+HU-62 está integrada. Consulta el [contrato en la API](../API.md#hu-62--asistencia-de-la-sesión)
+para los límites de carga, plazos, códigos de error y reglas del historial.
+Las [descargas de HU-63](../API.md#hu-63--descargas-de-asistencia) están
+disponibles en «Asistencia de la sesión» y en la ficha del curso. La API real
+genera Excel y PDF. La simulación ofrece PDF e informa que Excel requiere
+el servidor real.
 
 | Método y ruta | Permiso | Cuerpo | Errores propios |
 | --- | --- | --- | --- |
 | `GET /clases/:id/asistencia/sesion` | `ADMIN`, instructor de la clase | — | — |
-| `PUT /clases/:id/asistencia/modo` | Igual | `modo`: `AUTOMATICA` o `MANUAL` | 409 `ASISTENCIA_BLOQUEADA` |
-| `PATCH /clases/:id/asistencia/registros/:participanteId` | Igual | `estado, motivo, tipoJustificacion?, sustento?: { archivo, contenidoBase64 }` | 409 `ASISTENCIA_BLOQUEADA`, 404 `NO_INSCRITO` |
-| `PUT /clases/:id/asistencia/manual` | Igual | `registros: [{ participanteId, estado }]` | 409 `REGISTRO_AUTOMATICO` |
+| `PUT /clases/:id/asistencia/modo` | Igual | `modo` automático o manual y `motivo?` | 409 `ASISTENCIA_BLOQUEADA` |
+| `PATCH /clases/:id/asistencia/registros/:participanteId` | Igual | `estado, motivo, confirmarSinEvidencia?, tipoJustificacion?, sustento?: { archivo, contenidoBase64 }` | 409 `ASISTENCIA_BLOQUEADA`, 404 `NO_INSCRITO` |
+| `PUT /clases/:id/asistencia/manual` | Igual | `registros: [{ participanteId, estado, motivo?, confirmarSinEvidencia?, tipoJustificacion?, sustento? }]` | 409 `REGISTRO_AUTOMATICO` |
 | `GET …/registros/:participanteId/historial` | Igual | — | — |
+| `GET …/registros/:participanteId/sustentos/:cambioId` | Igual | — | 404 `SIN_SUSTENTO` |
 | `GET /clases/:id/asistencia/exportar/:formato` (`pdf`, `xlsx`) | Igual | — | 409 `SIN_REGISTROS` |
 | `GET /cursos/:id/asistencia/planilla/:formato` | `ADMIN`, instructor del curso | — | 409 `SIN_REGISTROS` |
 | `GET /admin/reportes/asistencia-sesiones?filtro=` (`TODAS`, `MANUAL`, `CORREGIDAS`) | `ADMIN` | — | — |
@@ -32,7 +40,7 @@ Reglas que debe cumplir el servidor:
 
 - El instructor corrige hasta 48 horas después del fin de la sesión; luego solo el administrador.
 - Con constancias emitidas ya no se cambia la asistencia.
-- El motivo es obligatorio y el historial (autor, fecha, IP) no se edita ni se borra.
+- El motivo es obligatorio al corregir en automático o fuera del plazo. El historial (autor, fecha, IP) no se edita ni se borra.
 - El sustento es un PDF o imagen de hasta 5 MB.
 - Las justificaciones dentro del tope del curso no cuentan en el porcentaje y no suman horas.
 - Las descargas llevan el DNI enmascarado y marcan con `*` lo corregido o justificado.
@@ -45,14 +53,14 @@ Reglas que debe cumplir el servidor:
 | `PUT /reuniones/:id/sala-espera` | Anfitrión | `modo`: `INVITADOS` o `TODOS` | — |
 | `GET /reuniones/:id` agrega `salaEspera` | Como hoy | — | — |
 | `GET /publico/invitaciones/:codigo` | Público | — | 404 `INVITACION_NO_VALIDA` |
-| `POST /publico/invitaciones/:codigo/credencial` | Público | `nombre` | 404 `INVITACION_NO_VALIDA` |
+| `POST /publico/invitaciones/:codigo/credencial` | Público | `nombre`, `aceptaGrabacion` si corresponde | 404 `INVITACION_NO_VALIDA` |
 
 - El enlace es para una sola persona y vence al finalizar la sesión.
 - La credencial agrega `identificador`, que **debe empezar por `invitado-`**, y `politicas`.
   La sala de espera usa ese prefijo para permitir que el anfitrión lo admita.
 - El invitado siempre espera; no registra asistencia ni recibe constancia.
 - Con `INVITADOS`, el servidor de video debe dejar entrar directo a los inscritos.
-- Conviene limitar los intentos en las dos rutas públicas.
+- El límite compartido es de 60 solicitudes por IP y minuto. Ver [API](../API.md) y [preparación de Prosody](../reuniones.md).
 
 ## Inscripción tardía y cierre de inscripciones
 
@@ -60,22 +68,27 @@ Reglas que debe cumplir el servidor:
 | --- | --- | --- | --- |
 | `GET /cursos/:id/inscripcion-tardia?dni=` | `ADMIN`, instructor del curso | — | 404 `NO_ENCONTRADO` |
 | `POST /cursos/:id/inscripcion-tardia` | Igual | `agremiadoId, motivo` | 409 `YA_INSCRITO`, `SIN_CUPOS`; 403 `NO_HABILITADO` |
-| `POST, PUT /cursos` agrega `cierreInscripciones` | `ADMIN` | fecha y hora ISO o `null` | — |
+| `POST /cursos/:id/inscripcion-tardia/justificaciones` | Igual | `agremiadoId, claseId, motivo` | 409 `SIN_FALTA`, `ASISTENCIA_BLOQUEADA` |
+| `POST /cursos` y `PUT /cursos/:id` permiten `cierreInscripciones` | `ADMIN` | fecha y hora ISO o `null` | — |
 | `GET /cursos/:id` agrega `cierreInscripciones` e `instructorContacto` | Como hoy | — | — |
 | `POST /cursos/:id/inscribirme` | `AGREMIADO` | como hoy | 409 `INSCRIPCIONES_CERRADAS` |
 
-- Si el curso es de pago, la inscripción tardía genera la orden de pago.
-- Las sesiones anteriores cuentan como falta y se pueden justificar.
-- Sin `cierreInscripciones`, las inscripciones cierran al iniciar el curso.
+- La [API real de HU-65](../API.md#hu-65--cierre-de-inscripciones-e-inscripción-tardía) permite guardar el cierre por separado. El detalle distingue el valor explícito `cierreConfigurado` del efectivo `cierreInscripciones` y devuelve `inscripcionesCerradas`.
+- En pago previo se genera la orden del colegiado respetando HU-60.
+- En la API real se pueden justificar las faltas anteriores al alta tardía desde la búsqueda por DNI.
+- Sin fecha explícita se toma la primera sesión programada. Sin sesiones el plazo queda abierto.
 - `instructorContacto` (`correo, celular`) solo se envía cuando las inscripciones cerraron.
 
 ## Grabaciones
 
+HU-66 está integrada. El [contrato de la API](../API.md#hu-66--grabaciones-de-las-sesiones)
+detalla el plazo, la autorización y la verificación de los proveedores.
+
 | Método y ruta | Permiso | Cuerpo | Errores propios |
 | --- | --- | --- | --- |
 | `GET /cursos/:id/grabaciones` | Inscritos con acceso, instructor, `ADMIN` | — | 403 `NO_INSCRITO` |
-| `PUT /cursos/:id/sesiones/:sesionId/grabacion` | Instructor, `ADMIN` | `url` | 422 `ENLACE_NO_VALIDO` |
-| `DELETE /cursos/:id/sesiones/:sesionId/grabacion` | Igual | — | — |
+| `PUT /cursos/:id/sesiones/:sesionId/grabacion` | Instructor asignado, `ADMIN` | `url` | 409 por plazo, 422 `ENLACE_NO_VALIDO`, 503 `YOUTUBE_NO_DISPONIBLE` |
+| `DELETE /cursos/:id/sesiones/:sesionId/grabacion` | Igual | — | 409 por plazo |
 
 - Solo se aceptan enlaces `https` de YouTube o Google Drive.
 - Dejan de estar disponibles 3 meses después del cierre del curso.

@@ -15,9 +15,9 @@ const pedir = async (metodo: string, ruta: string, usuario = 'u-admin-1', cuerpo
   return { status: respuesta.status, datos: await respuesta.json() }
 }
 
-async function crearConPagoPrevio() {
+async function crearConPagoPrevio(limitePago?: string) {
   const alta = await pedir('POST', '/cursos', 'u-admin-1', { titulo: 'Plazo demo', descripcion: 'Curso de prueba', instructorId: 'i-1', horasLectivas: 10,
-    modalidad: 'PRESENCIAL', modalidadCobro: 'PREVIO', costo: 60, precioGeneral: 90, plazoPagoMinutos: 4320, cupos: 1, tipoCertificado: 'PARTICIPACION', modulos: [{ titulo: 'Práctica' }] })
+    limitePago, modalidad: 'PRESENCIAL', modalidadCobro: 'PREVIO', costo: 60, precioGeneral: 90, plazoPagoMinutos: 4320, cupos: 1, tipoCertificado: 'PARTICIPACION', modulos: [{ titulo: 'Práctica' }] })
   expect(alta.status).toBe(201)
   expect((await pedir('POST', `/cursos/${alta.datos.id}/publicar`)).status).toBe(200)
   return alta.datos.id as string
@@ -28,6 +28,20 @@ describe('HU-60: fecha límite de pago', () => {
     expect(textoLimite('2026-11-16T12:00:00Z')).toBe('16/11/2026 a las 7:00 a. m.')
     expect(limiteSugerido([{ fecha: '2026-11-23', horaInicio: '09:00', estado: 'PROGRAMADA' }, { fecha: '2026-11-16', horaInicio: '09:00', estado: 'PROGRAMADA' }]))
       .toBe('2026-11-16T12:00:00.000Z')
+  })
+
+  it('al quitar el cierre del alta recupera el vencimiento individual sin reiniciar la reserva', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const limite = new Date(Date.now() + 3600000).toISOString()
+    const id = await crearConPagoPrevio(limite)
+    const ruta = `/cursos/${id}`
+    const vence = async () => (await pedir('GET', ruta, 'p-1')).datos.miInscripcion.venceEn
+    expect((await pedir('POST', ruta + '/inscribirme', 'p-1')).status).toBe(201)
+    expect(await vence()).toBe(limite)
+    const original = new Date(Date.now() + 4320 * 60000).toISOString()
+    vi.setSystemTime(Date.now() + 60000)
+    expect((await pedir('PUT', ruta + '/plazo-pago', 'u-admin-1', { limite: null })).status).toBe(200)
+    expect(await vence()).toBe(original)
   })
 
   it('libera el cupo al vencer, impide inscribirse y permite volver tras reabrir', async () => {

@@ -19,7 +19,7 @@ const respuestaYoutube = z.object({ items: z.array(z.object({
 })).max(50) });
 
 export function crearProveedorYoutube(clave: string | undefined, solicitar: typeof fetch = fetch) {
-  return async (ids: string[]) => {
+  return async (ids: string[], destino: 'leccion' | 'grabacion' = 'leccion') => {
     if (!ids.length) return new Map<string, number>();
     if (!clave || ids.length > 50 || ids.some(id => !esIdYoutube(id))) throw noDisponible();
     const url = new URL('https://www.googleapis.com/youtube/v3/videos');
@@ -45,7 +45,8 @@ export function crearProveedorYoutube(clave: string | undefined, solicitar: type
     const duraciones = new Map<string, number>();
     const solicitados = new Set(ids);
     for (const item of datos.items) {
-      if (!solicitados.has(item.id) || item.status.privacyStatus !== 'unlisted' ||
+      const visible = item.status.privacyStatus === 'unlisted' || (destino === 'grabacion' && item.status.privacyStatus === 'public');
+      if (!solicitados.has(item.id) || !visible ||
           item.status.uploadStatus !== 'processed' || !item.status.embeddable ||
           item.status.madeForKids || item.snippet.liveBroadcastContent !== 'none') continue;
       const region = item.contentDetails.regionRestriction;

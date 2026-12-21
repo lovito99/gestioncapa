@@ -27,3 +27,15 @@ provisional y conserva el número sin asignar hasta confirmación del equipo.
   local de HU-39; esta autorización no aprueba aún la implementación del plan.
 - No ejecutes integración o cobertura sin autorización para los efectos de sus
   hooks sobre PostgreSQL y Redis aislados, incluidas migraciones y seeds.
+
+## HU-62
+
+Consulta la [especificación](hu-62/SPEC.md), el [plan](hu-62/plan.md) y el
+[seguimiento](hu-62/todo.md). Conserva la evidencia automática de QR, puerta y sala.
+Comprueba los porcentajes junto con las justificaciones de HU-65.
+
+## HU-63
+
+Consulta la [especificación](hu-63/SPEC.md), el [plan](hu-63/plan.md) y el
+[seguimiento](hu-63/todo.md). Usa datos sintéticos para abrir ambos formatos
+y compara los porcentajes con los requisitos del curso y la HU-62.

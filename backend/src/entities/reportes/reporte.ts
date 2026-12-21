@@ -12,6 +12,8 @@ export type IndicadoresReporte = {
 export type FilaReporte = {
   usuarioId: string;
   nombre: string;
+  gradoAcademico: string | null;
+  especialidad: string | null;
   dniEnmascarado: string | null;
   inscritoEn: string | null;
   estado: string;

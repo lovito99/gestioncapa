@@ -17,13 +17,14 @@ import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { Etiqueta, EtiquetaEstadoCurso } from '@/components/ui/Etiqueta'
 import { esApiError, mensajeDeError } from '@/lib/api'
 import { modoDemoActivo } from '@/lib/aulaGrabadaDemo'
+import { limiteFuturo, limiteSugerido, proximaConsultaPlazo } from '@/lib/plazoPago'
 import { capacidades } from '@/lib/capacidades'
 import { cn } from '@/lib/cn'
 import { fechaCorta, rangoHorario } from '@/lib/formato'
 import { CobroCursoFormulario, EditarCobroCurso } from './CobroCursoFormulario'
 import { ClasificacionCurso } from './ClasificacionCurso'
 import { CampoPortada } from './CampoPortada'
-import { CompartirCurso } from './CompartirCurso'
+import { BotonCompartir } from './CompartirCurso'
 import { PlazoPagoCurso } from './PlazoPagoCurso'
 import { precioGeneralDe, precioGeneralParaEnviar, validarCobro, type CambioPortada, type ErroresCobro } from './reglasCurso'
 import { ETIQUETA_MODALIDAD_SESION } from './formatoCurso'
@@ -77,7 +78,7 @@ const valoresDe = (curso?: DetalleCurso): Partial<Formulario> =>
         instructorId: curso.instructorId,
         fechaInicio: curso.fechaInicio ?? '',
         fechaFin: curso.fechaFin ?? '',
-        cierreInscripciones: horaLima(curso.cierreInscripciones),
+        cierreInscripciones: horaLima('cierreConfigurado' in curso ? curso.cierreConfigurado : curso.cierreInscripciones),
         horasLectivas: curso.horasLectivas,
         cupos: curso.cupos,
         tipoCertificado: curso.tipoCertificado,
@@ -100,7 +101,7 @@ const FRASES: Record<string, string> = {
   horasLectivas: 'revisa las horas lectivas', cupos: 'revisa los cupos', tipoCertificado: 'falta el tipo de certificado',
   notaMinima: 'revisa la nota mínima', modalidadCobro: 'falta la modalidad de cobro', costo: 'falta el precio para colegiados',
   precioGeneral: 'falta el precio general', plazoPagoMinutos: 'falta el plazo para pagar', modulos: 'revisa los módulos',
-  minimo: 'revisa el cupo mínimo', corte: 'revisa la fecha de corte',
+  limitePago: 'revisa la fecha límite de pago', minimo: 'revisa el cupo mínimo', corte: 'revisa la fecha de corte',
 }
 function resumenErrores(campos: string[], portadaPesada: boolean) {
   const frases = campos.map((c) => (c === 'portada' ? (portadaPesada ? 'la imagen de portada supera 1 MB' : 'revisa la imagen de portada') : FRASES[c] ?? `revisa «${c}»`))
@@ -169,7 +170,8 @@ function SesionesCurso({ curso }: { curso: DetalleCurso }) {
 /** 2.1 Nuevo curso y 2.2 / 2.3 Editar curso (borrador o publicado), según haya `:id`. */
 export function CursoFormPagina() {
   const { id } = useParams()
-  const curso = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id!), enabled: !!id })
+  const curso = useQuery({ queryKey: ['curso', id], queryFn: () => cursos.obtener(id!), enabled: !!id,
+    refetchInterval: consulta => proximaConsultaPlazo(consulta.state.data) })
 
   if (id && curso.isPending) return <Cargando texto="Cargando curso…" />
   if (id && curso.isError)
@@ -184,6 +186,9 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
   const [modulos, cambiarModulos] = useState<ModuloBorrador[]>(() => modulosDe(curso))
   const [modalidadNueva, cambiarModalidadNueva] = useState<'PRESENCIAL' | 'GRABADO'>('PRESENCIAL')
   const [minimo, cambiarMinimo] = useState('1')
+  const [horaPrevista, cambiarHoraPrevista] = useState('')
+  const [limiteManual, cambiarLimiteManual] = useState<string>()
+  const [errorLimite, cambiarErrorLimite] = useState('')
   const [corte, cambiarCorte] = useState('')
   const [erroresConvocatoria, cambiarErroresConvocatoria] = useState<{ minimo?: string; corte?: string }>({})
   const [errorModulos, cambiarErrorModulos] = useState('')
@@ -204,8 +209,14 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
   } = useForm<Formulario>({ resolver: zodResolver(esquema), defaultValues: valoresDe(curso) })
   // La vista previa de la portada por defecto cambia con el nombre y la categoría
   const [titulo, categoria, inicio, etiquetas] = useWatch({ control, name: ['titulo', 'categoria', 'fechaInicio', 'etiquetas'] })
-  const sugerencia = z.iso.date().safeParse(inicio).success ? new Date(`${inicio}T00:00:00Z`) : null
+  const inicioValido = z.iso.date().safeParse(inicio).success
+  const sugerencia = inicioValido ? new Date(`${inicio}T00:00:00Z`) : null
   sugerencia?.setUTCDate(sugerencia.getUTCDate() - 3)
+  const configurarPago = !curso && capacidades.plazoPago && cobro.modalidadCobro === 'PREVIO' && modalidadNueva !== 'GRABADO'
+  const sugerido = inicioValido && horaPrevista
+    ? horaLima(limiteSugerido([{ fecha: inicio, horaInicio: horaPrevista, estado: 'PROGRAMADA' }])) : ''
+  const limiteLocal = limiteManual ?? sugerido
+  const limitePago = configurarPago && limiteLocal ? `${limiteLocal}:00-05:00` : null
   const configurarCupo = !curso && modalidadNueva !== 'GRABADO' && !modoDemoActivo
 
   const modulosGuardados = modulosDe(curso)
@@ -213,28 +224,34 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
     modulos.some(({ id, titulo }, indice) => id !== modulosGuardados[indice]?.id || titulo.trim() !== modulosGuardados[indice]?.titulo)
   // La clasificación también se puede cambiar en cursos antiguos sin fechas o descripción.
   const cambioClasificacion = Boolean(dirtyFields.categoria || dirtyFields.etiquetas)
+  const soloCierre = curso && dirtyFields.cierreInscripciones && !cambioModulos && Object.keys(dirtyFields).length === 1
   const soloClasificacion = curso && cambioClasificacion && !cambioModulos &&
     Object.keys(dirtyFields).every(campo => campo === 'categoria' || campo === 'etiquetas')
 
   const guardar = useMutation({
     mutationFn: async ({ datos, publicar }: { datos: Formulario; publicar: boolean }) => {
+      const { cierreInscripciones: cierre, ...campos } = datos
+      const cierreInscripciones = cierre ? `${cierre}:00-05:00` : null
+      if (curso && soloCierre) {
+        const actualizado = await cursos.guardarCierre(curso.id, cierreInscripciones)
+        return publicar ? cursos.publicar(curso.id) : actualizado
+      }
       if (curso && soloClasificacion) {
         const actualizado = await cursos.clasificar(curso.id, { categoria: datos.categoria, etiquetas: datos.etiquetas })
         return publicar ? cursos.publicar(curso.id) : actualizado
       }
       // El cobro de un curso existente se guarda en su propia sección («Cobro»)
       const condiciones = curso ? cobroDe(curso) : cobro
-      const { cierreInscripciones: cierre, ...campos } = datos
       const entrada: CursoEntrada = {
         ...campos,
-        // El backend actual rechaza campos desconocidos: solo se envía cuando lo soporta.
-        ...(capacidades.cierreInscripciones && { cierreInscripciones: cierre ? `${cierre}:00-05:00` : null }),
+        ...(capacidades.cierreInscripciones && { cierreInscripciones }),
         // HU-36: la modalidad se calcula por las sesiones; se conserva la planificada
         modalidad: curso?.modalidad ?? modalidadNueva,
         modalidadCobro: condiciones.modalidadCobro || undefined,
         costo: condiciones.modalidadCobro === 'GRATUITO' ? 0 : condiciones.costo,
         ...(curso && curso.precioGeneral == null ? {} : precioGeneralParaEnviar(condiciones)),
         plazoPagoMinutos: condiciones.plazoPagoMinutos,
+        ...(limitePago && { limitePago }),
         ...(configurarCupo && { cupoMinimo: Number(minimo), fechaCorte: corte || null }),
         modulos: modulos.map(({ id, titulo: nombre }) => ({ id, titulo: nombre.trim() })),
       }
@@ -260,6 +277,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
       if (!esApiError(error)) return
       for (const [campo, mensaje] of Object.entries(error.fields)) {
         if (campo in esquema.shape) setError(campo as keyof Formulario, { message: mensaje })
+        if (campo === 'limitePago') cambiarErrorLimite(mensaje)
         if (campo === 'portada') cambiarErrorPortada(mensaje)
         if (campo === 'precioGeneral' || campo === 'costo') cambiarErroresCobro((e) => ({ ...e, [campo]: mensaje }))
       }
@@ -289,6 +307,8 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
 
   /** Lo que no valida zod: módulos y, en un curso nuevo, la sección «Cobro». */
   const validarExtra = () => {
+    const limiteInvalido = limitePago !== null && !limiteFuturo(limitePago)
+    cambiarErrorLimite(limiteInvalido ? 'La fecha límite debe ser posterior a este momento.' : '')
     const nuevosCobro = curso ? {} : validarCobro(cobro)
     cambiarErroresCobro(nuevosCobro)
     const mensaje =
@@ -298,10 +318,10 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
           ? 'Escribe el nombre de cada módulo.'
           : ''
     cambiarErrorModulos(mensaje)
-    return !mensaje && Object.keys(nuevosCobro).length === 0 && !errorPortada
+    return !limiteInvalido && !mensaje && Object.keys(nuevosCobro).length === 0 && !errorPortada
   }
   const enviar = (publicar: boolean) => {
-    if (soloClasificacion && categoria) return (evento?: FormEvent) => {
+    if (soloCierre || (soloClasificacion && categoria)) return (evento?: FormEvent) => {
       evento?.preventDefault()
       guardar.mutate({ datos: getValues(), publicar })
     }
@@ -324,6 +344,7 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
 
   const camposConError = [
     ...Object.keys(errors),
+    ...(configurarPago && errorLimite ? ['limitePago'] : []),
     ...(errorPortada ? ['portada'] : []),
     ...Object.keys(erroresCobro),
     ...(errorModulos ? ['modulos'] : []),
@@ -432,8 +453,9 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
               <Entrada type="date" estado={estado('fechaFin')} {...register('fechaFin')} />
             </Campo>
           </div>
-          {capacidades.cierreInscripciones && <Campo etiqueta="Inscripciones hasta" ayuda="Si no la defines, se usa el inicio del curso.">
-            <Entrada type="datetime-local" {...register('cierreInscripciones')} />
+          {capacidades.cierreInscripciones && <Campo etiqueta="Inscripciones hasta" error={errors.cierreInscripciones?.message}
+            ayuda="Hora de Lima. Si la dejas vacía, las inscripciones cierran al inicio de la primera sesión programada.">
+            <Entrada type="datetime-local" disabled={cerrado} {...register('cierreInscripciones')} />
           </Campo>}
           <div className="grid gap-4 sm:grid-cols-3">
             <Campo etiqueta="Horas lectivas" obligatorio error={errors.horasLectivas?.message}>
@@ -485,11 +507,27 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
               }}
               errores={erroresCobro}
             />
+            {configurarPago && <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+              <Campo etiqueta="Hora prevista de la primera sesión" ayuda="Usa la fecha de inicio para sugerir un cierre dos horas antes.">
+                <Entrada type="time" value={horaPrevista} onChange={evento => cambiarHoraPrevista(evento.target.value)} />
+              </Campo>
+              <Campo etiqueta="Fecha y hora límite de pago" error={errorLimite}
+                ayuda="Hora de Lima. Si la dejas vacía, solo se aplica el plazo individual.">
+                <Entrada type="datetime-local" value={limiteLocal} estado={errorLimite ? 'error' : 'normal'}
+                  onChange={evento => { cambiarLimiteManual(evento.target.value); cambiarErrorLimite('') }} />
+              </Campo>
+              {sugerido && limiteManual !== undefined && <Boton variante="secundario" onClick={() => {
+                cambiarLimiteManual(undefined)
+                cambiarErrorLimite('')
+              }}>Usar sugerido</Boton>}
+            </div>}
+            {capacidades.plazoPago && modalidadNueva === 'GRABADO' && cobro.modalidadCobro === 'PREVIO' &&
+              <p className="text-sm text-muted">Puedes pagar un curso grabado en cualquier momento. Cada reserva tiene su propio plazo.</p>}
           </fieldset>
         )}
       </form>
 
-      {publicado && <CompartirPorWhatsApp curso={curso} />}
+      {publicado && <div><BotonCompartir curso={curso} conTexto /></div>}
 
       {curso && <EditarCobroCurso key={`${curso.id}-${curso.versionCobro}`} curso={curso} />}
 
@@ -550,15 +588,6 @@ function FormularioCurso({ curso }: { curso?: DetalleCurso }) {
       </div>
     </div>
   )
-}
-
-/** Figma 2.2 «Editar curso · Publicado»: el enlace público se comparte desde la misma edición. */
-function CompartirPorWhatsApp({ curso }: { curso: DetalleCurso }) {
-  const [abierto, cambiarAbierto] = useState(false)
-  return <div>
-    <Boton variante="secundario" className="text-brand ring-brand" onClick={() => cambiarAbierto(true)}>Compartir por WhatsApp</Boton>
-    <CompartirCurso curso={curso} abierto={abierto} onCerrar={() => cambiarAbierto(false)} />
-  </div>
 }
 
 function Modulos({

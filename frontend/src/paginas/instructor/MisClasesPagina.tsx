@@ -3,6 +3,7 @@ import { DoorOpen, QrCode } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Cargando, ErrorCarga } from '@/components/ui/Estados'
 import { cn } from '@/lib/cn'
+import { capacidades } from '@/lib/capacidades'
 import { fechaCorta, rangoHorario } from '@/lib/formato'
 import { useMisClases } from '@/servicios/clases'
 import { useSesionesDelegadas } from '@/servicios/asistenciaPuerta'
@@ -61,6 +62,8 @@ export function MisClasesPagina() {
                         {clase.modalidad !== 'VIRTUAL' && (!clase.encargadoId || clase.encargadoId === usuario?.id) &&
                           <Link to={`/instructor/clases/${clase.id}/puerta`} className="ml-3 font-semibold text-brand underline">Asistencia en puerta</Link>}
                         <Link to={`/instructor/clases/${clase.id}/asistencia`} className="ml-3 font-semibold text-brand underline">Ver asistencia</Link>
+                        {capacidades.grabaciones && (clase.cursoId || clase.curso?.id) &&
+                          <Link to={`/cursos/${clase.cursoId ?? clase.curso?.id}/grabaciones`} className="ml-3 inline-flex min-h-10 items-center font-semibold text-brand underline">Grabaciones</Link>}
                         <AccionesSesion sesion={clase} />
                       </td>
                     </tr>

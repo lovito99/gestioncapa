@@ -42,6 +42,11 @@ const marcasPorDni = new Set<string>()
 const registrosPuerta = new Map<string, RegistroPuertaRespuesta & { claseId: string; actorId: string }>()
 let secuenciaMarca = 0
 
+export function metodoEnPuerta(claseId: string, usuarioId: string, fecha: string) {
+  return [...registrosPuerta.values()].find(r => r.claseId === claseId && r.participante.id === usuarioId
+    && fecha === r.horaRegistro)?.metodo
+}
+
 /** Método con el que se registró una marca existente, para la lista de asistencia. */
 export const metodoDeMarca = (claseId: string, usuarioId: string): 'QR' | 'DNI' =>
   marcasPorDni.has(`${claseId}:${usuarioId}`) ? 'DNI' : 'QR'

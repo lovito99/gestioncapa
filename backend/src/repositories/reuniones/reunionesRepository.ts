@@ -1,3 +1,4 @@
+import { admiteMarcaAutomatica } from "../asistencia/registroAutomatico.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { pool } from "../../shared/database.js";
@@ -19,6 +20,13 @@ export type ReunionesTransaccion = {
   /** iniciadaEn y finalizadaEn delimitan la duración de referencia de la asistencia virtual. */
   cambiarEstado(identificador: string, destino: EstadoReunion): Promise<Reunion>;
   actualizarPoliticas(identificador: string, politicas: Politicas): Promise<Reunion>;
+  salaIniciada(nombreSala: string): Promise<Reunion | undefined>;
+  vincularInvitado(reunionId: string, invitacion: string, conexion: string): Promise<boolean>;
+  cambiarEspera(reunionId: string, modo: Reunion["salaEspera"]): Promise<void>;
+  crearInvitacion(reunionId: string, huella: string): Promise<void>;
+  buscarInvitacion(huella: string): Promise<(Reunion & { invitacion: string; sesion: string }) | undefined>;
+  consumirInvitacion(invitacion: string, grabacion: boolean): Promise<void>;
+  retirarInvitado(reunionId: string, invitacion: string): Promise<boolean>;
   participantes(reunion: Reunion): Promise<Record<string, unknown>[]>;
   esParticipanteRetirable(claseId: string, usuarioId: number): Promise<boolean>;
   retirarParticipante(reunionId: string, usuarioId: number): Promise<void>;
@@ -133,6 +141,42 @@ function transaccion(cliente: PoolClient): ReunionesTransaccion {
       [identificador, politicas.camaraPermitida, politicas.microfonoPermitido, politicas.pantallaPermitida,
         politicas.manoPermitida, politicas.porcentajeMinimo, politicas.grabacionPrevista])).rows[0]!;
     },
+    async salaIniciada(nombreSala) {
+      return (await cliente.query<Reunion>(`select r.* from reuniones r join classes c on c.id=r."claseIdentificador"
+        where r."nombreSala"=$1 and r.estado='iniciada' and c.estado='PROGRAMADA'
+          and not exists(select 1 from cursos where id=c.curso_id and "estadoConvocatoria" in ('POSTERGADA','CANCELADA'))`, [nombreSala])).rows[0];
+    },
+    async vincularInvitado(reunionId, invitacion, conexion) {
+      const resultado = await cliente.query(`update "invitacionesSala" set conexion=$3
+        where "reunionIdentificador"=$1 and identificador=$2 and "usadaEn" is not null
+          and "retiradaEn" is null and (conexion is null or conexion=$3)`, [reunionId, invitacion, conexion]);
+      return resultado.rowCount === 1;
+    },
+    async cambiarEspera(reunionId, modo) {
+      await cliente.query('update reuniones set "salaEspera"=$2 where identificador=$1', [reunionId, modo]);
+    },
+    async crearInvitacion(reunionId, huella) {
+      await cliente.query('insert into "invitacionesSala" ("reunionIdentificador", huella) values ($1,$2)', [reunionId, huella]);
+    },
+    async buscarInvitacion(huella) {
+      // El cierre y el segundo canje esperan al primero. Una lectura nunca consume el código.
+      return (await cliente.query<Reunion & { invitacion: string; sesion: string }>(`select r.*, i.identificador as invitacion, c.nombre as sesion
+        from reuniones r join classes c on c.id=r."claseIdentificador"
+        join "invitacionesSala" i on i."reunionIdentificador"=r.identificador
+        where i.huella=$1 and i."usadaEn" is null and i."retiradaEn" is null
+          and r.estado in ('programada','iniciada') and c.estado='PROGRAMADA'
+          and not exists(select 1 from cursos where id=c.curso_id and "estadoConvocatoria" in ('POSTERGADA','CANCELADA'))
+        for update of r,i`, [huella])).rows[0];
+    },
+    async consumirInvitacion(invitacion, grabacion) {
+      await cliente.query(`update "invitacionesSala" set "usadaEn"=now(),
+        "avisoGrabacionAceptadoEn"=case when $2 then now() end where identificador=$1`, [invitacion, grabacion]);
+    },
+    async retirarInvitado(reunionId, invitacion) {
+      const resultado = await cliente.query(`update "invitacionesSala" set "retiradaEn"=coalesce("retiradaEn",now())
+        where "reunionIdentificador"=$1 and identificador=$2 and "usadaEn" is not null`, [reunionId, invitacion]);
+      return resultado.rowCount === 1;
+    },
     async participantes(reunion) {
       return (await cliente.query(`select persona.id as identificador, persona.name as nombre, persona.email as correo,
       case when persona.id = clase.instructor_id then 'anfitrion' else 'participante' end as rol,
@@ -194,6 +238,7 @@ function transaccion(cliente: PoolClient): ReunionesTransaccion {
       await cliente.query(`insert into attendances (class_id, user_id, created_by, origen)
       select clase.id, $2, $3, 'VIRTUAL' from classes clase left join cursos curso on curso.id = clase.curso_id
       where clase.id = $1 and clase.estado = 'PROGRAMADA' and (curso.id is null or curso.estado <> 'CERRADO')
+        and ${admiteMarcaAutomatica("clase")}
       on conflict (class_id, user_id) do nothing`, [claseId, usuario, registradoPor]);
     }
   };

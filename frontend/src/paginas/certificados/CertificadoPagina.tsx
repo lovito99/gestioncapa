@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PdfEmitido } from './PdfEmitido'
 import { guardarDescarga } from '@/servicios/historial'
 import { Download, Printer } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -48,6 +49,8 @@ export function CertificadoPagina() {
               Ver el detalle en la verificación
             </Link>
           </Alerta>
+        ) : certificado.data.tipo !== 'PROGRAMA' && certificado.data.plantillaCppp ? (
+          <PdfEmitido key={certificado.data.codigo} certificado={certificado.data} />
         ) : (
           <>
             {certificado.data.demo && <Alerta tipo="advertencia">Documento de demostración. Sin validez oficial; firmas genéricas.</Alerta>}

@@ -3,7 +3,7 @@
 Fuente: reglas v2 del 31/10/2026 y criterios de HU-20 proporcionados por el usuario.
 Se implementa el Sprint 2: constancia presencial sin examen, 80 % de sesiones,
 cierre, excepción, PDF, verificación pública, anulación y corrección del nombre.
-Las firmas son genéricas de demostración, por indicación expresa del usuario.
+La emisión de cursos se amplía en [T-27](sprints/certificacion/t-27/SPEC.md).
 
 ## Alcance y reglas
 
@@ -28,18 +28,54 @@ Las firmas son genéricas de demostración, por indicación expresa del usuario.
   HU-32: no se interpreta una inscripción como pago ni se modifica `PENDIENTE_PAGO`.
   El backend responde `409 CERTIFICACION_FUERA_ALCANCE` con una explicación.
 
-## PDF de demostración
+## PDF de cursos y firma del Decano (T-27)
 
-Los PDF llevan logo CPPP, nombre completo, DNI parcialmente oculto, tipo, curso,
-modalidad, horas lectivas, fechas, fecha de emisión, código aleatorio de 128 bits,
-QR y espacios identificados como firmas genéricas. Las fuentes DejaVu se incluyen
-para renderizar el texto sin depender del visor. Su licencia está en
-`backend/assets/licenciaDejaVu.txt`.
+El backend dibuja la plantilla en una página A4 horizontal, con la insignia del
+CPPP y el emblema incluido en un [documento de la GEREDU](https://web.gereducusco.gob.pe/wp-content/uploads/DECLARACION-JURADA-DEL-PROVEEDOR-2024.docx).
+El marco y el texto son vectoriales. Las fuentes DejaVu se incrustan en el PDF
+con la licencia de `backend/assets/licenciaDejaVu.txt`. La fotografía de
+referencia no se guarda ni se imprime. Se omiten los sellos, las firmas de
+otras autoridades y los números de resolución particulares de la muestra.
 
-Todos los documentos nuevos y su verificación indican **DEMO / SIN VALIDEZ OFICIAL**.
-No son firmas auténticas del Decano ni del instructor. Para emitir documentos
-oficiales habrá que sustituir el tratamiento de firmas genéricas por los recursos
-institucionales autorizados y validar la plantilla; no basta con quitar la leyenda.
+El titular o administrador puede descargar el PDF o elegir «Abrir para imprimir»
+y seleccionar A4 horizontal a tamaño real en el visor. La vista privada de las
+nuevas emisiones usa el archivo guardado (`plantillaCppp: true`). La vista
+anterior queda disponible para documentos históricos.
+
+### Configuración privada
+
+Por defecto se imprime **DEMO / SIN VALIDEZ OFICIAL**. Antes de habilitar la
+firma, el responsable del despliegue debe verificar la autorización real y
+custodiar el documento que la acredita. Esta funcionalidad coloca una imagen
+de firma manuscrita y no realiza una firma digital criptográfica.
+
+1. Configurar `carpetaFirmaDecano` en el entorno del backend con la ruta absoluta
+   de un directorio privado fuera del repositorio y de cualquier ruta web.
+   Dar al proceso solo lectura y reservar la escritura al operador autorizado.
+2. Depositar la imagen autorizada en `firma.png` y calcular su huella mediante
+   `sha256sum firma.png`. Conservar una resolución suficiente para impresión
+   en un espacio de hasta 51 × 15 mm.
+3. Registrar en `autorizaciones.json` una lista JSON con un objeto por tipo
+   autorizado. Cada objeto lleva exactamente los siguientes campos.
+
+| Campo | Valor |
+| --- | --- |
+| `estado` | `AUTORIZADA` |
+| `referencia` | Identificador verificable del permiso del Decano |
+| `decano` | Nombre que acompaña la firma |
+| `fecha` | Inicio del permiso en Lima, en formato AAAA-MM-DD |
+| `tipo` | `PARTICIPACION` o `APROBACION` según el alcance aprobado |
+| `plantilla` | `cppp-1` para esta versión del diseño |
+| `firmaSha256` | 64 caracteres hexadecimales en minúsculas de la imagen autorizada |
+
+El servidor lee el registro al emitir, incluso ante correcciones y pagos
+liberados. Un registro ausente, ambiguo, inválido o futuro, o una imagen
+ausente, ilegible o con otra huella, mantiene el modo DEMO. Para retirar el
+permiso, eliminar la entrada correspondiente de la lista. Usar `[]` para
+retirar ambas. El permiso aplicado queda en `certificados_curso.datos` dentro
+de la transacción y se excluye de las consultas pública y privada. El estado
+`demo` lo determina la firma efectivamente incorporada. Los PDF emitidos
+conservan su estado original hasta una anulación o sustitución.
 
 El código usa `crypto.randomBytes(16)` y una restricción única en la base. El PDF
 se guarda con su fotografía de datos en la misma transacción que el certificado
@@ -55,7 +91,7 @@ Los certificados no tienen fecha de vencimiento.
 `GET /api/certificados/:codigo` es público y devuelve exclusivamente código,
 estado, reemplazo, nombre, curso, horas, tipo, fecha y marca de demostración.
 **No devuelve DNI (ni siquiera enmascarado), nota, motivo, archivos ni IDs internos.**
-La página pública acepta el código escrito o la URL del QR, y distingue válido,
+La página pública acepta el código escrito o se abre desde el QR. Distingue válido,
 anulado y reemplazado con el enlace al nuevo código.
 
 `GET /api/certificados/:codigo/documento` y `/archivo` requieren sesión del titular
@@ -112,7 +148,7 @@ esta tarea no cambia los workflows ni declara reproducibilidad por un lockfile.
 La API no concede constancias equivalentes para modalidades o reglas aún no
 implementadas. No se simulan pagos confirmados ni correos enviados.
 
-## Verificación y entrega
+## Verificación histórica de HU-20 (Sprint 2)
 
 Se comprueban 80/70 %, rechazo de motivos vacíos, cierre repetido, archivo estable,
 privacidad pública y privada, anulación/reemplazo, excepciones auditadas y límites

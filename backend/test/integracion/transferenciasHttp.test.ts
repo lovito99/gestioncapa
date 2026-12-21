@@ -175,3 +175,28 @@ test('T25-I04: no entrega sesión Izipay recuperada ni nueva si ya se declaró t
     assert.equal(respuesta.statusCode,200,respuesta.body);assert.equal(respuesta.json().izipay,undefined);
   } finally {llamada.mock.restore();Object.assign(env,anterior);}
 });
+
+test('HU-60: la transferencia declarada a tiempo conserva el cupo y al aprobarse habilita y notifica una vez', async () => {
+  const caso = await preparar();
+  const operacion = await declarar(caso);
+  const ruta = `/api/cursos/${caso.cursoId}`;
+  // Avanzar el escenario sin depender del reloj de la máquina.
+  await pool.query(`update "operacionesPago" set "creadoEn"=now()-interval '2 minutes' where id=$1`, [operacion]);
+  await pool.query(`update "intentosInscripcion" set "venceEn"=now()-interval '1 minute' where "pagoId"=$1`, [caso.pagoId]);
+  await vencerReservas();
+  const detalle = async () => (await llamar('alumno', 'GET', ruta)).json();
+  const pendiente = await detalle();
+  assert.equal(pendiente.miInscripcion.transferenciaEnRevision, true);
+  assert.equal(pendiente.cuposDisponibles, 0);
+  assert.equal(pendiente.estadoInscripcion, 'PENDIENTE_PAGO');
+  assert.equal(pendiente.accesoContenido, false);
+  for (let vez = 0; vez < 2; vez++) {
+    const revision = await llamar('admin','POST',`/api/pagos/${caso.pagoId}/transferencias/${operacion}/revision`,confirmar(caso));
+    assert.equal(revision.statusCode, 200, revision.body);
+  }
+  const confirmado = await detalle();
+  assert.equal(confirmado.estadoInscripcion, 'EN_CURSO');
+  assert.equal(confirmado.accesoContenido, true);
+  assert.equal((await pool.query(`select 1 from "notificacionesCorreo" where "eventoId"=$1 and tipo='INSCRIPCION_CONFIRMADA'`,
+    [confirmado.miInscripcion.intentoId])).rowCount, 1);
+});

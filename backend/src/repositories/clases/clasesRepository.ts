@@ -67,7 +67,7 @@ export async function listarClasesDeInstructor(instructorId: number) {
     `${SELECT_CLASE} where c.instructor_id = $1 and c.estado = 'PROGRAMADA' order by c.fecha, c.hora_inicio, c.id`,
     [instructorId]
   );
-  return resultado.rows.map(aClase);
+  return resultado.rows.map(fila => fila.curso_id ? { ...aClase(fila), cursoId: fila.curso_id } : aClase(fila));
 }
 
 export async function obtenerClase(id: number, consultor: Consultor = pool, bloquear = false) {
@@ -194,8 +194,8 @@ export async function cancelarClase(id: number, motivo: string | null, consultor
 }
 
 export async function listarInscritos(claseId: number) {
-  const resultado = await pool.query<{ id: string; nombre: string; email: string }>(
-    `select u.id::text as id, u.name as nombre, u.email
+  const resultado = await pool.query<{ id: string; nombre: string; email: string; gradoAcademico: string | null; especialidad: string | null }>(
+    `select u.id::text as id, u.name as nombre, u.email, u."gradoAcademico", u.especialidad
      from enrollments e
      join users u on u.id = e.user_id
      where e.class_id = $1

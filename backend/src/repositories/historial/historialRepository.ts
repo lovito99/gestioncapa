@@ -30,11 +30,11 @@ function lectura(consultor: Consultor): HistorialLectura {
     async cursos(usuarioId) {
       return (await consultor.query<CursoSinDetalle>(`
       select c.id::text,c.titulo,c."estadoConvocatoria",
-        case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() then 'CANCELADA' else i.estado end as estado,
+        case when i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() and not "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO') then 'CANCELADA' else i.estado end as estado,
         (coalesce(p.estado='PENDIENTE',i.estado='PENDIENTE_PAGO') and i.estado<>'CANCELADA'
-          and (t."venceEn" is null or t."venceEn">clock_timestamp() or t."modalidadCobro"='CERTIFICADO')) as "pagoPendiente",
+          and (t."venceEn" is null or t."venceEn">clock_timestamp() or "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO') or t."modalidadCobro"='CERTIFICADO')) as "pagoPendiente",
         t."pagoId"::text,t."modalidadCobro",coalesce(p."importeCentimos",t."importeCentimos")::float8 as "importeCentimos",t."venceEn"::text,e.estado as "estadoEntrega",
-        case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp()) then 'VENCIDO'
+        case when p.estado='PAGADO' then 'PAGADO' when i.estado='CANCELADA' or (i.estado='PENDIENTE_PAGO' and t."venceEn"<=clock_timestamp() and not "transferenciaEnPlazo"(t."pagoId",t."venceEn",'DECLARADO')) then 'VENCIDO'
           when t."modalidadCobro"='GRATUITO' then 'EXENTO' when p.estado='PENDIENTE' then 'PENDIENTE'
           when t."modalidadCobro"='CERTIFICADO' then 'NOEXIGIBLE' else 'SINREGISTRO' end as "estadoFinanciero",
         coalesce((select jsonb_agg(jsonb_build_object('intentoId',anterior.id,'estado',anterior.estado,'modalidadCobro',anterior."modalidadCobro",
@@ -54,12 +54,15 @@ function lectura(consultor: Consultor): HistorialLectura {
       return (await consultor.query<SesionHistorial>(`
       select s.id::text,s.curso_id::text as "cursoId",s.nombre as titulo,to_char(s.fecha,'YYYY-MM-DD') as fecha,
         to_char(s.hora_inicio,'HH24:MI') as "horaInicio",to_char(s.hora_fin,'HH24:MI') as "horaFin",
-        (s.estado <> 'CANCELADA' and s.fecha+s.hora_inicio <= (now() at time zone 'America/Lima')) as contabiliza,
-        case when s.estado='CANCELADA' then 'CANCELADA' when a.id is not null then 'PRESENTE'
+        (s.estado <> 'CANCELADA' and s.fecha+s.hora_inicio <= (now() at time zone 'America/Lima')
+          and not exists(select 1 from "faltasExcluidas" f where f."claseId"=s.id and f."usuarioId"=u.id)) as contabiliza,
+        case when s.estado='CANCELADA' then 'CANCELADA'
+          when a."cambioId" is not null or a.estado='PRESENTE' then a.estado
           when s.fecha+s.hora_inicio > (now() at time zone 'America/Lima') then 'PENDIENTE' else 'AUSENTE' end as estado,
+        coalesce(a.corregida,false) as corregida, a.motivo,
         to_char(a.timestamp_lima,'YYYY-MM-DD"T"HH24:MI:SS"-05:00"') as "horaRegistro"
       from classes s join users u on u.id=$1
-      left join attendances a on a.class_id=s.id and a.user_id=u.id
+      left join "estadoAsistencia" a on a."claseId"=s.id and a."usuarioId"=u.id
       where (s.curso_id=any($2::bigint[]) or exists(select 1 from enrollments e where e.class_id=s.id and e.user_id=u.id))
       order by s.fecha,s.hora_inicio,s.id`, [usuarioId, cursoIds])).rows;
     },

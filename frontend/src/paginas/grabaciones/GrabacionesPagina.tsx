@@ -16,8 +16,8 @@ import { ETIQUETA_MODALIDAD_SESION } from '@/paginas/cursos/formatoCurso'
 import { cursos } from '@/servicios/cursos'
 import { analizarEnlace, grabaciones, type Grabacion, type GrabacionesCurso } from '@/servicios/grabaciones'
 import { detalleGrabacion } from './formatoGrabacion'
-
-const botonPrincipal = 'inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-ink'
+import { useGrabaciones } from './useGrabaciones'
+import { VerGrabacion } from './VerGrabacion'
 
 function DialogoEnlace({ cursoId, grabacion, onCerrar }: { cursoId: string; grabacion: Grabacion; onCerrar: () => void }) {
   const [url, cambiarUrl] = useState(grabacion.url ?? '')
@@ -38,9 +38,9 @@ function DialogoEnlace({ cursoId, grabacion, onCerrar }: { cursoId: string; grab
       <p className="text-muted">{grabacion.sesion} · {fechaConAnio(grabacion.fecha)}</p>
       <label className="flex flex-col gap-1.5 text-ink">
         Enlace de YouTube o Google Drive
-        <Entrada type="url" value={url} onChange={e => cambiarUrl(e.target.value)} estado={invalido ? 'error' : 'normal'} data-autofocus />
+        <Entrada type="url" maxLength={500} value={url} onChange={e => cambiarUrl(e.target.value)} estado={invalido ? 'error' : 'normal'} data-autofocus />
       </label>
-      {invalido && <p role="alert" className="text-danger">Solo se aceptan enlaces válidos de YouTube o Google Drive.</p>}
+      {invalido && <p role="alert" className="text-danger">Pega un enlace HTTPS de un video de YouTube o de un archivo de Google Drive.</p>}
       {enlace?.fuente === 'DRIVE' && <Aviso tipo="advertencia" titulo="Es un enlace de Drive">Restringe el permiso del archivo para que no sea público.</Aviso>}
       {guardar.isError && <Aviso tipo="error" titulo="No se guardó">{mensajeDeError(guardar.error, 'Inténtalo otra vez.')}</Aviso>}
     </form>
@@ -54,7 +54,6 @@ function Fila({ cursoId, grabacion, puedeGestionar, onEditar }: { cursoId: strin
     onSuccess: () => cache.invalidateQueries({ queryKey: ['grabaciones', cursoId] }),
     onError: error => toast.error(mensajeDeError(error, 'No pudimos quitar la grabación.')),
   })
-  const enDrive = grabacion.url && analizarEnlace(grabacion.url)?.fuente === 'DRIVE'
 
   return <li className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
     <div className="min-w-0">
@@ -62,10 +61,9 @@ function Fila({ cursoId, grabacion, puedeGestionar, onEditar }: { cursoId: strin
       <p className="text-xs text-muted">{detalleGrabacion(grabacion)}</p>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      {!grabacion.url ? !puedeGestionar && <Etiqueta>Aún no disponible</Etiqueta>
-        : puedeGestionar ? null
-        : enDrive ? <a href={grabacion.url} target="_blank" rel="noreferrer" className={botonPrincipal}>Ver (abre en otra pestaña)</a>
-        : <Link to={`/cursos/${cursoId}/grabaciones/${grabacion.sesionId}`} className={botonPrincipal}>Ver</Link>}
+      {!puedeGestionar && (grabacion.url
+        ? <VerGrabacion cursoId={cursoId} grabacion={grabacion} />
+        : <Etiqueta>Aún no disponible</Etiqueta>)}
       {puedeGestionar && <>
         <Boton variante="secundario" onClick={onEditar} aria-label={`${grabacion.url ? 'Reemplazar' : 'Agregar'} la grabación de ${grabacion.sesion}`}>
           {grabacion.url ? 'Reemplazar' : 'Agregar grabación'}
@@ -99,7 +97,7 @@ function OtrasVistas({ cursoId, vista, datos }: { cursoId: string; vista: Exclud
     return <li key={sesion.id} className={tarjeta}>
       <p className="font-medium text-ink">{sesion.nombre}</p>
       <p className="text-xs text-muted">{fechaConAnio(sesion.fecha)} · {sesion.horaInicio} · {ETIQUETA_MODALIDAD_SESION[sesion.modalidad]}</p>
-      {grabacion?.url && <Link to={`/cursos/${cursoId}/grabaciones/${sesion.id}`} className="rounded-lg border border-brand px-3 py-1 text-xs font-semibold text-brand hover:bg-brand-soft">Ver grabación</Link>}
+      {grabacion?.url && <VerGrabacion cursoId={cursoId} grabacion={grabacion} enSesion />}
     </li>
   })}</ul>
 }
@@ -107,7 +105,7 @@ function OtrasVistas({ cursoId, vista, datos }: { cursoId: string; vista: Exclud
 /** Figma 14/12 · Grabaciones: pestaña del inscrito y gestión de quien dicta el curso. */
 export function GrabacionesPagina() {
   const { id = '' } = useParams()
-  const consulta = useQuery({ queryKey: ['grabaciones', id], queryFn: () => grabaciones.listar(id) })
+  const consulta = useGrabaciones(id)
   const [editada, cambiarEditada] = useState<Grabacion | null>(null)
   const [vista, cambiarVista] = useState<Vista>('grabaciones')
   const cerrar = useCallback(() => cambiarEditada(null), [])
@@ -128,13 +126,13 @@ export function GrabacionesPagina() {
         : vista !== 'grabaciones' && !gestiona ? <OtrasVistas cursoId={id} vista={vista} datos={consulta.data} />
         : !consulta.data.disponibles ? <Aviso tipo="advertencia" titulo={`Las grabaciones de este curso estuvieron disponibles hasta el ${hasta ? fechaCompleta(hasta) : 'cierre del plazo'}.`} />
         : <>
-          {!gestiona && <p className="rounded-lg bg-brand-soft px-4 py-3 text-sm text-brand">Las grabaciones estarán disponibles hasta 3 meses después del cierre del curso. Verlas no cuenta como asistencia.</p>}
+          {!gestiona && <p className="rounded-lg bg-brand-soft px-4 py-3 text-sm text-brand">Las grabaciones estarán disponibles hasta {hasta ? `el ${fechaCompleta(hasta)}` : '3 meses después del cierre del curso'}. Verlas no cuenta como asistencia.</p>}
           {consulta.data.grabaciones.length === 0 ? <p className="text-sm text-muted">Todavía no hay sesiones programadas.</p>
             : <ul className="flex flex-col gap-3">{consulta.data.grabaciones.map(grabacion => (
-              <Fila key={grabacion.sesionId} cursoId={id} grabacion={grabacion} puedeGestionar={gestiona} onEditar={() => cambiarEditada(grabacion)} />
+              <Fila key={grabacion.sesionId} cursoId={id} grabacion={grabacion} puedeGestionar={gestiona && grabacion.puedeGestionar !== false} onEditar={() => cambiarEditada(grabacion)} />
             ))}</ul>}
         </>}
-      {editada && <DialogoEnlace cursoId={id} grabacion={editada} onCerrar={cerrar} />}
+      {consulta.isSuccess && datos?.disponibles && editada && <DialogoEnlace cursoId={id} grabacion={editada} onCerrar={cerrar} />}
     </div>
   )
 }
