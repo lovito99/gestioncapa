@@ -16,20 +16,13 @@ Si ya tienes Vite abierto en 5173, detén ese servidor con `Ctrl+C` en su termin
 antes de ejecutar el modo demo. También puedes elegir otro puerto con
 `npm run dev:demo -- --port 5174`.
 
-| Rol | Correo demo | Contraseña | Inicio |
-|---|---|---|---|
-| Coordinador | ana.torres@cpppregion-cusco.com | demo123 | `/coordinador/clases` |
-| Instructor | carlos.mendoza@cpppregion-cusco.com | demo123 | `/instructor/clases` |
-| Agremiado | maria.quispe@demo.cpppregion-cusco.com | demo123 | `/participante/clases` |
-| Agremiado | luz.apaza@demo.cpppregion-cusco.com | demo123 | `/participante/clases` |
-| Administrador | admin@gestioncapa.local | demo123 | `/admin` |
-
-Agremiado es el nombre visible del rol técnico `PARTICIPANTE`. Coordinador se
-conserva por compatibilidad del Sprint 1, según [T-23](esp/reestructuracionCppp.md).
-
-Los datos demo están en memoria: recargar restaura los datos iniciales.
+Las [cuentas de prueba](frontend.md#31-con-datos-simulados-sin-backend) de administrador,
+instructor y agremiado comparten el inicio `/inicio`. Al recargar se restablecen los
+datos de MSW. Consulta también el [mapa completo por rol](frontend.md#4-rutas-por-rol).
 
 ## Mapa de pantallas
+
+Selección de rutas de acceso y asistencia de [React Router](../frontend/src/rutas.tsx).
 
 `id` es el identificador de la clase; en demo, por ejemplo, `c-1` o `c-3`.
 
@@ -39,12 +32,7 @@ Los datos demo están en memoria: recargar restaura los datos iniciales.
 | `/login` | Público | Formulario de acceso |
 | `/login?curso=<id>` | Público | Acceso que conserva un curso seleccionado y vuelve a su detalle |
 | `/registro?curso=<id>` | Público | Alta participante; conserva el curso al alternar con login y al completar el registro |
-| `/coordinador` | Coordinador | Redirige a clases |
-| `/coordinador/clases` | Coordinador | Listado y cancelación |
-| `/coordinador/clases/nueva` | Coordinador | Crear clase |
-| `/coordinador/clases/:id` | Coordinador | Detalle e inscripciones |
-| `/coordinador/clases/:id/editar` | Coordinador | Editar clase |
-| `/coordinador/clases/:id/asistencia` | Coordinador | Presentes y ausentes |
+| `/coordinador/*` | Administrador | Redirección heredada a `/admin/clases` |
 | `/instructor` | Instructor | Redirige a sus clases |
 | `/instructor/clases` | Instructor | Clases asignadas |
 | `/instructor/clases/:id/qr` | Instructor | Proyección del QR rotativo |
@@ -61,7 +49,7 @@ Los datos demo están en memoria: recargar restaura los datos iniciales.
 | `/admin/clases/:id/asistencia` | Administrador | Presentes y ausentes |
 | `/admin/clases/:id/qr` | Administrador | Proyección del QR rotativo |
 | `/sin-permiso` | Público | Mensaje 403 |
-| Cualquier otra | Público | Página 404 |
+| Ruta sin coincidencia en React Router | Público | Página 404 |
 
 ## HU-22 / SCRUM-67: entrada pública e inscripción
 
@@ -89,7 +77,7 @@ del navegador no sustituyen la autorización del backend.
 ## Entrar con el backend real
 
 Sigue la instalación de Postgres, Redis y las variables de entorno en el
-[README](../README.md#instalacion-local-completa). En `frontend/.env` usa:
+[README](../README.md#instalación-local-integrante-nuevo). En `frontend/.env` usa:
 
 ```dotenv
 VITE_API_URL=/api
@@ -99,15 +87,10 @@ VITE_USE_MOCKS=false
 
 Ejecuta `npm run dev` y abre <http://localhost:5173/login>. Usa el administrador
 configurado mediante `ADMIN_EMAIL` y `ADMIN_PASSWORD` en `backend/.env`, que el seed
-crea si no existe. Las credenciales demo no sirven para la base real.
-
-Todas las pantallas del mapa están conectadas al backend real. El menú muestra
-las opciones de cada rol; las acciones de una clase se abren desde su listado
-y detalle. El administrador gestiona clases, inscripciones y asistencia y puede
-mostrar el QR de cualquier clase programada. El coordinador gestiona clases e
-inscripciones; el instructor ve sus clases y genera sus QR; el participante
-consulta sus inscripciones y registra su propia asistencia. Los permisos de la
-API coinciden con los de la navegación; consulta el [contrato de API](API.md).
+crea si no existe. Fuera de producción también se cargan las
+[cuentas de prueba de la semilla](../backend/src/seeds/usuariosSemilla.ts).
+La administración gestiona las clases. El instructor ve las asignadas y el
+agremiado registra su propia asistencia. La [API](API.md) valida cada operación.
 
 Los puertos 4173, 4174 y 8180 se reservan para las [pruebas E2E](e2e.md); Playwright
 levanta y detiene esas aplicaciones automáticamente.

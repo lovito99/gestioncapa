@@ -2,6 +2,8 @@
 
 Subdominio de gestión de capacitaciones del Colegio Profesional de Profesores del Perú – Región Cusco (CPPP), en desarrollo/test. Backend TypeScript en Node 24, frontend Vite/React en TypeScript, autenticacion JWT, Postgres y Redis levantados con Docker Compose.
 
+**T-29 · Documentación del proyecto** · [Guías por área y revisión del Scrum Master](docs/proyecto.md) · [Versión PDF](docs/proyecto.pdf)
+
 Versionado: [convención Git de cinco niveles](VERSIONING.md). El agente recomienda
 versiones y comandos; las operaciones Git las ejecuta el usuario manualmente.
 
@@ -67,9 +69,13 @@ backend/
   server.js
   src/
     config/
-    modules/
-      auth/
-      health/
+    routes/
+    controllers/
+    dto/
+    services/
+    repositories/
+    entities/
+    providers/
     plugins/
     shared/
 frontend/
@@ -130,13 +136,11 @@ npm run dev
 ```
 
 - Frontend: `http://localhost:5173` · Backend: `http://localhost:8080` · Salud: `http://localhost:8080/api/health`
-- El menú muestra las opciones de cada rol. El administrador entra en `/admin`: desde
-  **Clases** gestiona creación, edición, cancelación, inscripciones y asistencia;
-  **Mostrar QR** aparece en el detalle de cada clase programada. Puede volver al
-  estado del sistema desde el menú. Instructor y participante conservan sus pantallas personales.
+- El menú muestra las opciones de cada rol. El inicio común es `/inicio`. El administrador
+  consulta el estado en `/admin` y gestiona las clases, inscripciones y asistencia
+  desde **Clases**. Instructor y participante conservan sus pantallas personales.
 - Consulta `ADMIN_PASSWORD` en `backend/.env`. `npm run env:init` conserva los archivos existentes.
-- `frontend/.env.example` ya trae `VITE_USE_MOCKS=false`: todas
-  las pantallas (agremiado, instructor y administrador) funcionan contra la API real.
+- `frontend/.env.example` trae `VITE_USE_MOCKS=false`. Revisa las [capacidades del frontend](docs/frontend.md#33-variables-de-entorno) antes de comparar la demo con la API real.
 
 Usuarios que crea `npm run bd:seed` (fuera de producción):
 
@@ -262,18 +266,15 @@ NODE_ENV=test npm run test:integracion   # usar PostgreSQL y Redis de pruebas
 GitHub Actions repite ambos en cada Pull Request, y la integración a `main` requiere
 la aprobación de otro integrante. Detalles en [docs/calidad.md](docs/calidad.md).
 
-## Flujo de la aplicacion
+## Flujo de la aplicación
 
 1. El usuario entra al login.
 2. El backend valida correo y clave contra Postgres.
 3. Si las credenciales son correctas, se emite un JWT.
-4. El frontend guarda la sesion y lleva al usuario a su panel segun el rol:
-   - Coordinador: gestion de clases, inscritos y asistencia.
-   - Instructor: sus clases y el QR de asistencia.
-   - Agremiado: sus clases y el escaner de QR para registrar asistencia (pensado para celular).
-   - Administrador: estado del sistema (`/api/health`).
-
-### Datos simulados (MSW)
+4. El frontend guarda la sesión y muestra el panel correspondiente al rol.
+   - El administrador gestiona cursos, clases, inscritos y asistencia, y consulta el estado del sistema.
+   - El instructor consulta sus clases y muestra el QR de asistencia.
+   - El agremiado consulta sus clases y escanea el QR para registrar asistencia.
 
 ### Acceso con Google (HU-41)
 
@@ -295,6 +296,8 @@ Si Fastify recibe tráfico desde un proxy local, configura
 `X-Real-IP` y los puertos de los procesos queden accesibles únicamente
 desde proxies autorizados. Si queda vacío, Fastify obtiene la IP desde el proxy de producción configurado
 en T-08 o desde la conexión local en desarrollo. [Plan de publicación](docs/esp/sprints/acceso/hu-41/plan.md)
+
+### Datos simulados (MSW)
 
 Sin backend, `npm run dev:demo` usa datos simulados con MSW (`VITE_USE_MOCKS=true` en `frontend/.env.demo`). Usuarios de prueba en ese modo:
 
@@ -320,7 +323,7 @@ Pruebas automáticas del flujo de asistencia (sobre la API simulada):
 npm test -w frontend
 ```
 
-Para usar el backend real, poner `VITE_USE_MOCKS=false` y `VITE_API_URL=/api`. Vite y el servidor Express del frontend redirigen `/api` a `VITE_BACKEND_URL` (por defecto `http://localhost:8080`). El contrato de datos que espera el frontend esta en `frontend/src/types/api.ts`.
+Para usar el backend real, poner `VITE_USE_MOCKS=false` y `VITE_API_URL=/api`. En desarrollo, Vite y el servidor Express del frontend redirigen `/api` a `VITE_BACKEND_URL` (por defecto `http://localhost:8080`). El contrato de datos que espera el frontend esta en `frontend/src/types/api.ts`.
 
 ## Scripts principales
 
@@ -363,8 +366,8 @@ npm run build -w frontend
 npm run start -w frontend
 ```
 
-El servidor del frontend carga `frontend/.env`, sirve el build existente en el puerto
-3000 y reenvía `/api` al backend. El backend debe estar iniciado en otra terminal.
+El servidor del frontend carga `frontend/.env` y sirve el build existente en el puerto
+3000. En desarrollo reenvía `/api` al backend. En producción el [proxy HTTPS](docs/esp/sprints/seguridad/t-08/despliegue.md) debe enviar `/api/` directamente a Fastify. El backend debe estar iniciado en otra terminal.
 Si cambias solamente `VITE_BACKEND_URL` o el código del servidor Express, basta con
 reiniciar `npm run start -w frontend`; no hace falta recompilar los archivos de React.
 Las variables `VITE_API_URL` y `VITE_USE_MOCKS` se incorporan al build de React y sus
@@ -443,6 +446,8 @@ pm2 start frontend/server.js --name gestioncapa-frontend
 pm2 startup ubuntu
 pm2 save
 ```
+
+Para producción con `NODE_ENV=production`, usa la [configuración HTTPS de T-08](docs/esp/sprints/seguridad/t-08/despliegue.md). Los ejemplos separados de abajo por sí solos no enrutan `/api/` desde el dominio del frontend.
 
 Nginx backend:
 
@@ -560,13 +565,7 @@ Frameworks y librerias usadas:
 - Vitest para pruebas automaticas
 - lucide-react, sonner, date-fns
 
-Flujo visual:
-
-- Login
-- Coordinador: clases, nueva/editar clase, detalle e inscritos, asistencia
-- Instructor: mis clases, QR de asistencia
-- Agremiado: mis clases, escanear QR, confirmacion de asistencia
-- Administrador: estado del sistema
+Consulta las [pantallas y rutas por rol](docs/frontend.md#4-rutas-por-rol).
 
 ### Base de datos y cache
 

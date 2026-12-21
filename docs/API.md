@@ -4,7 +4,7 @@
 
 ## 1. Reglas generales
 
-- **Autenticación:** el frontend envía `Authorization: Bearer <token>` en todas las peticiones, salvo en el login y los recursos públicos. `GET /api/publico/cursos` no requiere token.
+- **Autenticación:** el [cliente Axios](../frontend/src/lib/api.ts) añade `Authorization: Bearer <token>` si dispone de token. `GET /api/publico/cursos` no requiere token.
 - **Identificadores:** van como **texto** (`"id": "12"`), no como número.
 - **Fechas y horas:** `fecha` en formato `YYYY-MM-DD` y horas en `HH:mm`, en hora de Lima. Los momentos exactos van en ISO 8601, por ejemplo `2026-10-12T10:02:00-05:00`.
 - **Formato único de error.** Todas las respuestas 4xx deben tener esta forma:
@@ -119,20 +119,19 @@ Datos mínimos, cálculo de asistencia y descargas protegidas en [historial](esp
 Filtros, metadatos, cupos disponibles e inscripción protegida en [catálogo](esp/catalogo.md).
 La ruta anterior de lista se conserva; la interfaz consulta `/catalogo/cursos/pagina`.
 
-## Pantallas del Figma pendientes en el backend
+## Alcance del contrato de Figma
 
-El frontend ya tiene estas pantallas con datos simulados. Su contrato completo está en
-[pantallas del Figma](esp/pantallas-figma.md). Rutas que faltan en el backend:
+El [diseño inicial](esp/pantallas-figma.md) sirve de referencia histórica.
+La API incluye [registro](../backend/src/controllers/auth/authController.ts),
+[inscripción y programación de sesiones](../backend/src/controllers/cursos/cursosController.ts),
+[cierre, verificación, anulación y corrección](../backend/src/controllers/certificados/certificadosController.ts).
+La inscripción depende del padrón y de la modalidad de cobro. Un curso con
+cobro por certificado permite acceder antes de pagar la constancia.
 
-- `POST /auth/registro`: crear cuenta de agremiado.
-- Edición general de cursos y `DELETE /cursos/:id/modulos/:moduloId/materiales/:materialId`. El `PUT` de HU-65 solo modifica el cierre de inscripciones.
-- `cursoId` obligatorio en `POST`/`PUT /clases`, y `curso` en `Clase`: las clases como sesiones del curso.
-- `GET /cursos/:id/cierre`, `POST /cursos/:id/cerrar` y `GET /cursos/:id/certificados` (SCRUM-171).
-- `POST /certificados/:codigo/anular` y `POST /certificados/:codigo/corregir` (SCRUM-171).
-- `GET /certificados/:codigo`: verificación pública (SCRUM-138).
-- Campos nuevos: `requisitoAsistencia`, `sesiones` y el estado `CERRADO` en los cursos; `requisitoAsistencia` y `pagoPendiente` en cada curso del historial, y `estado` en cada uno de sus certificados.
-- `POST /cursos/:id/inscribirme` responde `estado: 'PENDIENTE_PAGO'` si el curso tiene costo.
-
+`PUT /api/cursos/:id` modifica el cierre de inscripciones. La edición general
+y la eliminación de materiales del diseño no están cubiertas por esa operación.
+Contrasta las [opciones de interfaz](frontend.md#33-variables-de-entorno) con
+los controladores registrados antes de ofrecerlas en un entorno real.
 
 ## Base CPPP: catálogo público y sesiones
 
@@ -679,7 +678,7 @@ Los permisos del archivo externo se administran en su proveedor.
 | GET /api/cursos/:id | `modalidad` calculada: todas presenciales → `PRESENCIAL`; todas virtuales → `VIRTUAL`; mezcla o «ambas» → `HIBRIDA`; sin sesiones programadas, la elegida al crear. Cada sesión trae `modalidad` y `reunion: {identificador,estado} \| null` (solo para ADMIN, instructor asignado o colegiado con acceso al curso) |
 | GET /api/clases/:id/qr, POST /api/asistencia/marcar | 409 `SESION_VIRTUAL` en sesiones solo virtuales |
 | POST /api/reuniones | 409 `SESION_PRESENCIAL` para sesiones presenciales |
-| Cierre y constancias | Cursos `PRESENCIAL`, `VIRTUAL` e `HIBRIDA`; `GRABADO` → 409 `CURSO_GRABADO` |
+| Cierre y constancias | En cursos con sesiones se evalúa el cierre conjunto. En grabados con requisitos o aprobación se evalúa cada inscripción según el [servicio de certificados](../backend/src/services/certificados/certificadosService.ts) |
 
 Las respuestas de clases añaden `modalidad`. El backend no tiene edición general del curso
 y la modalidad planificada se fija al crear. La demo
@@ -941,7 +940,11 @@ si falta se usa `costo`), `modalidadCobro`, `plazoPagoMinutos`, `versionCobro` y
 
 ## Sprint 3 — Pagos del agremiado y bandeja del administrador (SCRUM-196/198, 199/201, HU-32, HU-54)
 
-Simulación: `frontend/src/mocks/pagos.ts`. Se suma a T-25 y HU-32 (arriba).
+Las dos consultas de la tabla corresponden a la [simulación MSW](../frontend/src/mocks/pagos.ts).
+La [API de pagos](../backend/src/controllers/pagos/pagosController.ts) carece de
+esos listados específicos. Para gestionar un pago con el backend real, usar
+`/admin/pagos/conciliar` con la referencia de la obligación. La consulta
+`GET /api/pagos/:id` permite revisar las operaciones, transferencias e incidencias.
 
 | Método y ruta | Actor | Respuesta |
 |---|---|---|

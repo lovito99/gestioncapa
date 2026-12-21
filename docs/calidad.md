@@ -18,6 +18,13 @@ y un `backend/.env` que apunte a esos servicios. `NODE_ENV=test` habilita las
 pruebas de HU-43 con un padrón sintético. La variable solo selecciona el modo
 de ejecución. La suite escribe en la base indicada por la configuración.
 
+Antes de la suite completa, prepara una base desechable como en
+[Calidad](../.github/workflows/calidad.yml). Ejecuta `npm run migrate` y luego
+`npm run seed` dos veces para comprobar la idempotencia. La prueba de permisos
+[PER-07](../backend/test/integracion/permisos.test.ts) sustituye los identificadores
+por `1`. En una base solo migrada, la comprobación de acceso al curso puede
+devolver 403 incluso para el administrador y el instructor al retirar una grabación.
+
 La compilación local se ejecuta manualmente. Las comprobaciones de tipos y
 pruebas pueden ejecutarse por separado; `npm run verificar` también compila,
 por lo que no debe usarse cuando se desea dejar ese paso manual.

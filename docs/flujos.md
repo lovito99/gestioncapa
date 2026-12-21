@@ -23,6 +23,8 @@ funcionan sin servidor ni conexión; los enlaces al código en GitHub requieren 
 
 ## Condiciones que cambian el recorrido
 
+Las notas siguientes actualizan el alcance de los diagramas históricos. Consulta el [corte de T-29](proyecto.md) para contrastar la implementación.
+
 - Los roles actuales son ADMIN, INSTRUCTOR y AGREMIADO. Las rutas antiguas de
   coordinador redirigen a la administración.
 - PREVIO reserva una plaza hasta pagar dentro del plazo. GRATUITO y CERTIFICADO
@@ -30,15 +32,16 @@ funcionan sin servidor ni conexión; los enlaces al código en GitHub requieren 
   Un pago tardío genera revisión financiera y no recupera automáticamente el acceso.
 - La asistencia presencial utiliza el QR de clase en ventanas de 30 segundos.
   La virtual usa intervalos de conexión verificados y un umbral configurable por reunión.
-- La constancia ordinaria requiere el 80 % de sesiones o una excepción justificada,
-  todas las sesiones terminadas y cierre dentro de los siete días siguientes a la última.
-  La emisión actual cubre participación sin examen; el backend rechaza cursos grabados.
+- La emisión depende de los requisitos y del tipo de certificado. El
+  [servicio de certificados](../backend/src/services/certificados/certificadosService.ts)
+  distingue el cierre conjunto tras la última sesión de la evaluación individual
+  de cursos grabados que cumplen las condiciones de certificación.
+
 - Izipay se ofrece si está habilitado. Culqi conserva un adaptador backend, pero
   `mediosDisponibles()` devuelve `culqi: false`, por lo que no se presenta como
   opción disponible en la interfaz.
-- El QR personal y la puerta tienen pantallas y simulaciones, pero sus endpoints
-  no están registrados en la API actual. Este mapa no los presenta como un
-  marcado operativo. El aula de cursos grabados está limitada al modo demo.
+- La [API](../backend/src/app.ts) registra credenciales y asistencia en puerta.
+  El [router](../frontend/src/rutas.tsx) separa el aula demo del aula con API real.
 
 ## Instalación local
 

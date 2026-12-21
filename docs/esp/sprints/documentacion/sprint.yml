@@ -1,0 +1,12 @@
+id: documentacion
+nombre: Documentación del proyecto
+numero: null
+estado: pendiente-revision
+instrucciones: AGENTS.md
+historias:
+  - id: T-29
+    jira: SCRUM-340
+    titulo: Documentación del proyecto
+    especificacion: t-29/SPEC.md
+    plan: t-29/plan.md
+    seguimiento: t-29/todo.md
