@@ -5,8 +5,9 @@ efectivo presencial como medios complementarios. Culqi se conserva para concilia
 historial de obligaciones anteriores; no se habilita un comercio por esta documentación.
 
 Izipay Web Core genera el token en backend y verifica HMAC-SHA256 sobre los bytes
-originales de `payloadHttp`. Culqi Checkout Custom tokeniza la tarjeta y el backend crea
-o consulta el cargo autenticado. GestionCapa no recibe PAN ni CVV y el navegador no
+originales de `payloadHttp`. El [adaptador de Culqi](../../../backend/src/services/pagos/pasarelasService.ts)
+consulta eventos y cargos registrados para conciliación. El [checkout del frontend](../../../frontend/src/servicios/pagoCheckout.ts)
+solo abre Izipay para operaciones nuevas. GestionCapa no recibe PAN ni CVV y el navegador no
 acredita un pago por sí solo.
 
 Antes de llamar a una pasarela se registra obligación y operación. Hay una sola operación

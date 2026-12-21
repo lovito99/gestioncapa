@@ -61,13 +61,14 @@ componentes y tipos, sin guiones bajos. El alias `@/` apunta a `frontend/src/`.
 1. `rutas.tsx` asocia la URL con una página de `paginas/`; las pantallas pesadas se
    cargan bajo demanda con `lazy`.
 2. La página usa hooks de `servicios/` (por ejemplo `useQuery`), que llaman a `lib/api.ts`.
-3. `lib/api.ts` agrega `Authorization: Bearer <token>`. Si el servidor responde 401, cierra la
-   sesión y lleva al login conservando el destino. Todo error llega a la pantalla como `ApiError`
-   con `status`, `code`, `message` y `fields`.
+3. [El cliente Axios](../frontend/src/lib/api.ts) añade el token disponible y normaliza los
+   errores como `ApiError`. Un 401 fuera del acceso, salida y flujo de Google expira la sesión.
+   La recuperación y la confirmación de correo evitan la redirección automática.
 4. Con datos simulados, MSW intercepta la llamada en el navegador y responde desde `mocks/`;
    con el backend real, la llamada llega a la API.
 
-Las pantallas no distinguen entre ambos modos: usan los mismos servicios.
+Los modos comparten servicios. El [router](../frontend/src/rutas.tsx) y la
+[navegación](../frontend/src/components/layout/Navegacion.tsx) adaptan el aula y el menú al modo activo.
 
 ## 3. Cómo ejecutarlo
 
@@ -83,8 +84,8 @@ tu `.env` y no necesita backend, Postgres ni Redis. Los datos viven en memoria: 
 la página vuelven a su estado inicial. Si el puerto 5173 está ocupado, cierra el otro Vite o
 usa `npm run dev:demo -- --port 5174`.
 
-Con los mocks activos se muestran **todas** las pantallas, incluidas las que el backend aún
-no soporta (ver sección 3.3).
+MSW se inicia en desarrollo con `VITE_USE_MOCKS=true`. Simula las capacidades de la
+sección 3.3. El menú de administración reserva Convocatorias para el modo real.
 
 Usuarios de la demo (contraseña `demo123` en todos):
 
@@ -103,7 +104,7 @@ existe en modo desarrollo con mocks.
 ### 3.2 Con el backend real
 
 1. Levanta Postgres y Redis y configura `backend/.env` (instalación completa en el
-   [README](../README.md#instalacion-local-completa)). Crea las tablas y los usuarios con
+   [README](../README.md#instalación-local-integrante-nuevo)). Crea las tablas y los usuarios con
    `npm run migrate` y `npm run seed`.
 2. En `frontend/.env` (parte de `frontend/.env.example`):
 
@@ -116,8 +117,8 @@ existe en modo desarrollo con mocks.
 3. Ejecuta `npm run dev` (levanta backend y frontend a la vez) y abre
    <http://localhost:5173/login>.
 4. Entra con el administrador definido por `ADMIN_EMAIL` y `ADMIN_PASSWORD` en
-   `backend/.env`. Las cuentas de la demo no existen en la base real; las demás cuentas de
-   prueba aparecen fuera de producción tras `npm run seed`.
+   `backend/.env`. Fuera de producción, la [semilla](../backend/src/seeds/usuariosSemilla.ts)
+   incluye a Ana, Carlos, Lucía, María y Luz. Conserva las claves de cuentas preexistentes.
 
 En desarrollo, Vite reenvía `/api` a `VITE_BACKEND_URL`, así que el navegador siempre usa el
 mismo origen de la página y no hay problemas de CORS.
@@ -135,28 +136,32 @@ reiniciar Express; un cambio en `VITE_API_URL` o `VITE_USE_MOCKS` exige recompil
 |---|---|---|
 | `VITE_API_URL` | `/api` | Prefijo de la API |
 | `VITE_BACKEND_URL` | `http://localhost:8080` | Destino del proxy de Vite y Express |
-| `VITE_USE_MOCKS` | `false` / `true` | `true` activa MSW (datos simulados) |
+| `VITE_USE_MOCKS` | `false` / `true` | `true` activa MSW en desarrollo |
 | `PORT` | `3000` | Puerto de Express |
 
-Algunas historias dependen de endpoints que el backend aún puede no tener. Con
-`VITE_USE_MOCKS=true` se ven siempre; con la API real quedan **ocultas** hasta activar su
-variable (`src/lib/capacidades.ts`). Así se evita enviar campos que los esquemas estrictos del
-backend rechazarían con 422.
+Con `VITE_USE_MOCKS=false`, [capacidades.ts](../frontend/src/lib/capacidades.ts) usa estos
+valores si se omite la variable. Tener un control visible no garantiza que la API acepte la operación.
 
-| Variable (`true` para activar) | Qué habilita |
-|---|---|
-| `VITE_DATOS_ACADEMICOS` | Datos académicos del inscrito e inscritos del curso (HU-59) |
-| `VITE_PLAZO_PAGO` | Plazo de pago (HU-60) |
-| `VITE_CONSTANCIAS_DNI` | Consulta de constancias por DNI (HU-61) |
-| `VITE_QUITAR_MATERIAL` | «Quitar» en el material del curso del instructor |
-| `VITE_CONTRASENA_TEMPORAL` | Contraseña temporal para cuentas creadas por el administrador |
-| `VITE_REINTENTO_CORREO` | «Reintentar» en los correos con error |
-| `VITE_SEDES` | Gestión de sedes o provincias (HU-21) |
-| `VITE_ASISTENCIA_SESION` | Asistencia por sesión, correcciones y descargas |
-| `VITE_INVITADOS_SALA` | Enlace de invitado a la sala virtual |
-| `VITE_INSCRIPCION_TARDIA` | Inscripción tardía por el instructor |
-| `VITE_CIERRE_INSCRIPCIONES` | «Inscripciones hasta» y aviso de cierre |
-| `VITE_GRABACIONES` | Grabaciones de las sesiones |
+| Variable | Si se omite | Efecto en la interfaz |
+|---|---|---|
+| `VITE_DATOS_ACADEMICOS` | Activa | Datos académicos y lista de inscritos |
+| `VITE_PLAZO_PAGO` | Activa | Plazo de pago |
+| `VITE_CONSTANCIAS_DNI` | Activa | Consulta de constancias por DNI |
+| `VITE_ASISTENCIA_SESION` | Activa | Asistencia por sesión, correcciones y descargas |
+| `VITE_INVITADOS_SALA` | Activa | Enlace de invitado a la sala |
+| `VITE_INSCRIPCION_TARDIA` | Activa | Inscripción tardía por administrador o instructor |
+| `VITE_CIERRE_INSCRIPCIONES` | Activa | Fecha y aviso de cierre |
+| `VITE_GRABACIONES` | Activa | Grabaciones por sesión |
+| `VITE_QUITAR_MATERIAL` | Inactiva | Opción «Quitar» |
+| `VITE_CONTRASENA_TEMPORAL` | Inactiva | Creación de cuentas con contraseña temporal |
+| `VITE_REINTENTO_CORREO` | Inactiva | Opción «Reintentar» en correos con error |
+| `VITE_SEDES` | Inactiva | Gestión de sedes |
+
+Las primeras ocho se desactivan con `false`. Las últimas cuatro requieren `true` y
+verificación del soporte del servidor. En [la plantilla](../frontend/.env.example),
+`VITE_ASISTENCIA_SESION` figura dos veces (primero `true`, al final `false`) y
+`VITE_INVITADOS_SALA` vale `false`. Revisa los valores efectivos del entorno.
+Al desactivar la asistencia por sesión, la ruta de clase mantiene la vista anterior.
 
 ## 4. Rutas por rol
 
@@ -168,8 +173,8 @@ entran a `/inicio`, que muestra un panel distinto según el rol. Cada ruta se pr
 - Con un rol que no corresponde, devuelve al inicio del usuario.
 - Un token vencido (`exp` del JWT) o rechazado por el servidor lleva al login con
   «Tu sesión expiró».
-- Quien aún no aceptó los términos va a `/aceptar-condiciones`; quien tiene contraseña
-  temporal, a `/contrasena-temporal`.
+- Los instructores y agremiados con consentimiento pendiente van a `/aceptar-condiciones`.
+  Una cuenta que debe cambiar su clave va a `/contrasena-temporal`.
 
 Estos controles solo ordenan la navegación. La autorización real la hace el backend.
 
@@ -186,7 +191,10 @@ Estos controles solo ordenan la navegación. La autorización real la hace el ba
 | `/sala/i/:codigo` | Invitado a una sala virtual (requiere `VITE_INVITADOS_SALA`) |
 | `/sin-permiso` y cualquier otra | Mensaje 403 y página 404 |
 
-### Cualquier usuario con sesión
+### Rutas con sesión
+
+El servidor limita los datos por rol, titularidad y asignación. Por ejemplo, el instructor
+consulta sus cursos y el agremiado consulta sus propios registros.
 
 | Ruta | Pantalla |
 |---|---|
@@ -196,6 +204,9 @@ Estos controles solo ordenan la navegación. La autorización real la hace el ba
 | `/historial`, `/historial/:usuarioId` | Historial académico |
 | `/reuniones`, `/reuniones/:identificador` | Reuniones virtuales y sala |
 | `/certificados/:codigo` | Certificado |
+| `/historial/asistencia/:id` | Asistencia del agremiado con `VITE_ASISTENCIA_SESION` activa |
+| `/cursos/:id/inscritos` | Inscritos para administración e instructor autorizado con `VITE_DATOS_ACADEMICOS` activa |
+| `/cursos/:id/grabaciones`, `/cursos/:id/grabaciones/:sesionId` | Lista y reproductor con `VITE_GRABACIONES` activa |
 
 ### Administrador (`/admin`)
 
@@ -210,13 +221,14 @@ Estos controles solo ordenan la navegación. La autorización real la hace el ba
 | `/admin/cursos/:id/evaluaciones/configuracion` | Política de evaluación |
 | `/admin/cursos/:id/convocatoria`, `/admin/convocatorias` | Convocatorias |
 | `/admin/cursos/:id/cerrar`, `/certificados`, `/admin/certificados` | Cierre del curso y certificados |
-| `/admin/pagos`, `/admin/pagos/conciliar` | Bandeja de pagos y conciliación |
+| `/admin/pagos` | Bandeja y búsqueda de pendientes por DNI con [datos simulados](../frontend/src/mocks/pagos.ts). La API revisada carece de esos listados específicos. |
+| `/admin/pagos/conciliar` | [Consulta por referencia](../frontend/src/paginas/pagos/EfectivoPagina.tsx), registro de efectivo, revisión de transferencia y conciliación con la pasarela. |
 | `/admin/usuarios`, `/admin/reportes`, `/admin/historial` | Usuarios, reportes e historiales |
 | `/admin/notificaciones/correo` | Correos enviados |
-| `/admin/sedes` | Sedes (requiere `VITE_SEDES`) |
+| `/admin/cursos/:id/inscripcion-tardia` | Inscripción tardía con `VITE_INSCRIPCION_TARDIA` activa |
+| `/admin/sedes` | Vista condicionada a `VITE_SEDES`, sin ruta de sedes en la API revisada |
 
-`/coordinador/*` redirige a `/admin/clases`: el rol coordinador se conserva solo por
-compatibilidad.
+Para administradores, `/coordinador/*` redirige a `/admin/clases` por compatibilidad.
 
 ### Instructor (`/instructor`)
 
@@ -240,11 +252,11 @@ compatibilidad.
 | `/participante/escanear`, `/participante/clases/:id/escanear` | Escáner de asistencia |
 | `/asistencia/marcar?token=…` | Destino del QR al escanearlo con la cámara del celular |
 | `/cursos/:id/pagar` | Pago del curso (en línea, transferencia o efectivo) |
-| `/cursos/:id/aula` | Aula del curso (`/lecciones/:materialId` abre una lección) |
+| `/cursos/:id/aula` | Aula con API real. La subruta `lecciones/:materialId` abre una lección |
 | `/cursos/:id/evaluaciones`, `/:evaluacionId` | Lista y rendición de evaluaciones |
 
 El menú lateral de cada rol sale de `src/components/layout/Navegacion.tsx`; si agregas una
-pantalla, añádela allí y en `rutas.tsx`. El mapa histórico y el detalle de las rutas de
+pantalla, añádela allí y en `rutas.tsx`. El mapa de acceso y el detalle de las rutas de
 clases están en [rutas.md](rutas.md).
 
 ## 5. Pruebas
@@ -259,12 +271,12 @@ cd frontend && npx vitest run      # solo Vitest
 npx vitest run src/lib             # una carpeta o un archivo
 ```
 
-Estado actual: **43 archivos y 257 pruebas pasan**. Las pruebas viven junto al código que
+Las pruebas viven junto al código que
 verifican (`*.test.ts` y `*.test.tsx`). La configuración (`frontend/vitest.config.ts`) usa el
 alias `@/` y fija `VITE_API_URL=http://localhost/api`, porque en Node una ruta relativa no
 existe. Las pruebas de componentes usan happy-dom y los handlers de MSW de `src/mocks/`.
 
-`npm run test:servidor` ejecuta `frontend/test/servidor.prueba.js` con el ejecutor de Node:
+`npm run test:servidor -w frontend` ejecuta `frontend/test/servidor.prueba.js` con el ejecutor de Node:
 comprueba el proxy de `/api` y que las rutas de React devuelvan `index.html`.
 
 Para revisar tipos y código sin compilar: `npm run typecheck -w frontend` y
@@ -292,11 +304,11 @@ servidores solo; no abras antes los puertos 4173, 4174 ni 8180.
 | `npm run e2e:inf` / `npm run e2e:inf:real` | Abrir el informe HTML |
 | `npm run e2e:tipos` | Revisar tipos de las pruebas |
 
-El perfil real necesita Postgres y Redis. Si ya existen los contenedores:
-`docker start gestioncapa-postgres gestioncapa-redis`. Puertos locales en `.env`
-(`POSTGRES_PORT`, `REDIS_PORT`).
+El perfil real requiere PostgreSQL y Redis de prueba. Configura `DB_HOST`, `DB_PORT`,
+`DB_USER`, `DB_PASSWORD` y `REDIS_URL` para el backend. El [preparador](../backend/src/scripts/e2e.ts)
+reinicia las clases en `gestioncapa_e2e`.
 
-Estructura: `e2e/prb/demo` (24 archivos) y `e2e/prb/real` (35), con ayudas en `e2e/ayud`.
+Estructura: `e2e/prb/demo` y `e2e/prb/real`, con ayudas en `e2e/ayud`.
 Cada prueba lleva en el título el ID del criterio que cubre (por ejemplo `CLA-03`), definido en
 `docs/esp/`. Los selectores usan textos visibles, etiquetas y roles accesibles, no clases CSS.
 
@@ -328,8 +340,8 @@ Antes de enviar cambios, corre en local `npm run typecheck`, `npm test` y `npm r
 | Síntoma | Causa y solución |
 |---|---|
 | `npm run dev:demo` falla porque 5173 está ocupado | Cierra el otro Vite o usa `-- --port 5174` |
-| Entras al login real con `demo123` y falla | Las cuentas demo no existen en la base real; usa `ADMIN_EMAIL` y `ADMIN_PASSWORD` |
-| Una pantalla del Figma no aparece con el backend real | Su variable `VITE_…` de la sección 3.3 está en `false` |
+| Entras al login real con `demo123` y falla | Comprueba el entorno y la semilla. Para el administrador inicial usa `ADMIN_EMAIL` y `ADMIN_PASSWORD` |
+| Una pantalla del Figma no aparece con el backend real | Comprueba el rol, el modo, la sección 3.3 y el soporte real en la API |
 | Error 422 al enviar un formulario | El backend rechaza campos que no conoce; revisa `src/types/api.ts` frente a su esquema |
 | Playwright indica puerto en uso | Cierra lo que use 4173, 4174 u 8180: no reutiliza servidores |
 | `npm run start -w frontend` dice que no existe `dist` | Ejecuta antes `npm run build -w frontend` |

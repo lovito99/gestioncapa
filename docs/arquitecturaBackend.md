@@ -25,13 +25,11 @@ backend/src/
   shared/                     base de datos, transacción, errores de aplicación, validación, Redis, PDF
   config/                     variables de entorno validadas
   seeds/                      datos de demostración (no forman parte de la ejecución)
-  jobs/                       procesos periódicos de cobro, correo y constancias
+  jobs/                       procesos de cobro, correo, asistencia y revisión de videos
   scripts/                    comandos de mantenimiento (migraciones, seed, demos E2E)
 ```
 
-Componentes: `asistencia`, `auth`, `certificados`, `clases`, `cursos`, `health`,
-`historial`, `jitsi`, `notificaciones`, `pagos`, `pendientes`, `qr`, `reuniones`,
-`usuarios`. No todos necesitan todas las capas: `qr` solo tiene servicio y entidad;
+Consulta las [rutas por componente](../backend/src/routes) y su [registro en Fastify](../backend/src/app.ts). No todos necesitan todas las capas: `qr` solo tiene servicio y entidad;
 `pendientes`, solo controlador.
 
 Nombres: carpetas de capa en inglés; archivos en `camelCase` sin guiones bajos
