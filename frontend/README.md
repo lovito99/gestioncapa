@@ -14,14 +14,15 @@ npm run dev:demo        # abre http://localhost:5173/login sin backend
 Sin backend, **MSW** responde las llamadas a la API con datos de prueba
 (`VITE_USE_MOCKS=true`). Los datos viven en memoria y se reinician al recargar la página.
 
-Las [rutas y el acceso real](../docs/rutas.md) y las
-[pruebas E2E con Playwright](../docs/e2e.md) se documentan desde la raíz.
+La guía completa del frontend (estructura, modos demo y real, rutas por rol y pruebas) está en
+[docs/frontend.md](../docs/frontend.md). Además: [rutas y acceso](../docs/rutas.md) y
+[pruebas E2E con Playwright](../docs/e2e.md).
 
 ### Usuarios de prueba
 
 | Rol | Correo | Contraseña |
 |---|---|---|
-| Coordinadora | `ana.torres@cpppregion-cusco.com` | `demo123` |
+| Administradora | `ana.torres@cpppregion-cusco.com` | `demo123` |
 | Instructor | `carlos.mendoza@cpppregion-cusco.com` | `demo123` |
 | Participante (inscrita en 2 clases) | `maria.quispe@demo.cpppregion-cusco.com` | `demo123` |
 | Participante (inscrita en 1 clase) | `luz.apaza@demo.cpppregion-cusco.com` | `demo123` |
@@ -32,10 +33,10 @@ Con el backend real, el administrador usa `ADMIN_EMAIL` y `ADMIN_PASSWORD` de
 
 ### Navegación por rol
 
-El menú está disponible en escritorio y celular. El administrador puede gestionar
-clases, creación, edición, cancelación, inscripciones, asistencia y QR desde
-`/admin`. El coordinador gestiona clases e inscripciones; el instructor abre sus
-clases y muestra el QR; el participante consulta sus clases y abre el escáner.
+El menú está disponible en escritorio y celular. El administrador gestiona clases, cursos,
+pagos, usuarios, reportes y certificados desde `/admin`; el instructor abre sus clases y cursos
+y muestra el QR; el agremiado consulta sus cursos, certificados y asistencia, y abre el escáner.
+El rol coordinador ya no existe: `/coordinador/*` redirige a `/admin/clases`.
 Todas las pantallas usan los servicios reales con `VITE_USE_MOCKS=false`.
 
 ### Cómo ver cada estado del diseño
