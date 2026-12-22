@@ -37,3 +37,7 @@ Thumbs.db
 infraestructura/jitsi/servidor/
 infraestructura/jitsi/biblioteca/
 infraestructura/jitsi/configuracion/
+
+# Datos privados del despliegue (certificados, firma y secretos de Prosody).
+infraestructura/produccion/privado/
+!.env.production.example

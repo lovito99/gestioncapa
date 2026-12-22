@@ -1,0 +1,62 @@
+name: Imágenes de producción
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: imagenes-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Comprobar las aplicaciones
+        run: |
+          npm install --include=dev --include=optional --no-audit
+          npm audit --audit-level=high
+          npm run typecheck
+          npm test
+      - name: Construir las dos imágenes del mismo commit
+        run: |
+          registro="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          echo "registroImagenes=$registro" >> "$GITHUB_ENV"
+          for servicio in backend frontend; do
+            docker build --pull -f "$servicio/Dockerfile" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              -t "$registro/gestioncapa-$servicio:$GITHUB_SHA" .
+          done
+      - name: Empaquetar configuración y probar el despliegue aislado
+        run: |
+          tar -czf produccion.tar.gz compose.production.yml .env.production.example \
+            infraestructura/produccion/{compose.sh,preparar.mjs,nginx.conf.template,certificado.sh} \
+            infraestructura/jitsi/{configuracionJitsi.mjs,gestioncapa.lua} docs/produccion.md
+          bash infraestructura/produccion/probar.sh produccion.tar.gz "$registroImagenes" "$GITHUB_SHA"
+      - name: Publicar en GHCR
+        env:
+          credencial: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$credencial" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          for servicio in backend frontend; do
+            docker push "$registroImagenes/gestioncapa-$servicio:$GITHUB_SHA"
+          done
+          echo "revision=$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: produccion-${{ github.sha }}
+          path: produccion.tar.gz
+          if-no-files-found: error

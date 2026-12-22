@@ -2,6 +2,8 @@
 
 Subdominio de gestión de capacitaciones del Colegio Profesional de Profesores del Perú – Región Cusco (CPPP), en desarrollo/test. Backend TypeScript en Node 24, frontend Vite/React en TypeScript, autenticacion JWT, Postgres y Redis levantados con Docker Compose.
 
+**Docker de producción** · [Requisitos, imágenes de GHCR, instalación y recuperación](docs/produccion.md)
+
 **T-29 · Documentación del proyecto** · [Guías por área y revisión del Scrum Master](docs/proyecto.md) · [Versión PDF](docs/proyecto.pdf)
 
 Versionado: [convención Git de cinco niveles](VERSIONING.md). El agente recomienda

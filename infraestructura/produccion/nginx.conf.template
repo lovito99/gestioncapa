@@ -1,0 +1,83 @@
+# No registrar rutas de invitación, consultas ni credenciales.
+log_format gestioncapa '$remote_addr $request_method $status $request_time';
+server_tokens off;
+resolver 127.0.0.11 valid=10s ipv6=off;
+map $http_upgrade $conexion {
+    default upgrade;
+    '' close;
+}
+
+server {
+    access_log /var/log/nginx/access.log gestioncapa;
+    error_log /var/log/nginx/error.log crit;
+    listen 80 default_server;
+    server_name _;
+    return 444;
+}
+server {
+    access_log /var/log/nginx/access.log gestioncapa;
+    error_log /var/log/nginx/error.log crit;
+    listen 80;
+    server_name ${dominioPortal} ${dominioApi} ${dominioSala};
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/acme;
+        try_files $uri =404;
+    }
+    location / {
+        return 308 https://$host$request_uri;
+    }
+}
+server {
+    access_log /var/log/nginx/access.log gestioncapa;
+    error_log /var/log/nginx/error.log crit;
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;
+}
+
+ssl_certificate /etc/nginx/tls/fullchain.pem;
+ssl_certificate_key /etc/nginx/tls/privkey.pem;
+ssl_protocols TLSv1.2 TLSv1.3;
+
+server {
+    access_log /var/log/nginx/access.log gestioncapa;
+    error_log /var/log/nginx/error.log crit;
+    listen 443 ssl;
+    server_name ${dominioPortal} ${dominioApi};
+    client_max_body_size 8m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    # El portal conserva /api/ para la sesión y el callback de Google.
+    location /api/ {
+        set $api backend:8080;
+        proxy_pass http://$api;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_buffering off;
+    }
+    location / {
+        if ($host = ${dominioApi}) { return 404; }
+        set $portal frontend:3000;
+        proxy_pass http://$portal;
+        proxy_set_header Host $host;
+    }
+}
+server {
+    access_log /var/log/nginx/access.log gestioncapa;
+    error_log /var/log/nginx/error.log crit;
+    listen 443 ssl;
+    server_name ${dominioSala};
+    location / {
+        set $sala web:8000;
+        proxy_pass http://$sala;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $conexion;
+        proxy_read_timeout 1h;
+        proxy_buffering off;
+    }
+}

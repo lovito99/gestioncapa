@@ -1,0 +1,255 @@
+name: gestioncapa-produccion
+
+x-api: &api
+  image: ${registroImagenes:?}/gestioncapa-backend:${revision:?}
+  env_file:
+    - ./infraestructura/produccion/privado/backend.env
+  environment:
+    NODE_ENV: production
+    TZ: America/Lima
+    HOST: 0.0.0.0
+    PORT: "8080"
+    FRONTEND_URL: https://${dominioPortal:?}
+    proxyHttpsConfiable: ${redPortal:?}.2
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_NAME: gestioncapa
+    DB_USER: gestioncapa
+    DB_PASSWORD: ${DB_PASSWORD:?}
+    REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379
+    JWT_SECRET: ${JWT_SECRET:?}
+    QR_SECRET: ${QR_SECRET:?}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    carpetaFirmaDecano: /firma
+    jitsiHabilitado: "true"
+    jitsiDominio: ${dominioSala:?}
+    jitsiDireccion: https://${dominioSala:?}
+    jitsiAplicacion: gestioncapa
+    jitsiSecreto: ${jitsiSecreto:?}
+    jitsiEventosSecreto: ${jitsiEventosSecreto:?}
+
+x-jitsi: &jitsi
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /run:size=32M,mode=1750,exec
+    - /tmp:size=16M,mode=1777,noexec
+  networks: [reuniones]
+
+x-sala: &sala
+  XMPP_DOMAIN: ${dominioSala:?}
+  XMPP_MUC_DOMAIN: conference.${dominioSala:?}
+  ENABLE_AUTH: "1"
+  ENABLE_GUESTS: "0"
+  ENABLE_RECORDING: "0"
+  PUBLIC_URL: https://${dominioSala:?}
+  TZ: America/Lima
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    networks: [datos]
+    environment:
+      POSTGRES_USER: gestioncapa
+      POSTGRES_DB: gestioncapa
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      TZ: America/Lima
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gestioncapa", "-d", "gestioncapa"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  redis:
+    image: redis:8
+    user: redis
+    restart: unless-stopped
+    networks: [datos]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
+    command: ["sh", "-ec", 'exec redis-server --appendonly yes --requirepass "$${REDISCLI_AUTH}"']
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+  migrar:
+    <<: *api
+    networks: [datos]
+    command: ["node", "dist/scripts/migrate.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    <<: *api
+    restart: unless-stopped
+    networks: [portal, datos]
+    volumes:
+      - ./infraestructura/produccion/privado/firma:/firma:ro
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    # La API rechaza peticiones HTTP directas. Probar la ruta real a través de Nginx.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('https://${dominioApi:?}/api/health').then(r => r.json()).then(s => {
+          if (!s.ok || s.database !== 'ready' || s.redis !== 'ready') process.exit(1) })
+      interval: 20s
+      timeout: 8s
+      start_period: 45s
+      retries: 5
+
+  frontend:
+    image: ${registroImagenes:?}/gestioncapa-frontend:${revision:?}
+    restart: unless-stopped
+    networks: [portal]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      VITE_BACKEND_URL: https://${dominioApi:?}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1) })"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      portal:
+        ipv4_address: ${redPortal:?}.2
+        aliases: ["${dominioApi:?}"]
+      reuniones:
+        aliases: ["${dominioApi:?}"]
+    environment:
+      dominioPortal: ${dominioPortal:?}
+      dominioApi: ${dominioApi:?}
+      dominioSala: ${dominioSala:?}
+      NGINX_ENVSUBST_FILTER: ^dominio(Portal|Api|Sala)$
+    volumes:
+      - ./infraestructura/produccion/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infraestructura/produccion/privado/tls:/etc/nginx/tls:ro
+      - ./infraestructura/produccion/privado/acme:/var/www/acme:ro
+
+  prosody:
+    <<: *jitsi
+    image: ghcr.io/jitsi/prosody:stable-11248-2
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5280/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    networks:
+      reuniones:
+        aliases: [xmpp.meet.jitsi]
+    environment:
+      <<: *sala
+      AUTH_TYPE: jwt
+      JWT_APP_ID: gestioncapa
+      JWT_APP_SECRET: ${jitsiSecreto:?}
+      JWT_ACCEPTED_ISSUERS: gestioncapa
+      JWT_ACCEPTED_AUDIENCES: gestioncapa
+      JWT_ALLOW_EMPTY: "0"
+      ENABLE_AV_MODERATION: "1"
+      ENABLE_LOBBY: "1"
+      XMPP_MODULES: presence_identity,persistent_lobby
+      XMPP_MUC_MODULES: token_affiliation,token_lobby_ondemand,gestioncapa
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD:?}
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD:?}
+    volumes:
+      - prosody:/var/lib/prosody
+      - ./infraestructura/produccion/privado/prosody:/config/conf.d:ro
+      - ./infraestructura/jitsi/gestioncapa.lua:/prosody-plugins-custom/mod_gestioncapa.lua:ro
+      - ./infraestructura/produccion/privado/filtroMensajes.lua:/prosody-plugins-custom/mod_filter_direct_messages.lua:ro
+
+  jicofo:
+    <<: *jitsi
+    image: ghcr.io/jitsi/jicofo:stable-11248-2
+    depends_on: [prosody]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS http://127.0.0.1:8888/stats |
+          grep -Eq '"operational_bridge_count":[[:space:]]*[1-9]'
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    environment:
+      <<: *sala
+      AUTH_TYPE: jwt
+      ENABLE_AUTO_OWNER: "0"
+      ENABLE_MODERATOR_CHECKS: "1"
+      JICOFO_ENABLE_AUTH: "0"
+      JICOFO_AUTH_PASSWORD: ${JICOFO_AUTH_PASSWORD:?}
+
+  jvb:
+    <<: *jitsi
+    image: ghcr.io/jitsi/jvb:stable-11248-2
+    depends_on: [prosody]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/about/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    ports:
+      - "10000:10000/udp"
+    environment:
+      JVB_ADVERTISE_IPS: ${ipVideo:?}
+      JVB_AUTH_PASSWORD: ${JVB_AUTH_PASSWORD:?}
+      TZ: America/Lima
+
+  web:
+    <<: *jitsi
+    image: ghcr.io/jitsi/web:stable-11248-2
+    depends_on: [jvb, jicofo]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8000/config.js"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+    environment:
+      <<: *sala
+      DISABLE_HTTPS: "1"
+      DISABLE_LOCAL_RECORDING: "1"
+      ENABLE_LIVESTREAMING: "0"
+      CORS_HEADER_ACCESS_CONTROL_ALLOW_ORIGIN: https://${dominioPortal:?}
+    tmpfs:
+      - /run:size=16M,mode=1750,exec
+      - /tmp:size=16M,mode=1777,noexec
+      - /usr/share/jitsi-meet/load-test:size=16M,uid=1000,gid=1000
+
+networks:
+  portal:
+    ipam:
+      config:
+        - subnet: ${redPortal:?}.0/24
+          ip_range: ${redPortal:?}.128/25
+  datos:
+    internal: true
+  reuniones:
+
+volumes:
+  postgres:
+  redis:
+  prosody:
