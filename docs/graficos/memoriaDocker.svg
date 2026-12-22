@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<svg width="515.2755905511812" height="218" preserveAspectRatio="xMinYMin meet" viewBox="0 0 515 218" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>Uso de memoria al arrancar</title>
+	<desc>Las barras comparan el uso de memoria por servicio en MiB. JVB y Jicofo registran el mayor consumo.</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="515.2755905511812" height="218"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-218)" style="clip-path: url(#clip)">
+		<g>
+			<rect x="0" y="0" width="515.2755905511812" height="218" rx="8" ry="8" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<text x="14" y="196" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 12px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,392) scale(1,-1)">Memoria por contenedor  /  MiB</text>
+			<rect x="345" y="196" width="8" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(1%,45%,40%); fill-rule: evenodd;"/>
+			<text x="358" y="196" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 9px;fill: rgb(28%,38%,45%); stroke:none;" transform="translate(0,392) scale(1,-1)">Jitsi</text>
+			<rect x="400" y="196" width="8" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(8%,33%,63%); fill-rule: evenodd;"/>
+			<text x="413" y="196" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 9px;fill: rgb(28%,38%,45%); stroke:none;" transform="translate(0,392) scale(1,-1)">Otros servicios</text>
+			<text x="14" y="170" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,340) scale(1,-1)">jvb</text>
+			<rect x="88" y="170" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="170" width="353.62666666666667" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(1%,45%,40%); fill-rule: evenodd;"/>
+			<text x="469.68965305118115" y="170" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,340) scale(1,-1)">178,80</text>
+			<text x="14" y="151" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,302) scale(1,-1)">jicofo</text>
+			<rect x="88" y="151" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="151" width="337.2111111111111" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(1%,45%,40%); fill-rule: evenodd;"/>
+			<text x="469.68965305118115" y="151" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,302) scale(1,-1)">170,50</text>
+			<text x="14" y="132" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,264) scale(1,-1)">backend</text>
+			<rect x="88" y="132" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="132" width="160.08133333333333" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(8%,33%,63%); fill-rule: evenodd;"/>
+			<text x="475.25117648868115" y="132" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,264) scale(1,-1)">80,94</text>
+			<text x="14" y="113" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,226) scale(1,-1)">prosody</text>
+			<rect x="88" y="113" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="113" width="121.31688888888891" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(1%,45%,40%); fill-rule: evenodd;"/>
+			<text x="475.25117648868115" y="113" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,226) scale(1,-1)">61,34</text>
+			<text x="14" y="94" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,188) scale(1,-1)">frontend</text>
+			<rect x="88" y="94" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="94" width="116.27355555555556" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(8%,33%,63%); fill-rule: evenodd;"/>
+			<text x="475.25117648868115" y="94" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,188) scale(1,-1)">58,79</text>
+			<text x="14" y="75" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,150) scale(1,-1)">postgres</text>
+			<rect x="88" y="75" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="75" width="85.85533333333333" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(8%,33%,63%); fill-rule: evenodd;"/>
+			<text x="475.25117648868115" y="75" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,150) scale(1,-1)">43,41</text>
+			<text x="14" y="56" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,112) scale(1,-1)">web</text>
+			<rect x="88" y="56" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="56" width="51.95622222222221" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(1%,45%,40%); fill-rule: evenodd;"/>
+			<text x="475.25117648868115" y="56" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,112) scale(1,-1)">26,27</text>
+			<text x="14" y="37" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,74) scale(1,-1)">nginx</text>
+			<rect x="88" y="37" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="37" width="10.221155555555555" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(8%,33%,63%); fill-rule: evenodd;"/>
+			<text x="480.81269992618115" y="37" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,74) scale(1,-1)">5,17</text>
+			<text x="14" y="18" style="font-family: monospace; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,36) scale(1,-1)">redis</text>
+			<rect x="88" y="18" width="356" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(87%,90%,93%); fill-rule: evenodd;"/>
+			<rect x="88" y="18" width="8.089111111111109" height="8" rx="2" ry="2" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(8%,33%,63%); fill-rule: evenodd;"/>
+			<text x="480.81269992618115" y="18" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,36) scale(1,-1)">4,09</text>
+		</g>
+	</g>
+</svg>

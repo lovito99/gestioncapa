@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<svg width="515.2755905511812" height="126" preserveAspectRatio="xMinYMin meet" viewBox="0 0 515 126" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>Publicación de imágenes</title>
+	<desc>GitHub Actions prueba y publica ambas imágenes con un mismo SHA en GHCR. El VPS las descarga.</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="515.2755905511812" height="126"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-126)" style="clip-path: url(#clip)">
+		<g>
+			<rect x="0" y="0" width="515.2755905511812" height="126" rx="8" ry="8" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(94%,96%,97%); fill-rule: evenodd;"/>
+			<rect x="10" y="37" width="102" height="77" rx="6" ry="6" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(7%,18%,27%); fill-rule: evenodd;"/>
+			<text x="36.994140625" y="96" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 8px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,192) scale(1,-1)">01   CÓDIGO</text>
+			<text x="37.67236328125" y="74" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 14px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,148) scale(1,-1)">GitHub</text>
+			<text x="50.16259765625" y="54" style="font-family: Arial,sans-serif; font-size: 10px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,108) scale(1,-1)">main</text>
+			<rect x="130" y="37" width="102" height="77" rx="6" ry="6" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(8%,33%,63%); fill-rule: evenodd;"/>
+			<text x="153.658203125" y="96" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 8px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,192) scale(1,-1)">02   PRUEBAS</text>
+			<text x="155.3310546875" y="74" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 14px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,148) scale(1,-1)">Actions</text>
+			<text x="148.490234375" y="54" style="font-family: Arial,sans-serif; font-size: 10px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,108) scale(1,-1)">Dos Dockerfile</text>
+			<rect x="267" y="37" width="102" height="77" rx="6" ry="6" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(1%,45%,40%); fill-rule: evenodd;"/>
+			<text x="288.880859375" y="96" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 8px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,192) scale(1,-1)">03   IMÁGENES</text>
+			<text x="297.3896484375" y="74" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 14px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,148) scale(1,-1)">GHCR</text>
+			<text x="291.6083984375" y="54" style="font-family: Arial,sans-serif; font-size: 10px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,108) scale(1,-1)">Mismo SHA</text>
+			<rect x="403" y="37" width="102" height="77" rx="6" ry="6" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(7%,18%,27%); fill-rule: evenodd;"/>
+			<text x="428.4375" y="96" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 8px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,192) scale(1,-1)">04   DESTINO</text>
+			<text x="439.9931640625" y="74" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 14px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,148) scale(1,-1)">VPS</text>
+			<text x="432.60107421875" y="54" style="font-family: Arial,sans-serif; font-size: 10px;fill: rgb(100%,100%,100%); stroke:none;" transform="translate(0,108) scale(1,-1)">Compose</text>
+			<path d="M 112,75 L 128,75 Z" style="stroke: rgb(28%,38%,45%); stroke-linecap: butt; stroke-width: 1.2;"/>
+			<polygon points="128 75, 123 78, 123 72" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(28%,38%,45%); fill-rule: evenodd;"/>
+			<path d="M 232,75 L 265,75 Z" style="stroke: rgb(28%,38%,45%); stroke-linecap: butt; stroke-width: 1.2;"/>
+			<polygon points="265 75, 260 78, 260 72" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(28%,38%,45%); fill-rule: evenodd;"/>
+			<path d="M 369,75 L 401,75 Z" style="stroke: rgb(28%,38%,45%); stroke-linecap: butt; stroke-width: 1.2;"/>
+			<polygon points="401 75, 396 78, 396 72" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(28%,38%,45%); fill-rule: evenodd;"/>
+			<text x="50.05478746309058" y="14" style="font-family: Arial,sans-serif; font-weight: bold; font-size: 10px;fill: rgb(7%,18%,27%); stroke:none;" transform="translate(0,28) scale(1,-1)">GitHub construye y publica las imágenes. El VPS descarga y ejecuta la misma revisión.</text>
+		</g>
+	</g>
+</svg>

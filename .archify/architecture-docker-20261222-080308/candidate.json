@@ -1,0 +1,503 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "GestionCapa · Docker en producción",
+    "output": ".archify/architecture-docker-20261222-080308/docker.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/lovito99/gestioncapa.git",
+      "revision": "5653e42b50524b5b3ab753a074ea83cd1596bb24"
+    },
+    "views": [
+      {
+        "id": "portal",
+        "label": "Portal y API",
+        "focus": [
+          "cliente",
+          "nginx",
+          "frontend",
+          "backend",
+          "postgres",
+          "redis"
+        ],
+        "note": "El portal conserva /api/ para la sesión. El dominio de la API solo atiende rutas bajo /api/."
+      },
+      {
+        "id": "video",
+        "label": "Videollamada",
+        "focus": [
+          "cliente",
+          "nginx",
+          "web",
+          "prosody",
+          "jicofo",
+          "jvb",
+          "backend"
+        ],
+        "note": "Cada navegador envía el audio y el vídeo al puente. Prosody consulta el acceso a través de Nginx."
+      },
+      {
+        "id": "inicio",
+        "label": "Migraciones",
+        "focus": [
+          "postgres",
+          "migrar",
+          "backend",
+          "redis"
+        ],
+        "note": "PostgreSQL debe estar disponible. La API espera a Redis y a que migrar termine con código cero."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "cliente",
+      "type": "external",
+      "label": "Navegador",
+      "sublabel": "Portal y videollamada",
+      "pos": [
+        42,
+        216
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "frontend/src/servicios/salaJitsi.ts",
+          "line": 85,
+          "end_line": 102,
+          "label": "Biblioteca y señalización"
+        },
+        {
+          "path": "frontend/src/servicios/salaJitsi.ts",
+          "line": 258,
+          "end_line": 262,
+          "label": "Conferencia sin P2P"
+        },
+        {
+          "path": "docs/reuniones.md",
+          "line": 83,
+          "end_line": 85,
+          "label": "Conectividad del puente"
+        }
+      ]
+    },
+    {
+      "id": "nginx",
+      "type": "security",
+      "label": "Nginx",
+      "sublabel": "TLS · TCP 80 y 443",
+      "pos": [
+        322,
+        216
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 132,
+          "end_line": 152,
+          "label": "Redes, puertos y TLS"
+        },
+        {
+          "path": "infraestructura/produccion/nginx.conf.template",
+          "line": 41,
+          "end_line": 80,
+          "label": "Rutas de los tres dominios"
+        },
+        {
+          "path": "infraestructura/produccion/nginx.conf.template",
+          "line": 17,
+          "end_line": 29,
+          "label": "Validación y redirección"
+        }
+      ]
+    },
+    {
+      "id": "frontend",
+      "type": "frontend",
+      "label": "Frontend",
+      "sublabel": "Express · 3000",
+      "pos": [
+        322,
+        44
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 117,
+          "end_line": 130,
+          "label": "Servidor del portal"
+        },
+        {
+          "path": "docs/produccion.md",
+          "line": 31,
+          "end_line": 31,
+          "label": "Vistas previas y cookies"
+        },
+        {
+          "path": "docs/produccion.md",
+          "line": 61,
+          "end_line": 61,
+          "label": "Express en producción"
+        }
+      ]
+    },
+    {
+      "id": "backend",
+      "type": "backend",
+      "label": "Backend",
+      "sublabel": "API · 8080",
+      "pos": [
+        604,
+        216
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 3,
+          "end_line": 30,
+          "label": "Conexiones y credenciales"
+        },
+        {
+          "path": "compose.production.yml",
+          "line": 92,
+          "end_line": 115,
+          "label": "Dependencias de arranque"
+        },
+        {
+          "path": "infraestructura/produccion/nginx.conf.template",
+          "line": 48,
+          "end_line": 58,
+          "label": "Envío de /api/ a la API"
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Redis 8",
+      "sublabel": "Datos · 6379",
+      "pos": [
+        604,
+        44
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 67,
+          "end_line": 81,
+          "label": "Persistencia y salud"
+        },
+        {
+          "path": "compose.production.yml",
+          "line": 19,
+          "end_line": 19,
+          "label": "Conexión desde la API"
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL 17",
+      "sublabel": "Base de datos · 5432",
+      "pos": [
+        897,
+        216
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 50,
+          "end_line": 65,
+          "label": "Volumen y disponibilidad"
+        },
+        {
+          "path": "compose.production.yml",
+          "line": 14,
+          "end_line": 18,
+          "label": "Base de GestionCapa"
+        }
+      ]
+    },
+    {
+      "id": "migrar",
+      "type": "backend",
+      "label": "Migrar",
+      "sublabel": "Imagen del backend",
+      "pos": [
+        897,
+        44
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 83,
+          "end_line": 90,
+          "label": "Ejecución única"
+        },
+        {
+          "path": "compose.production.yml",
+          "line": 98,
+          "end_line": 102,
+          "label": "Condición para la API"
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Jitsi Web",
+      "sublabel": "Biblioteca y BOSH · 8000",
+      "pos": [
+        322,
+        394
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 222,
+          "end_line": 240,
+          "label": "Configuración web"
+        },
+        {
+          "path": "frontend/src/servicios/salaJitsi.ts",
+          "line": 96,
+          "end_line": 102,
+          "label": "Conexión por /http-bind"
+        },
+        {
+          "path": "docs/reuniones.md",
+          "line": 449,
+          "end_line": 450,
+          "label": "BOSH y Prosody"
+        }
+      ]
+    },
+    {
+      "id": "prosody",
+      "type": "messagebus",
+      "label": "Prosody",
+      "sublabel": "XMPP · acceso por JWT",
+      "pos": [
+        322,
+        571
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 154,
+          "end_line": 183,
+          "label": "Autenticación y módulos"
+        },
+        {
+          "path": "infraestructura/produccion/preparar.mjs",
+          "line": 60,
+          "end_line": 62,
+          "label": "Destino HTTPS de eventos"
+        },
+        {
+          "path": "infraestructura/jitsi/gestioncapa.lua",
+          "line": 14,
+          "end_line": 29,
+          "label": "Consulta de admisión"
+        }
+      ]
+    },
+    {
+      "id": "jicofo",
+      "type": "backend",
+      "label": "Jicofo",
+      "sublabel": "Coordinación de salas",
+      "pos": [
+        604,
+        571
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 185,
+          "end_line": 204,
+          "label": "Control y puente operativo"
+        },
+        {
+          "path": "compose.production.yml",
+          "line": 162,
+          "end_line": 178,
+          "label": "Identidad en Prosody"
+        }
+      ]
+    },
+    {
+      "id": "jvb",
+      "type": "backend",
+      "label": "Jitsi Videobridge",
+      "sublabel": "Audio y vídeo · UDP 10000",
+      "pos": [
+        42,
+        571
+      ],
+      "size": [
+        166,
+        72
+      ],
+      "sources": [
+        {
+          "path": "compose.production.yml",
+          "line": 206,
+          "end_line": 220,
+          "label": "IP y puerto del puente"
+        },
+        {
+          "path": "compose.production.yml",
+          "line": 162,
+          "end_line": 178,
+          "label": "Identidad en Prosody"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "cliente",
+      "to": "nginx",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "from": "nginx",
+      "to": "frontend",
+      "label": "app · /",
+      "variant": "default"
+    },
+    {
+      "from": "nginx",
+      "to": "backend",
+      "label": "app y api · /api/",
+      "variant": "emphasis"
+    },
+    {
+      "from": "backend",
+      "to": "postgres",
+      "label": "SQL",
+      "variant": "default"
+    },
+    {
+      "from": "backend",
+      "to": "redis",
+      "label": "Redis",
+      "variant": "default"
+    },
+    {
+      "from": "migrar",
+      "to": "postgres",
+      "label": "Aplica SQL",
+      "variant": "default"
+    },
+    {
+      "from": "nginx",
+      "to": "web",
+      "label": "meet · /",
+      "variant": "default"
+    },
+    {
+      "from": "web",
+      "to": "prosody",
+      "label": "BOSH",
+      "variant": "default"
+    },
+    {
+      "from": "prosody",
+      "to": "nginx",
+      "label": "Acceso HTTPS",
+      "variant": "security"
+    },
+    {
+      "from": "jicofo",
+      "to": "prosody",
+      "label": "XMPP",
+      "variant": "default"
+    },
+    {
+      "from": "jvb",
+      "to": "prosody",
+      "label": "XMPP",
+      "variant": "default"
+    },
+    {
+      "from": "cliente",
+      "to": "jvb",
+      "label": "UDP 10000",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Tres subdominios",
+      "items": [
+        "app sirve el portal y conserva /api/ para la sesión.",
+        "api publica /api/ y devuelve 404 en la raíz.",
+        "meet entrega los recursos de Jitsi."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Arranque de la API",
+      "items": [
+        "Migrar espera a PostgreSQL y aplica el esquema.",
+        "La API requiere código 0 de migrar y Redis disponible.",
+        "Los tres volúmenes conservan PostgreSQL, Redis y Prosody."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Audio y vídeo",
+      "items": [
+        "La aplicación desactiva el modo entre pares.",
+        "Jicofo comprueba que haya un puente operativo.",
+        "El tráfico UDP llega al puente sin pasar por Nginx."
+      ]
+    }
+  ]
+}

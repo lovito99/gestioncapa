@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "4e5989f7-a4cb-47ae-9ffe-2ee4835c0328",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/home/lovito99/Documentos/GitHub/gestioncapa/.archify/architecture-docker-20261222-080308/candidate.json",
+  "output": "/home/lovito99/Documentos/GitHub/gestioncapa/.archify/architecture-docker-20261222-080308/docker.html",
+  "specification": {
+    "sha256": "9a25ebbe431ebfe5dfc9e2003c0a7615a926c20f8f29d2e32e79aed4166a7127",
+    "bytes": 10995
+  },
+  "artifact": {
+    "sha256": "1575e01c7f771ce009d4086f9e80d81589db5d75454bb23060c7d1baf74fad08",
+    "bytes": 860252
+  }
+}

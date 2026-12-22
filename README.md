@@ -4,6 +4,8 @@ Subdominio de gestión de capacitaciones del Colegio Profesional de Profesores d
 
 **Docker de producción** · [Requisitos, imágenes de GHCR, instalación y recuperación](docs/produccion.md)
 
+**VPS de Cusco** · [Manual de Docker con dominios y comandos](docs/manualDocker.md) · [PDF](output/pdf/manualDocker.pdf) · [Mapa interactivo](.archify/architecture-docker-20261222-080308/docker.html)
+
 **T-29 · Documentación del proyecto** · [Guías por área y revisión del Scrum Master](docs/proyecto.md) · [Versión PDF](docs/proyecto.pdf)
 
 Versionado: [convención Git de cinco niveles](VERSIONING.md). El agente recomienda
